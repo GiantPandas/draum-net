@@ -1,0 +1,307 @@
+# draum-net — a multiplayer web-game template
+
+**Status:** plan, not built yet. **Date:** 2026-12-15.
+**Working name:** `draum-net` (rename freely before publishing).
+
+A template repo for building **2–8 player browser multiplayer games**, authored the draum way
+(plain-JS node scenes, studio, skap assets, agent-first CLI) with a **friendslop-grade networking
+bridge**: no accounts, room codes, and two deployment shapes — a static GitHub Pages site where the
+host player's browser *is* the authority, or later a single Node process where everyone can always
+join.
+
+Decisions already made (2026-12-15):
+
+| Question | Decision |
+| --- | --- |
+| Backbone | **draum + netcode bridge** (multiplayer is draum's stated roadmap item; the bridge is additive) |
+| Must-haves from day one | GitHub Pages join-from-link · proximity voice · agent-first dev workflow · scene/content tooling |
+| Client prediction/reconciliation | **Not** a must-have for v1 → snapshots + interpolation first, soft local prediction as an upgrade path (§4.4) |
+| Process | Full plan doc before building; phases gated on acceptance criteria |
+
+---
+
+## 1. What each source project gives us — and what it lacks
+
+| Project | Take | Leave behind / gap |
+| --- | --- | --- |
+| **draum** (`../draum`) | Game authoring: node/scene/script model, signals, groups, seeded determinism, harness (tracked loads, replay, traces), studio, skap assets + shader assets, `check`/`run`/`playtest` CLI discipline | No multiplayer at all — explicitly "Not in v1" (`draum/PLAN.md`). The engine is page-bound: `Engine` creates canvas + `WebGLRenderer` + DOM HUD (`draum/src/engine/engine.ts`), though `renderer` may be `null` and a headless mode exists |
+| **friendslop-base** (`../friendslop-base`, MIT) | The whole netcode story: dual-mode deploy with `/healthz` probe, `Channel` abstraction, PeerJS broker + STUN/TURN config, browser-hosted authority, room codes + reconnect tickets, input/snapshot/action protocol with validation, prediction/reconciliation reference, voice pair-lifecycle design, Pages workflow, honest NAT caveats | Not an engine: gameplay and content tooling are hand-rolled; its binary protocol is tuned for 8 players of one specific game |
+| **MavonEngine** (`./Core`, `./orb-arena`) | Patterns to port later: `$typeName` entity factories, declare-once synced state via `toJSON()`, scenes-as-validated-JSON + live editor, logic graphs, particles, Vue HUD/store pattern | Its transport is geckos-only and requires an always-on Node process — the exact limitation this template exists to avoid |
+
+MIT note: friendslop code borrowed into this repo keeps its copyright notice; a
+`docs/THIRD_PARTY.md` lists everything taken (their pattern).
+
+## 2. Architecture decisions
+
+### D1 — The authority is a *player's running game instance*, not a worker
+
+friendslop runs `createHost()` in a browser **worker** because its host code is pure TS with no DOM.
+draum's engine is not: it builds canvas, WebGLRenderer and HUD against `document`/`window`. Running
+it in a worker would need engine surgery we don't want in v1.
+
+Instead: the host player's tab runs an ordinary, full draum game **flagged as authority**. It
+simulates the real world, validates every action, broadcasts snapshots — and renders its own view
+like everyone else. Client tabs run the *same* game code in a non-authority role: they send inputs
+and apply snapshots. Authority is a **role, not a different build** — one code path, like friendslop
+having the host join itself over loopback channels.
+
+Consequences (accepted, same as friendslop): the room ends when the host's tab closes; there is no
+host migration; the host machine runs simulation + rendering (+ later voice relay) and is trusted
+with authority. Fine for friends; documented loudly for public games.
+
+### D2 — The bridge lives *outside* draum
+
+`packages/net` in this template repo, depending on draum as a library (npm-linked local checkout,
+same convention as draum↔skap). Games opt in through conventions:
+
+- the `game.js` header literal gains an optional `net: { ... }` section — it is "read by tools
+  without running it" (`draum/templates/starter/game.js`), so check/playtest tooling can validate
+  net config statically;
+- a `NetRole` hook in the game's autoload scripts (authority vs client behaviour);
+- node types declare synced state once (§4.2).
+
+draum itself stays untouched through phases 0–2. Where hooks prove necessary, keep them minimal and
+propose them upstream afterwards — draum's roadmap wants multiplayer anyway.
+
+### D3 — Declare-once sync (the MavonEngine pattern)
+
+Not every node property replicates. A node type declares what syncs, how it encodes, and a
+`$typeName`-style key so clients construct the right local instance:
+
+```js
+// server-side declaration lives with the node type, once
+export const sync = {
+  typeName: 'coin',            // client factory key
+  fields: ['position', 'collected'],  // what replicates
+};
+```
+
+Everything else (particles, camera shake, local-only randomness) stays local — draum's seeded runs
+already make initial worlds identical across peers, so snapshots only correct drift.
+
+### D4 — Sync tiers: interpolation first, soft prediction as upgrade
+
+- **v0 (phase 0–1):** authority simulates at fixed tick; snapshots at ~20 Hz; clients interpolate
+  remote state in a ~100 ms buffer (friendslop's numbers) and hold-last on buffer starvation.
+  Local player movement is authoritative-only — honest but slightly laggy. Proves the plumbing.
+- **v1 upgrade:** soft local prediction for the *own* player only: apply inputs locally immediately,
+  blend/snap toward authority corrections past a threshold. No full replay machinery until a game
+  proves it needs friendslop-grade reconciliation.
+
+### D5 — Deployment modes
+
+| Mode | Authority | Infra | Who can join | When |
+| --- | --- | --- | --- | --- |
+| **pages** (primary) | host player's browser | GitHub Pages static files + public PeerJS broker + STUN (TURN optional via `config.json`) | direct-connectable peers only | phases 0–2 |
+| **node** (later) | one Node process | any host (Render/Docker/VPS) | everyone | phase 5+ — needs draum core running in Node (upstream work) or Chromium-in-Docker; decided then |
+
+Mode detection copies friendslop: probe `healthz` next to the page; static hosts 404 → p2p mode;
+`?net=` forces a mode for testing both against one dev server.
+
+### D6 — Voice staged, not big-bang
+
+friendslop's voice is excellent but elaborate (pair-state machine, WebCodecs-vs-WASM Opus probing,
+relay priming, HRTF). Staged:
+
+- **v1 (phase 3):** push-to-talk + mute, Opus packets relayed by the authority over an unordered
+  per-pair data channel. Works wherever the game works; simple lifecycle.
+- **v2:** direct WebRTC peer voice with relay fallback and upgrade confirmation (friendslop's
+  DIRECT/RELAY/UPGRADING lifecycle), then HRTF spatialization + proximity gain.
+
+HTTPS is required for microphone access — GitHub Pages provides it, so this works out of the box.
+
+## 3. Topology
+
+```
+PAGES MODE                                NODE MODE (phase 5)
+                                          
+ GitHub Pages (static client bundle)       one Node process
+        │                                  (client assets + ws + relay)
+        ▼                                       │
+   host tab ── authority role                    ▼
+        │        │                        Node authority
+        │  PeerJS cloud broker         (draum core in Node, or
+        │   (signaling only: SDP/ICE)    Chromium-in-Docker)
+        ▼        ▼                           ▲ │
+   client tab  client tab  ...  ◄── WebRTC DataChannels ──► all peers
+   (game channels: ordered/reliable; voice channels: unordered)
+```
+
+PeerJS broker touches **only** connection establishment — no game data. Room codes are namespaced
+peer ids (`draumnet-XXXXXX`), claimed with retry on collision (friendslop `src/net/peer.ts`).
+`config.json` served beside the static build can override ICE servers (add TURN) and point at a
+self-hosted broker — editable after deploy without a rebuild.
+
+## 4. Protocol sketch (v0, JSON-first)
+
+friendslop went binary immediately; this template starts **JSON for debuggability** (agent-first:
+traces must be readable), with a documented path to binary encoding once the shape settles.
+Wire format is versioned from day one (`proto: 1` in every envelope); incompatible changes bump it
+and update encoders, tests and docs together (friendslop's rule).
+
+| Message | Direction | Contents |
+| --- | --- | --- |
+| `hello` / `welcome` | client → authority / back | name, ticket; room state: seed, scene id, member list, full baseline snapshot |
+| `input` | client → authority | seq u32, acked baseline, action bitfield (move axes, jump, …), yaw/pitch — ~30 Hz, ≤1 step consumed per tick, queue-capped, validated (friendslop's rules: non-finite rejection, duplicate/implausible-seq rejection) |
+| `snapshot` | authority → clients | tick, full/delta flag, per-synced-node records (declare-once fields), removed ids; ~20 Hz; baselines every 2 s and on join/resync |
+| `action` / `action-result` | both ways | `{request, action, accepted}` deduped by request id — pickup, use, shoot…; **authority validates everything**, never trusts client positions or hit results |
+| `event` | authority → clients | broadcast signals with payloads (coin collected, door opened, round won) |
+| voice packets | peer ↔ peer (relayed) | 20 ms Opus, unordered channel, sender id overwritten by authority, ticket-authenticated |
+
+Lifecycle: room codes locate rooms; random per-connection tickets (issued over the game channel,
+not in URLs) give reconnect continuity; a dead socket stops inputs after 250 ms and frees the slot
+(friendslop's numbers). Room ends when the authority stops — clients get a clear "the host left"
+state, not a hang.
+
+## 5. Scene & content tooling (must-have)
+
+Mostly **already exists in draum** — the plan is to wire it, not rebuild it:
+
+- scenes as plain JS node trees (`scenes/*.scene.js`), instanced in other scenes;
+- studio (`draum dev`): live play with hot reload, pause/step, node inspector, pinned notes;
+- skap 3D assets (`*.asset.js`) and shader assets (`*.shader.js`) with graceful failure (magenta
+  checker + warning, game continues);
+- `draum check` for static validation.
+
+What the template adds:
+
+1. **`mp check`** — validates net config statically from the `game.js` literal + sync declarations:
+   every synced field typed and encodable, `$typeName`s unique, protocol version consistent, no
+   authority-only code paths leaking into client role. (MavonEngine's validated-scene discipline.)
+2. **Studio "open a second player" button** — friendslop has exactly this for solo testing; the
+   template opens a second tab joined to a local room so one person can exercise multiplayer.
+3. Later ports (phase 4+): Mavon-style scene JSON validation reports, particle burst helpers as
+   networked events, HUD/store pattern for scoreboards.
+
+## 6. Agent-first workflow (must-have)
+
+draum's CLI discipline extended to multiplayer — this is the template's signature feature:
+
+- **`mp playtest --players N`** — launches N headless Chromium instances (draum already runs games
+  headless via Playwright; deterministic seeds + tracked loads make multi-instance runs repeatable),
+  joins them to a local room, drives scripted inputs per peer (`--hold`, `--press` per player), and
+  reports signals/traces/screenshots **across peers** in one output block.
+- **`mp run --seconds 10`** — headless authority + bot clients, for throughput and tick-cost reports.
+- **Bots** — friendslop ships `tools/bots.ts`; the template's bots are draum scripts driving inputs
+  through the same harness, so a "playtest" can be 8 synthetic players in CI.
+- **Template `AGENTS.md`** — draum's agent-manual style (its `templates/AGENTS.md` is the model),
+  with multiplayer invariants stated first: authority is truth; clients send inputs, never positions;
+   every action validated server-side; synced state declared once; protocol changes bump the version
+   and update encoders/tests/docs.
+- **CI gates** — vitest for protocol encode/decode + validation rules; Playwright two-tab e2e
+  (join, move, sync, one peer sees another's collection); `mp playtest --players 3` green.
+
+## 7. GitHub Pages deployment (must-have)
+
+Copies friendslop's working setup:
+
+- `npm run build:client` → static bundle only (no server compile);
+- `.github/workflows/pages.yml`: checkout → node → `npm ci` → build with `--base=<repo>/` →
+  upload-pages-artifact → deploy-pages; Pages source set to **GitHub Actions**;
+- mode detection via `healthz` probe (404 on Pages → p2p);
+- `public/config.json` for TURN credentials / self-hosted broker, editable post-deploy;
+- invite links: `?room=CODE` prefills the join screen; six-character room codes shared by mouth.
+
+Documented caveats (friendslop's honesty, verbatim in spirit): symmetric-NAT/CGNAT/corporate players
+can't join p2p rooms without TURN; host tab close ends the room; host sees peers' IPs and holds
+authority — "fine for friends, not for public; use the Node deploy for public."
+
+## 8. Phases, with acceptance criteria
+
+### Phase 0 — spike: prove the two risky assumptions (~days)
+1. Two headless Chromium tabs run draum games; one flagged authority broadcasts player positions
+   over PeerJS cloud broker + STUN; the other renders the remote moving.
+2. No draum engine changes needed for "authority role in a normal page" (verify against current
+   draum source; if a hook is unavoidable, scope it minimal and note it for upstream).
+
+**Accept:** scripted test passes on this machine; PeerJS cloud broker reachable; write-up of what
+the bridge actually had to touch. **Kill criteria:** if draum-as-authority-in-page proves impossible
+without engine surgery, revisit D1 (worker + headless-engine fork) before building anything else.
+
+### Phase 1 — template skeleton + first playable game
+Repo layout below; `packages/net` (channels, peer broker adapter, rooms, protocol v0 JSON, tickets);
+starter game ("Coin Rally": draum starter reshaped — 2–8 players collect coins, scoreboard HUD,
+round winner event — rules ported conceptually from orb-arena); room UI (create/join/code/invite);
+`mp check`; AGENTS.md; vitest + Playwright two-tab e2e.
+
+**Accept:** `npm run dev` → two local tabs see each other move and collect coins; CI green; a third
+peer joins mid-game via `welcome` baseline.
+
+### Phase 2 — GitHub Pages: join from a link
+pages.yml workflow, config.json, mode detection, invite links, deployment doc with the caveats table.
+
+**Accept:** push `main` → live `https://<user>.github.io/<repo>/`; two people on **different home
+networks** join and play (or hit the documented TURN fallback path, verified with free Metered.ca
+creds at least once).
+
+### Phase 3 — proximity voice
+v1: PTT + mute, Opus relayed by authority over unordered channels, ticket auth, mic gating.
+v2: direct peer voice with relay fallback (friendslop lifecycle), proximity gain, HRTF.
+
+**Accept:** two tabs on different machines hear each other spatially; relay fallback proven by
+forcing one peer relayed; diagnostics show pair state.
+
+### Phase 4 — hardening + tooling polish
+Rate limits and queue caps everywhere; reconnect tokens; protocol versioning test matrix; bot load
+test (8 bots, tick-cost report); cross-peer traces in `mp playtest`; Mavon-pattern ports that earn
+their place (particles-as-events, HUD store).
+
+**Accept:** 8-bot soak run stable for 10 minutes; `mp playtest` output readable enough for an agent
+to debug a gameplay bug without a browser.
+
+### Phase 5 — options (decide with real games in hand)
+Node deploy mode (draum core in Node, or Chromium-in-Docker on Render); soft local prediction (D4 v1);
+binary protocol if JSON bandwidth hurts; upstream PRs to draum (net hooks) and back-ports from
+friendslop as games demand.
+
+## 9. Risks & open questions
+
+| # | Risk / question | Mitigation / decision point |
+| --- | --- | --- |
+| R1 | PeerJS **cloud** broker reliability/ToS for a template others publish | self-hosted broker supported via `config.json` (friendslop pattern); document both |
+| R2 | NAT coverage: p2p mode excludes some players without TURN | documented caveats + free TURN creds path verified in phase 2; Node mode is the real fix later |
+| R3 | Host machine runs sim + render (+ voice relay) | fine for 2–8; `mp run` reports tick cost so games can budget |
+| R4 | Arbitrary script state doesn't sync — only declared fields do | declare-once discipline + `mp check` enforcement; game design adapts (this is a feature: it forces intent) |
+| R5 | draum is pre-1 and moving | bridge depends on draum as a library with an adapter layer; pin versions; phase 0 verifies against current source |
+| R6 | Borrowed MIT code attribution | `docs/THIRD_PARTY.md` + retained notices (friendslop's own pattern) |
+| R7 | Scope creep toward friendslop's full netcode | staged per D4/D6; v0 JSON + interpolation must ship before any binary/prediction work |
+| Q1 | Repo/package name (`draum-net` is a placeholder) | decide before phase 1 publish |
+| Q2 | Demo game for the template (Coin Rally proposed) | adjust during phase 1; rules source: orb-arena + draum starter coins |
+| Q3 | Voice in p2p mode relays through host — bandwidth on host upload | measure in phase 3; direct-peer upgrade is the fix |
+
+## 10. Proposed repo layout
+
+```
+draum-net/
+├── PLAN.md                     this document
+├── README.md                   quick start: dev, pages deploy, play with friends
+├── AGENTS.md                   agent manual: architecture + multiplayer invariants
+├── package.json                workspaces
+├── packages/
+│   ├── net/                    the bridge: channels, peer adapter, rooms, protocol, voice
+│   │   ├── src/{channel,peer,loopback,rooms,protocol,tickets,voice}/
+│   │   └── test/               vitest: encode/decode, validation, dedup, tickets
+│   └── cli/                    mp check · mp run · mp playtest · mp dev (studio hook)
+├── games/
+│   └── coin-rally/             the template demo game (draum folder: game.js+net, scenes/, scripts/, playtests/)
+├── docs/
+│   ├── architecture.md         wire format + role contracts (grown from this plan)
+│   ├── voice.md                pair lifecycle once phase 3 lands
+│   ├── deployment.md           pages/node/TURN recipes + caveats
+│   └── THIRD_PARTY.md          MIT attributions (friendslop-derived files)
+├── .github/workflows/
+│   ├── ci.yml                  typecheck + vitest + playwright two-tab + mp playtest
+│   └── pages.yml               static client deploy (friendslop pattern)
+└── tests/                      browser e2e: join, move, sync, collect, voice diagnostics
+```
+
+## 11. Done means…
+
+A person clones the repo, runs `npm install && npm run dev`, opens two tabs, creates a room, shares
+the code — and a friend on another network opens the GitHub Pages URL, joins, and *talks while they
+play*, while an AI agent in a terminal runs `mp playtest --players 3` to prove the change they just
+made didn't break it. That loop — human plays in studio, agent tests headless, friends join from a
+link — is the product.
+
+---
+*Next step on approval: Phase 0 spike (two-tab authority proof against current draum + PeerJS cloud).*
