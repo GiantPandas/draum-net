@@ -1,0 +1,8 @@
+{
+  "name": "spike-tools",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "peerjs": "^1.5.5"
+  }
+}

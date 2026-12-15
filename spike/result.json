@@ -1,0 +1,128 @@
+{
+  "ok": true,
+  "checks": [
+    [
+      "authority booted and claimed the room code",
+      true
+    ],
+    [
+      "WebRTC channel connected on both sides",
+      true
+    ],
+    [
+      "client sent inputs (uplink): 360",
+      true
+    ],
+    [
+      "authority received inputs: 360",
+      true
+    ],
+    [
+      "authority integrated inputs — guest moved 3.92u from spawn",
+      true
+    ],
+    [
+      "authority sent snapshots (downlink): 264",
+      true
+    ],
+    [
+      "client received snapshots: 241",
+      true
+    ],
+    [
+      "client's mirrored host marker travelled 6.00u in x",
+      true
+    ],
+    [
+      "client's mirrored guest marker travelled 11.43u in x",
+      true
+    ],
+    [
+      "no page errors on authority (0)",
+      true
+    ],
+    [
+      "no page errors on client (0)",
+      true
+    ]
+  ],
+  "authority": {
+    "role": "authority",
+    "ready": true,
+    "connected": true,
+    "sent": 241,
+    "got": 360,
+    "inSeq": 0,
+    "snapSeq": 264,
+    "errors": [],
+    "hostPos": [
+      -2.7365186275680076,
+      1.8952068999623668
+    ],
+    "guestPos": [
+      -0.48756932161456373,
+      4.741226661745981
+    ],
+    "hostRange": [
+      null,
+      null
+    ],
+    "guestRange": [
+      null,
+      null
+    ],
+    "lastInput": {
+      "t": "input",
+      "seq": 372,
+      "move": [
+        -0.7352384205989341,
+        -0.9865125207487817
+      ]
+    },
+    "lastSnap": null
+  },
+  "client": {
+    "role": "client",
+    "ready": false,
+    "connected": true,
+    "sent": 360,
+    "got": 241,
+    "inSeq": 372,
+    "snapSeq": 0,
+    "errors": [],
+    "hostPos": [
+      0,
+      0
+    ],
+    "guestPos": [
+      -4,
+      3
+    ],
+    "hostRange": [
+      -2.9999131089900737,
+      2.999825160689899
+    ],
+    "guestRange": [
+      -10,
+      1.4267385427701536
+    ],
+    "lastInput": null,
+    "lastSnap": {
+      "t": "snap",
+      "seq": 264,
+      "host": [
+        -2.7198836460422324,
+        1.9004651839169855
+      ],
+      "guest": [
+        -0.3895375322013725,
+        4.872761664512486
+      ]
+    }
+  },
+  "errors": {
+    "authority": [],
+    "client": []
+  },
+  "note": ""
+}

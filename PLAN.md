@@ -1,6 +1,6 @@
 # draum-net — a multiplayer web-game template
 
-**Status:** plan, not built yet. **Date:** 2026-12-15.
+**Status:** plan approved; **Phase 0 spike PASSED (2026-12-15)** — see §8. Phases 1+ not built yet.
 **Working name:** `draum-net` (rename freely before publishing).
 
 A template repo for building **2–8 player browser multiplayer games**, authored the draum way
@@ -217,6 +217,32 @@ authority — "fine for friends, not for public; use the Node deploy for public.
 **Accept:** scripted test passes on this machine; PeerJS cloud broker reachable; write-up of what
 the bridge actually had to touch. **Kill criteria:** if draum-as-authority-in-page proves impossible
 without engine surgery, revisit D1 (worker + headless-engine fork) before building anything else.
+
+#### Phase 0 results — PASS (2026-12-15, `spike/`)
+
+All 11 checks green (`spike/result.json`, screenshots `spike/shot-authority.png` / `shot-client.png`):
+
+| Proof | Result |
+| --- | --- |
+| Authority = draum game in a normal page, **zero engine changes** | ✅ everything is game-folder code: `scripts/net.js` module singleton + role branching on `?role=`, PeerJS vendored as a local ESM bundle |
+| PeerJS cloud broker reachable from this machine | ✅ room code claimed in ~1 s; data channel open ~1 s after both tabs booted |
+| Uplink: client sends inputs, authority receives | ✅ 360 inputs in 12 s (30 Hz as designed) |
+| Authority integrates inputs into the guest | ✅ guest moved 3.92 u from spawn; clients send actions, never positions |
+| Downlink: snapshots at rate | ✅ 264 snapshots (~20–22 Hz) |
+| Client mirrors authority state | ✅ both markers travelled (host 6.00 u, guest 11.43 u in x); client's guest within **0.15 u** of authority truth — one snapshot of lag, so v0 interpolation can be minimal |
+| Headless rendering + no page errors | ✅ both tabs render; zero console/pageerror noise beyond WebGL fallback lines |
+
+Findings carried into phase 1:
+
+- **W1 — wire encoding is explicit.** PeerJS raw data channels delivered payloads as *strings*; the
+  first run counted messages but type-checks failed until send/decode JSON-encoded explicitly.
+  v0 protocol: encode on send, decode on receive, versioned envelopes; binary later (D4/R7).
+- **W2 — harness launches Playwright directly.** draum's CLI `Renderer` blocks every request outside
+  its own server by design (determinism). A multiplayer harness must launch Chromium with the GL
+  flags (`glArgs`) but *without* the blocking proxy/resolver rules, plus anti-throttling flags so a
+  backgrounded tab keeps rendering. Documented in `spike/run.mjs`.
+- **W3 — rates are real-time headless.** With anti-throttling flags, game time tracks wall clock:
+  30 Hz inputs and 20 Hz snapshots held for the whole run. `mp playtest` (phase 4) can rely on this.
 
 ### Phase 1 — template skeleton + first playable game
 Repo layout below; `packages/net` (channels, peer broker adapter, rooms, protocol v0 JSON, tickets);
