@@ -1,6 +1,6 @@
 # draum-net — a multiplayer web-game template
 
-**Status:** plan approved; **Phase 0 spike PASSED (2026-12-15)** — see §8. Phases 1+ not built yet.
+**Status:** plan approved; **Phase 0 spike PASSED (2026-12-15)**, **Phase 1 template + demo game PASSED (2026-12-15)** — see §8. Phases 2+ not built yet.
 **Working name:** `draum-net` (rename freely before publishing).
 
 A template repo for building **2–8 player browser multiplayer games**, authored the draum way
@@ -243,6 +243,40 @@ Findings carried into phase 1:
   backgrounded tab keeps rendering. Documented in `spike/run.mjs`.
 - **W3 — rates are real-time headless.** With anti-throttling flags, game time tracks wall clock:
   30 Hz inputs and 20 Hz snapshots held for the whole run. `mp playtest` (phase 4) can rely on this.
+
+#### Phase 1 results — PASS (2026-12-15)
+
+Template built and gated: `packages/net` (protocol/transport/room/index, plain ESM), Coin Rally demo
+game, room menu + HUD, `mp check`, node:test unit tests, three-tab e2e (`scripts/e2e.mjs`).
+All gates green on this machine: `npm test` 5/5, `npm run check` clean, `npm run test:e2e` 10/10 —
+join + welcome baseline, authority-integrated movement (13.65 u), authority-decided pickups mirrored
+to clients, third peer resyncing mid-run onto a live room, zero page errors on all three tabs.
+
+Deviations from the plan (all deliberate):
+
+- **node:test instead of vitest** — zero-dependency template; vitest drags esbuild, and this machine
+  blocks lifecycle scripts by default. Unit tests cover protocol encode/decode/validation directly.
+- **Vendor copy instead of a bundler** — draum serves game folders under `/g/<gen>/` and bare imports
+  only resolve through the page import map, so `npm run sync` copies `packages/net` + the PeerJS
+  bundle into each game's `vendor/`. No build step anywhere in phase 1.
+- **The template has zero npm dependencies today**; harnesses run through the sibling draum checkout
+  (`DRAUM_DIR`, default `../draum`) for its server, playwright and tsx. CI workflow deferred to
+  phase 4, when the draum dependency story is settled (private checkout vs published engine).
+- **The demo game pre-places player slots** (8 hidden actors) instead of runtime spawn/despawn:
+  rooms are bounded by the scene, which keeps sync declarations trivial. Dynamic slots later if a
+  game needs them.
+
+Bugs found and fixed by the gates (kept here so they are not re-found):
+
+- `[hidden]` loses to author `display` rules — the menu stayed visible over a joined game until
+  ui.html gained `[hidden] { display: none !important; }`.
+- PeerJS `peer.connections` is a keyed object, not an array; iterating it with `for...of` threw and
+  silently killed joins. Dial now closes stale sibling connections on success (part of O1 below).
+
+Observation **O1** (phase 4 work): the authority's member count briefly shows one extra member under
+retry dialing — suspected late-opening stale attempt connection. Gameplay invariants held throughout
+(authority truth, mirrors consistent), and dial now closes siblings on success; reconnect tickets +
+connection dedup land with phase 4 hardening.
 
 ### Phase 1 — template skeleton + first playable game
 Repo layout below; `packages/net` (channels, peer broker adapter, rooms, protocol v0 JSON, tickets);

@@ -1,0 +1,13 @@
+{
+  "name": "draum-net",
+  "private": true,
+  "type": "module",
+  "description": "Multiplayer web-game template: draum games on a friendslop-style netcode bridge (browser-hosted authority or one Node process)",
+  "scripts": {
+    "sync": "node scripts/sync-vendor.mjs",
+    "dev": "npm run sync && draum dev games/coin-rally",
+    "test": "node --test tests/*.test.mjs",
+    "test:e2e": "node ../draum/node_modules/tsx/dist/cli.mjs scripts/e2e.mjs",
+    "check": "node packages/cli/check.mjs"
+  }
+}

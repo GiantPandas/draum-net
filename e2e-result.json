@@ -1,0 +1,125 @@
+{
+  "ok": true,
+  "checks": [
+    [
+      "authority hosts and claims the code",
+      true
+    ],
+    [
+      "second member on the authority (3)",
+      true
+    ],
+    [
+      "Bob moved 13.65u from his spawn under authority integration",
+      true
+    ],
+    [
+      "authority decided a coin pickup (scores: {\"0\":0,\"1\":10,\"2\":0})",
+      true
+    ],
+    [
+      "Bob mirrors the collection (coinsCollected=9)",
+      true
+    ],
+    [
+      "third peer got a welcome baseline (3 players before him)",
+      true
+    ],
+    [
+      "authority now holds 3 members",
+      true
+    ],
+    [
+      "no page errors on Ada",
+      true
+    ],
+    [
+      "no page errors on Bob",
+      true
+    ],
+    [
+      "no page errors on Cleo",
+      true
+    ]
+  ],
+  "tabs": {
+    "ada": {
+      "role": "authority",
+      "code": "E2E001",
+      "youId": null,
+      "connected": true,
+      "memberCount": 3,
+      "scores": {
+        "0": 0,
+        "1": 10,
+        "2": 0
+      },
+      "movedFrom": [
+        0,
+        -8
+      ],
+      "positions": {
+        "0": [
+          0,
+          -8
+        ],
+        "1": [
+          2.8859353170004525,
+          2.295007319778807
+        ],
+        "2": [
+          -6,
+          -6
+        ]
+      },
+      "coinsCollected": 10,
+      "seesBaseline": 0,
+      "errors": []
+    },
+    "bob": {
+      "role": null,
+      "code": null,
+      "youId": 1,
+      "connected": true,
+      "memberCount": 2,
+      "scores": {
+        "0": 0,
+        "1": 9
+      },
+      "movedFrom": [
+        6,
+        -6
+      ],
+      "positions": null,
+      "coinsCollected": 9,
+      "seesBaseline": 2,
+      "errors": []
+    },
+    "cleo": {
+      "role": null,
+      "code": null,
+      "youId": 2,
+      "connected": true,
+      "memberCount": 3,
+      "scores": {
+        "0": 0,
+        "1": 10,
+        "2": 0
+      },
+      "movedFrom": [
+        -6,
+        -6
+      ],
+      "positions": null,
+      "coinsCollected": 0,
+      "seesBaseline": 3,
+      "errors": []
+    }
+  },
+  "errors": {
+    "ada": [],
+    "bob": [],
+    "cleo": []
+  },
+  "note": ""
+}

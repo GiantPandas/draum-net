@@ -1,0 +1,68 @@
+# AGENTS.md — draum-net operating manual
+
+Read this fully before changing code. The invariants below are the point of the whole template;
+everything else is style.
+
+## The invariants (authority is truth)
+
+1. **Clients send inputs, never positions.** A client may send movement vectors, look angles and
+   action *requests*. It may never send "my position is X", "I hit Y", or "I own Z". The authority
+   integrates inputs and decides hits, ownership and scores.
+2. **Only the authority simulates the world's truth.** In browser-hosted mode that is the host
+   player's tab; in Node mode, the server process. Clients render snapshots and may smooth them, but
+   a client's local guess is corrected by the next snapshot, never the other way around.
+3. **Everything crossing the wire is encoded explicitly and versioned.** `packages/net/src/protocol.js`
+   stamps `v: 1`; decode rejects wrong versions and malformed shapes. PeerJS raw channels deliver
+   strings (phase-0 finding W1) — encode on send, decode on receive, never rely on structured clone.
+4. **Action requests are deduplicated by request id** and answered with `{accepted: bool}`; a denied
+   action changes nothing. Never mutate authority state from a client message without validation
+   (finite numbers, bounded queues, plausible sequence numbers — see protocol.js helpers).
+5. **Synced state is declared once.** A node type lists what replicates (`sync` in its script) and a
+   `$typeName`-style key so clients build the right local instance. Local-only state (particles,
+   camera shake, cosmetics) never travels.
+6. **Protocol changes bump the version** and update encoders, decode checks, tests and docs together.
+   A snapshot a client cannot decode is a resync request, not a crash.
+7. **The bridge lives in `packages/net`, games import it from `vendor/`.** Never put game rules in
+   the bridge; never put transport details in game scripts beyond the exported API in
+   `packages/net/src/index.js`. Run `npm run sync` after touching the package.
+
+## File ownership
+
+| Change | Files |
+| --- | --- |
+| Wire format, validation | `packages/net/src/protocol.js` + `tests/` |
+| Transport (broker, channels) | `packages/net/src/transport.js` |
+| Room/member lifecycle | `packages/net/src/room.js` |
+| Game glue (roles, snapshots, HUD) | `games/<game>/scripts/` |
+| Scene content | `games/<game>/scenes/` |
+| Harnesses | `scripts/e2e.mjs`, `spike/run.mjs` |
+
+Code under `packages/net` must stay browser-safe (no node APIs): it runs inside a game tab.
+
+## Commands and gates
+
+```bash
+npm run sync && npm test && npm run check   # after any change to the package or a game
+npm run test:e2e                            # the real proof: tabs join, move, collect, resync
+```
+
+`test:e2e` launches headless Chromium through the draum checkout (`DRAUM_DIR`, default `../draum`).
+It is the acceptance gate for phases 1–3; treat a red e2e as a stopped release.
+
+## Sharp edges
+
+- **PeerJS raw channels carry strings.** Anything object-shaped must be JSON-encoded by us (W1).
+- **draum's CLI renderer blocks all outside requests.** Any harness that needs the broker must launch
+  playwright directly with the GL flags and *without* the blocking proxy (W2, see spike/run.mjs).
+- **Backgrounded tabs throttle.** Harnesses pass anti-throttling chromium flags (W3).
+- **The host tab is the room.** Closing it ends the room; there is no migration. Say so in UI copy.
+- **Game folders are served under `/g/<gen>/`** by the draum server: relative imports resolve inside
+  the folder, bare imports only through the page import map (`draum`, `three`, …). That is why
+  `vendor/` exists — run sync, don't hand-copy.
+- **draum scripts hook `ready()` and `process(dt)`**; `physicsProcess(dt)` for bodies. Scene files are
+  plain JS built with `node(Type, props, children)`.
+
+## Testing style
+
+Unit tests use node:test against `packages/net` directly (no browser). Browser behaviour is proven by
+`scripts/e2e.mjs` assertions, not by unit mocks: a change to sync or roles must keep e2e green.

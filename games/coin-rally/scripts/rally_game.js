@@ -1,0 +1,382 @@
+import { Node3D, Input } from 'draum';
+import { hostGame, joinGame, moveVector } from '../vendor/net/index.js';
+import { SPEED, FIELD, PICKUP, WIN_SCORE, SNAP_HZ, INPUT_HZ, SPAWNS } from './level.js';
+
+/**
+ * The game's net glue and rules. Role comes from the URL (?host=CODE / ?join=CODE&name=) or the menu.
+ *
+ * Authority: integrates every player from the inputs they sent (self from local keys), decides coin
+ * pickups by proximity, broadcasts scores/events/snapshots, runs the round reset. Clients: send
+ * inputs at 30 Hz (keys, or a coin-steering bot for tests), mirror snapshots, react to events.
+ * Invariant: clients never send positions and the authority never trusts one (AGENTS.md).
+ */
+export class RallyGame extends Node3D {
+  role = null; // 'authority' | 'client' | null while the menu is up
+  code = null;
+  youId = null;
+  host = null;      // authority handle from hostGame()
+  client = null;    // join handle on clients
+  members = new Map(); // id -> { name, score }
+  actors = [];
+  coinNodes = [];
+  coinState = new Map(); // id -> { x, z, active }
+  snapAcc = 0;
+  inputAcc = 0;
+  inSeq = 0;
+  snapSeq = 0;
+  resetIn = -1;
+  bannerIn = -1;
+  errors = [];
+
+  diag = null; // plain object on window.__rally for harnesses and debugging
+
+  ready() {
+    this.actors = this.tree.getNodesInGroup('player').sort((a, b) => a.index - b.index);
+    this.coinNodes = this.tree.getNodesInGroup('coin');
+    for (const coin of this.coinNodes) {
+      this.coinState.set(coin.coinId, { x: coin.position.x, z: coin.position.z, active: true });
+    }
+
+    this.diag = {
+      role: null, code: null, youId: null, connected: false, memberCount: 0,
+      scores: {}, movedFrom: null, coinsCollected: 0, seesBaseline: 0, errors: this.errors,
+    };
+    window.__rally = this.diag;
+
+    const params = new URLSearchParams(location.search);
+    this._autoCoin = params.get('auto') === 'coin';
+    if (params.has('host')) void this._startAuthority(params.get('host') || undefined, params.get('name'));
+    else if (params.has('join')) void this._startClient(params.get('join'), params.get('name'));
+    else this._wireMenu();
+  }
+
+  process(dt) {
+    if (this.bannerIn > 0) {
+      this.bannerIn -= dt;
+      if (this.bannerIn <= 0) this._hideBanner();
+    }
+    if (this.role === 'authority') this._tickAuthority(dt);
+    else if (this.role === 'client') this._tickClient(dt);
+  }
+
+  // ---- authority ----------------------------------------------------------------------------------------------------
+
+  async _startAuthority(code, name) {
+    try {
+      this.host = await hostGame({
+        code,
+        onMessage: (id, msg) => this._onMessage(id, msg),
+        onPeerJoin: (member) => this._onPeerJoin(member),
+        onPeerLeave: (id) => this._onPeerLeave(id),
+      });
+    } catch (e) {
+      this.errors.push(`host: ${e?.message ?? e}`);
+      return;
+    }
+    this.role = 'authority';
+    this.code = this.host.code;
+    this.members.set(0, { name: name || 'Host', score: 0 });
+    const self = this._actorFor(0);
+    this._reveal(self, 0, name || 'Host', SPAWNS[0], true);
+    this.diag.role = 'authority';
+    this.diag.code = this.code;
+    this.diag.memberCount = 1;
+    this.diag.scores[0] = 0;
+    this.diag.movedFrom = [...SPAWNS[0]];
+    this._showHud();
+  }
+
+  _onPeerJoin(member) {
+    this.members.set(member.id, { name: member.name, score: 0 });
+    const spawn = SPAWNS[member.id % SPAWNS.length];
+    this._reveal(this._actorFor(member.id), member.id, member.name, spawn, true);
+    this.diag.memberCount = this.members.size;
+    this.diag.connected = true;
+    this.diag.scores[member.id] = 0;
+    this.host.broadcast({ t: 'event', kind: 'join', id: member.id, name: member.name, spawn });
+    // the newcomer's baseline: everyone already in the room, with names and scores
+    this.host.sendTo(member.id, {
+      t: 'welcome', youId: member.id,
+      players: this._playerSnapshot(), coins: this._coinSnapshot(),
+    });
+  }
+
+  _onPeerLeave(id) {
+    this.members.delete(id);
+    const actor = this._actorFor(id);
+    if (actor) {
+      actor.visible = false;
+      actor.claimedBy = null;
+      actor.target = null;
+    }
+    this.diag.memberCount = this.members.size;
+    delete this.diag.scores[id];
+    this.host.broadcast({ t: 'event', kind: 'leave', id });
+  }
+
+  _onMessage(id, msg) {
+    // phase 1: inputs are consumed by room.js into lastInput; action requests arrive in a later phase
+  }
+
+  _tickAuthority(dt) {
+    // self moves from local keys; everyone else from the inputs their channel sent
+    const sv = Input.getVector('left', 'right', 'forward', 'back');
+    this._integrate(this._actorFor(0), [sv.x, sv.y], dt);
+    for (const id of this.members.keys()) {
+      if (id === 0) continue;
+      const input = this.host.room.members.get(id)?.lastInput;
+      this._integrate(this._actorFor(id), moveVector(input?.move), dt);
+    }
+
+    // pickups: proximity only the authority checks, then one broadcast event
+    for (const coin of this.coinNodes) {
+      const st = this.coinState.get(coin.coinId);
+      if (!st.active) continue;
+      for (const id of this.members.keys()) {
+        const actor = this._actorFor(id);
+        const d = Math.hypot(actor.position.x - coin.position.x, actor.position.z - coin.position.z);
+        if (d >= PICKUP) continue;
+        st.active = false;
+        coin.visible = false;
+        const member = this.members.get(id);
+        member.score += 1;
+        this.diag.scores[id] = member.score;
+        this.diag.coinsCollected += 1;
+        this.host.broadcast({ t: 'event', kind: 'coin', coin: coin.coinId, by: id, name: member.name, score: member.score });
+        if (member.score >= WIN_SCORE) {
+          this.host.broadcast({ t: 'event', kind: 'won', id, name: member.name });
+          this.resetIn = 3;
+        }
+        break;
+      }
+    }
+
+    if (this.resetIn > 0) {
+      this.resetIn -= dt;
+      if (this.resetIn <= 0) {
+        this.resetIn = -1;
+        for (const coin of this.coinNodes) coin.visible = true;
+        for (const st of this.coinState.values()) st.active = true;
+        for (const member of this.members.values()) member.score = 0;
+        this.diag.scores = Object.fromEntries([...this.members.keys()].map((id) => [id, 0]));
+        this.host.broadcast({ t: 'event', kind: 'round' });
+      }
+    }
+
+    this.snapAcc += dt;
+    if (this.snapAcc >= 1 / SNAP_HZ) {
+      this.snapAcc -= 1 / SNAP_HZ;
+      const players = this._playerSnapshot();
+      // diagnostics for harnesses: where the authority believes every player is, right now
+      this.diag.positions = Object.fromEntries(players.map((p) => [p.id, [p.x, p.z]]));
+      this.host.broadcast({ t: 'snap', seq: ++this.snapSeq, players, coins: this._coinSnapshot() });
+    }
+  }
+
+  _integrate(actor, move, dt) {
+    actor.position.x = Math.max(-FIELD, Math.min(FIELD, actor.position.x + move[0] * SPEED * dt));
+    actor.position.z = Math.max(-FIELD, Math.min(FIELD, actor.position.z + move[1] * SPEED * dt));
+  }
+
+  _playerSnapshot() {
+    return [...this.members.entries()].map(([id, m]) => {
+      const actor = this._actorFor(id);
+      return { id, name: m.name, score: m.score, x: actor.position.x, z: actor.position.z };
+    });
+  }
+
+  _coinSnapshot() {
+    return [...this.coinState.entries()].map(([id, st]) => ({ id, active: st.active }));
+  }
+
+  // ---- client -------------------------------------------------------------------------------------------------------
+
+  async _startClient(code, name) {
+    try {
+      this.client = await joinGame(code, name || 'Guest', { onMessage: (msg) => this._onServerMessage(msg) });
+    } catch (e) {
+      this.errors.push(`join: ${e?.message ?? e}`);
+      return;
+    }
+    this.role = 'client';
+    this.code = (code || '').toUpperCase();
+    this.youId = this.client.youId;
+    const w = this.client.welcome;
+    for (const p of w.players) {
+      this.members.set(p.id, { name: p.name, score: p.score });
+      const actor = this._actorFor(p.id);
+      const first = !actor.visible;
+      this._reveal(actor, p.id, p.name, [p.x, p.z], false);
+      if (first) actor.snapTo(p.x, p.z);
+      if (p.id === this.youId) {
+        this.diag.youId = this.youId;
+        this.diag.movedFrom = [p.x, p.z];
+      }
+    }
+    for (const c of w.coins) {
+      const st = this.coinState.get(c.id);
+      if (st) st.active = c.active;
+      const node = this.coinNodes.find((n) => n.coinId === c.id);
+      if (node) node.visible = c.active;
+    }
+    this.diag.seesBaseline = w.players.length;
+    this.diag.memberCount = w.players.length;
+    this.diag.connected = true;
+    for (const p of w.players) this.diag.scores[p.id] = p.score;
+    this._showHud();
+  }
+
+  _onServerMessage(msg) {
+    if (msg.t === 'snap') {
+      for (const p of msg.players) {
+        let member = this.members.get(p.id);
+        if (!member) {
+          member = { name: p.name, score: 0 };
+          this.members.set(p.id, member);
+          this.diag.memberCount = this.members.size;
+        }
+        member.score = p.score;
+        this.diag.scores[p.id] = p.score;
+        const actor = this._actorFor(p.id);
+        const first = !actor.visible;
+        this._reveal(actor, p.id, member.name, [p.x, p.z], false);
+        if (first) actor.snapTo(p.x, p.z);
+      }
+      for (const c of msg.coins) {
+        const st = this.coinState.get(c.id);
+        if (st) st.active = c.active;
+        const node = this.coinNodes.find((n) => n.coinId === c.id);
+        if (node) node.visible = c.active;
+      }
+      this._updateHud();
+      return;
+    }
+    if (msg.t !== 'event') return;
+    if (msg.kind === 'join') {
+      this.members.set(msg.id, { name: msg.name, score: 0 });
+      this.diag.memberCount = this.members.size;
+      this._reveal(this._actorFor(msg.id), msg.id, msg.name, msg.spawn, false);
+    } else if (msg.kind === 'leave') {
+      this.members.delete(msg.id);
+      const actor = this._actorFor(msg.id);
+      if (actor) {
+        actor.visible = false;
+        actor.claimedBy = null;
+        actor.target = null;
+      }
+      this.diag.memberCount = this.members.size;
+      delete this.diag.scores[msg.id];
+    } else if (msg.kind === 'coin') {
+      const st = this.coinState.get(msg.coin);
+      if (st) st.active = false;
+      const node = this.coinNodes.find((n) => n.coinId === msg.coin);
+      if (node) node.visible = false;
+      this.diag.scores[msg.by] = msg.score;
+      this.diag.coinsCollected += 1;
+    } else if (msg.kind === 'won') {
+      this._banner(`${msg.name} wins the round!`);
+    } else if (msg.kind === 'round') {
+      for (const coin of this.coinNodes) coin.visible = true;
+      for (const st of this.coinState.values()) st.active = true;
+      for (const id of Object.keys(this.diag.scores)) this.diag.scores[id] = 0;
+      this._hideBanner();
+    }
+    this._updateHud();
+  }
+
+  _tickClient(dt) {
+    if (!this.client) return;
+    this.inputAcc += dt;
+    if (this.inputAcc >= 1 / INPUT_HZ) {
+      this.inputAcc -= 1 / INPUT_HZ;
+      let move = [0, 0];
+      if (this._autoCoin) move = this._steerToCoin();
+      else {
+        const v = Input.getVector('left', 'right', 'forward', 'back');
+        move = [v.x, v.y];
+      }
+      this.client.send({ t: 'input', seq: ++this.inSeq, move });
+    }
+  }
+
+  // Bot steering for tests and solo practice: head for the nearest active coin. Sends a movement
+  // vector like keys do — the authority still integrates it (AGENTS.md invariant 1).
+  _steerToCoin() {
+    const me = this.youId === null ? null : this._actorFor(this.youId);
+    if (!me) return [0, 0];
+    let best = null;
+    let bd = Infinity;
+    for (const st of this.coinState.values()) {
+      if (!st.active) continue;
+      const d = Math.hypot(st.x - me.position.x, st.z - me.position.z);
+      if (d < bd) {
+        bd = d;
+        best = st;
+      }
+    }
+    if (!best || bd < 0.001) return [0, 0];
+    return [(best.x - me.position.x) / bd, (best.z - me.position.z) / bd];
+  }
+
+  // ---- shared -------------------------------------------------------------------------------------------------------
+
+  _actorFor(id) {
+    return this.actors[((id % this.actors.length) + this.actors.length) % this.actors.length];
+  }
+
+  _reveal(actor, id, name, at, authoritative) {
+    actor.claimedBy = id;
+    actor.name = name;
+    actor.authoritative = authoritative;
+    if (!actor.visible) {
+      actor.visible = true;
+      actor.snapTo(at[0], at[1]);
+    } else if (!authoritative) {
+      actor.target = [at[0], at[1]];
+    }
+  }
+
+  // ---- menu and HUD --------------------------------------------------------------------------------------------------
+
+  _wireMenu() {
+    const $ = (id) => document.getElementById(id);
+    $('create').addEventListener('click', () => void this._startAuthority(null, $('name').value.trim()));
+    $('joinBtn').addEventListener('click', () => void this._startClient($('code').value.trim(), $('name').value.trim()));
+    $('code').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') void this._startClient($('code').value.trim(), $('name').value.trim());
+    });
+  }
+
+  _showHud() {
+    const $ = (id) => document.getElementById(id);
+    $('menu').hidden = true;
+    $('hud').hidden = false;
+    $('room').textContent = `room ${this.code}`;
+    this._updateHud();
+  }
+
+  _updateHud() {
+    const list = document.getElementById('scores');
+    if (!list) return;
+    list.textContent = '';
+    for (const [id, m] of this.members) {
+      const li = document.createElement('li');
+      li.textContent = `${m.name}${id === this.youId ? ' (you)' : ''} — ${m.score}`;
+      list.appendChild(li);
+    }
+    const you = this.members.get(this.youId);
+    document.getElementById('you').textContent = you ? `You are ${you.name}` : '';
+  }
+
+  _banner(text) {
+    const el = document.getElementById('banner');
+    el.textContent = text;
+    el.hidden = false;
+    this.bannerIn = 3;
+  }
+
+  _hideBanner() {
+    document.getElementById('banner').hidden = true;
+    this.bannerIn = -1;
+  }
+}

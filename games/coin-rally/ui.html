@@ -1,0 +1,36 @@
+<style>
+  /* author display rules beat the UA's [hidden] rule; make hidden win everywhere */
+  [hidden] { display: none !important; }
+  #menu, #hud { position: absolute; inset: 0; font: 14px system-ui, sans-serif; color: #eef3f8; }
+  #menu { display: grid; place-items: center; background: rgba(14, 15, 17, 0.72); }
+  #menu .card { background: #1c1f24; border: 1px solid #333a44; border-radius: 12px; padding: 26px 30px; display: grid; gap: 12px; min-width: 300px; }
+  #menu h1 { margin: 0; font-size: 22px; }
+  #menu input { background: #14161a; border: 1px solid #333a44; color: inherit; padding: 8px 10px; border-radius: 7px; }
+  #menu .row { display: flex; gap: 8px; }
+  #menu button { background: #d9a441; border: 0; color: #16181c; font-weight: 600; padding: 9px 14px; border-radius: 7px; cursor: pointer; }
+  #menu .note { margin: 0; color: #9aa4b2; font-size: 12px; }
+  #hud { pointer-events: none; }
+  #room { position: absolute; top: 10px; left: 12px; background: rgba(14,15,17,.6); padding: 4px 10px; border-radius: 8px; letter-spacing: 1px; }
+  #scores { position: absolute; top: 10px; right: 12px; margin: 0; padding: 8px 12px 8px 26px; list-style: none; background: rgba(14,15,17,.6); border-radius: 8px; }
+  #scores li { margin: 2px 0; }
+  #you { position: absolute; bottom: 12px; left: 12px; background: rgba(14,15,17,.6); padding: 4px 10px; border-radius: 8px; }
+  #banner { position: absolute; top: 18%; left: 50%; transform: translateX(-50%); background: rgba(217,164,65,.92); color: #16181c; font-weight: 700; padding: 10px 22px; border-radius: 10px; }
+</style>
+<div id="menu">
+  <div class="card">
+    <h1>Coin Rally</h1>
+    <input id="name" placeholder="your name" maxlength="24">
+    <button id="create">Create room</button>
+    <div class="row">
+      <input id="code" placeholder="room code" maxlength="6">
+      <button id="joinBtn">Join</button>
+    </div>
+    <p class="note">The room lives in the host player's tab — if they leave, the room ends. Share the code with friends.</p>
+  </div>
+</div>
+<div id="hud" hidden>
+  <div id="room"></div>
+  <ul id="scores"></ul>
+  <div id="you"></div>
+  <div id="banner" hidden></div>
+</div>
