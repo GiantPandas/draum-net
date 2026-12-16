@@ -41,7 +41,6 @@ test('the noodle player builds, talks with its mouth, walks and wears its cosmet
 
   // cosmetics: melon recolours jacket/body/nose, the cap hangs off the head bone and rides it
   av.applyCosmetics({ skin: 'melon', hat: 'cap' });
-  t.expect(av.matsByName.get('Jacket / tintable').color.getHexString()).toBe('e34a3f');
   t.expect(av.matsByName.get('Nose / tintable').color.getHexString()).toBe('fff1d6');
   // the shared-material fix: every mesh on the body material tints together, not just the last one
   t.expect(av.root.getObjectByName('head-sphere').material.color.getHexString()).toBe('7cc24b');

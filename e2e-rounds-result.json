@@ -10,15 +10,15 @@
       true
     ],
     [
-      "Bob traveled 9.03u under authority integration",
+      "Bob traveled 12.05u under authority integration",
       true
     ],
     [
-      "authority fired bullets (bulletsFired=38)",
+      "authority fired bullets (bulletsFired=42)",
       true
     ],
     [
-      "Bob mirrors bullets in snapshots (maxBulletsSeen=6)",
+      "Bob mirrors bullets in snapshots (maxBulletsSeen=7)",
       true
     ],
     [
@@ -34,7 +34,7 @@
       true
     ],
     [
-      "card picks applied to builds ({\"0\":[\"killer\"],\"1\":[\"deadeye\"]})",
+      "card picks applied to builds ({\"1\":[\"glass\",\"deadeye\"]})",
       true
     ],
     [
@@ -126,7 +126,7 @@
       true
     ],
     [
-      "pad left stick moves and trigger fires (2.00u, bullets=6)",
+      "pad left stick moves and trigger fires (2.00u, bullets=7)",
       true
     ],
     [
@@ -142,7 +142,7 @@
       true
     ],
     [
-      "draft overlays render full card faces (3 svg on the drafted tab's page, drafted=[[0]])",
+      "draft overlays render full card faces (3 svg on the drafted tab's page, drafted=[[1]])",
       true
     ],
     [
@@ -184,28 +184,26 @@
       "phase": "round",
       "roundN": 3,
       "wins": {
-        "0": 1,
-        "1": 1,
+        "0": 2,
+        "1": 0,
         "2": 0
       },
       "hp": {
         "0": 100,
-        "1": 50,
+        "1": 20,
         "2": 100
       },
       "builds": {
-        "0": [
-          "killer"
-        ],
         "1": [
+          "glass",
           "deadeye"
         ]
       },
       "kills": 5,
-      "bulletsFired": 38,
+      "bulletsFired": 42,
       "maxBulletsSeen": 0,
       "seesBaseline": 0,
-      "caught": 0,
+      "caught": 1,
       "blocks": 1,
       "reloads": 0,
       "lastJoinPhase": "end",
@@ -218,14 +216,14 @@
       ],
       "positions": {
         "0": [
-          11.09,
-          3.83,
+          8.16,
+          3.93,
           0
         ],
         "1": [
-          13.11,
-          11.56,
-          1.57
+          12.63,
+          10.14,
+          1.72
         ],
         "2": [
           -4.88,
@@ -242,12 +240,12 @@
         "1": "melon:cap",
         "2": "classic:-"
       },
-      "bucks": 650,
+      "bucks": 750,
       "warpMax": 0,
       "interpMax": 0,
       "movedPath": {
-        "0": 58.18,
-        "1": 59.96
+        "0": 65.32,
+        "1": 61.52
       },
       "sandbox": false,
       "dummies": 0,
@@ -267,16 +265,14 @@
       "wins": {},
       "hp": {},
       "builds": {
-        "0": [
-          "killer"
-        ],
         "1": [
+          "glass",
           "deadeye"
         ]
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 6,
+      "maxBulletsSeen": 7,
       "seesBaseline": 2,
       "caught": 0,
       "blocks": 0,
@@ -291,12 +287,12 @@
       ],
       "positions": {
         "0": [
-          11.27,
-          4
+          8.16,
+          3.93
         ],
         "1": [
-          13.37,
-          11.52
+          12.63,
+          10.14
         ],
         "2": [
           -4.88,
@@ -312,7 +308,7 @@
         "1": "melon:cap",
         "2": "classic:-"
       },
-      "bucks": 600,
+      "bucks": 500,
       "warpMax": 1.31,
       "interpMax": 3,
       "movedPath": {},
@@ -334,8 +330,8 @@
       "wins": {},
       "hp": {},
       "builds": {
-        "0": [
-          "killer"
+        "1": [
+          "glass"
         ]
       },
       "kills": 0,
@@ -355,12 +351,12 @@
       ],
       "positions": {
         "0": [
-          2.02,
-          1.83
+          4.58,
+          6.39
         ],
         "1": [
-          7.96,
-          7.19
+          11.18,
+          10.51
         ],
         "2": [
           -4.88,
