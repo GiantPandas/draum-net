@@ -47,10 +47,11 @@ npm run build:site    # assemble the static Pages site into dist-site/ (GAME=rou
 ```
 
 Playing by hand: `npm run dev`, open the printed URL, type a name, **Create room**, share the code.
-WASD move, Space jump, mouse aim + left-click fire, Q/E rotate your camera. Rounds are elimination;
-losers draft one of three cards between rounds (builds stack for the whole match), first to 3 rounds
-wins. For a quick solo test open a second browser tab — each tab is one player — or add `&auto=fight`
-to host/join URLs for a shooting bot.
+WASD move, Space jump, mouse aim + left-click fire, Q/E rotate your camera, **hold V to talk**
+(proximity voice from the upstream plugin — the speaking player's mouth opens; M mutes). Rounds are
+elimination; losers draft one of three cards between rounds (builds stack for the whole match),
+first to 3 rounds wins. For a quick solo test open a second browser tab — each tab is one player —
+or add `&auto=fight` to host/join URLs for a shooting bot.
 
 URL params (used by tests, handy for debugging): `?host=CODE&name=X` hosts immediately,
 `?join=CODE&name=X&auto=fight` joins with a shooting bot, `?room=CODE` pre-fills the join menu —

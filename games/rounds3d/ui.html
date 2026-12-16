@@ -17,6 +17,8 @@
   #timer { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); background: rgba(14,15,17,.6); padding: 4px 12px; border-radius: 8px; font-variant-numeric: tabular-nums; }
   #scores { position: absolute; top: 10px; right: 12px; margin: 0; padding: 8px 12px 8px 26px; list-style: none; background: rgba(14,15,17,.6); border-radius: 8px; max-width: 46vw; }
   #scores li { margin: 2px 0; font-size: 13px; }
+  #voiceStatus { position: absolute; bottom: 12px; right: 12px; background: rgba(14,15,17,.6); padding: 4px 10px; border-radius: 8px; color: #9aa4b2; font-size: 12px; }
+  #voiceBtn { position: absolute; bottom: 12px; right: 190px; background: #3a4150; color: #eef3f8; border: 0; padding: 4px 10px; border-radius: 8px; font-size: 12px; }
   #hint { position: absolute; bottom: 12px; left: 12px; background: rgba(14,15,17,.6); padding: 4px 10px; border-radius: 8px; color: #b9c2cf; font-size: 12px; }
   #banner { position: absolute; top: 18%; left: 50%; transform: translateX(-50%); background: rgba(217,164,65,.92); color: #16181c; font-weight: 700; padding: 10px 22px; border-radius: 10px; text-align: center; }
   #xh { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border: 2px solid rgba(255,255,255,.85); border-radius: 50%; pointer-events: none; }
@@ -46,6 +48,8 @@
   <div id="timer"></div>
   <ul id="scores"></ul>
   <div id="hint">WASD move · Space jump · click fire · Q/E camera — losers draft cards, first to 3 rounds wins</div>
+  <button id="voiceBtn">Enable voice</button>
+  <div id="voiceStatus">hold V to talk · M mutes</div>
   <div id="banner" hidden></div>
   <div id="xh"></div>
   <div id="draft" hidden>

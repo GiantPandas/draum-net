@@ -31,6 +31,24 @@ const origin = baseUrl ?? server.url;
 
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Playwright's headless shell has no media capture, so the mic is synthesized: a real
+// MediaStream from a 440 Hz tone. track gating and the plugin's RMS speaking detector stay genuine
+// (same trick as scripts/e2e-voice.mjs).
+const SYNTH_MIC = () => {
+  const ctx = new AudioContext();
+  const dest = ctx.createMediaStreamDestination();
+  const osc = ctx.createOscillator();
+  osc.frequency.value = 440;
+  const gain = ctx.createGain();
+  gain.gain.value = 0.3;
+  osc.connect(gain).connect(dest);
+  osc.start();
+  navigator.mediaDevices.getUserMedia = async () => {
+    await ctx.resume().catch(() => {});
+    return dest.stream;
+  };
+};
 log(baseUrl ? `testing the served site at ${origin}` : `game server up at ${origin}`);
 
 const browser = await chromium.launch({
@@ -62,13 +80,14 @@ const readDiag = () => {
     role: d.role, code: d.code, youId: d.youId, connected: d.connected, memberCount: d.memberCount,
     phase: d.phase, roundN: d.roundN, wins: d.wins, hp: d.hp, builds: d.builds, kills: d.kills,
     bulletsFired: d.bulletsFired, maxBulletsSeen: d.maxBulletsSeen, seesBaseline: d.seesBaseline,
-    movedFrom: d.movedFrom, positions: d.positions ?? null, spect: d.spect,
+    movedFrom: d.movedFrom, positions: d.positions ?? null, spect: d.spect, talkers: d.talkers,
     rigsBuilt: d.rigsBuilt, rigsFailed: d.rigsFailed, rigsLastError: d.rigsLastError, errors: d.errors,
   };
 };
 
 async function open(query) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  await page.addInitScript(SYNTH_MIC);
   const errors = watch(page);
   await page.goto(`${origin}/play.html?${query}`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForFunction(() => window.draumReady !== undefined, { timeout: 30000 });
@@ -84,7 +103,8 @@ try {
   await ada.page.waitForFunction(() => window.__rounds3d?.role === 'authority' && window.__rounds3d?.code, { timeout: 25000 });
   log(`Ada hosts room ${ROOM}`);
 
-  const bob = await open(`join=${ROOM}&name=Bob&auto=fight`);
+  // Bob also carries the voice leg: auto-enable + PTT held open, so his speaking edges relay
+  const bob = await open(`join=${ROOM}&name=Bob&auto=fight&voice=1&talk=1`);
   await bob.page.waitForFunction(() => window.__rounds3d?.connected === true, { timeout: 25000 });
   await ada.page.waitForFunction(() => window.__rounds3d?.memberCount >= 2, { timeout: 10000 });
   log('Bob joined; authority sees 2 members');
@@ -133,6 +153,10 @@ try {
   await bob.page.screenshot({ path: path.join(here, '..', 'e2e-rounds-bob.png') });
   await cleo.page.screenshot({ path: path.join(here, '..', 'e2e-rounds-cleo.png') });
 
+  // voice leg: Bob's plugin runs on the synth mic with the PTT gate held open — his speaking
+  // edge must reach the authority (relay) and his own tab (local mark)
+  await ada.page.waitForFunction(() => window.__rounds3d?.talkers && Object.keys(window.__rounds3d.talkers).length > 0, { timeout: 20000 });
+
   a = await ada.page.evaluate(readDiag);
   const b = await bob.page.evaluate(readDiag);
 
@@ -150,6 +174,8 @@ try {
     [`authority now holds 3 members`, a.memberCount === 3],
     [`Cleo joined mid-round as a spectator`, c.spect === true],
     [`avatar rigs built in every slot, none failed${a.rigsLastError ? ` (${a.rigsLastError})` : ''}`, a.rigsBuilt >= 8 && a.rigsFailed === 0],
+    [`authority relays Bob's speaking state`, a.talkers?.[1] === true],
+    [`Bob marks himself talking (plugin edge, local)`, b.talkers?.[b.youId] === true],
     [`no script errors recorded on any tab (diag.errors)`,
       [a, b, c].every((x) => (x.errors ?? []).length === 0)],
     [`no page errors on Ada`, real(ada.errors).length === 0],

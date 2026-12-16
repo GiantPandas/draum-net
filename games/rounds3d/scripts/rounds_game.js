@@ -1,6 +1,7 @@
 import { Node3D, Input } from 'draum';
 import * as THREE from 'three';
 import { hostGame, joinGame, moveVector, setNetConfig } from '../vendor/net/index.js';
+import { attachVoice } from '../vendor/features/voice/index.js';
 import {
   SPEED, GRAV, JUMP_V, PLAYER_R, PLAYER_H, GUN_Y, AIM_PLANE_Y, KILL_Y, HP, WEAPON,
   ROUND_TIME, WINS_NEEDED, INTRO_TIME, END_TIME, DRAFT_TIME, MATCH_RESET, SUDDEN_DPS, SOLO_WAIT,
@@ -82,12 +83,14 @@ export class RoundsGame extends Node3D {
       role: null, code: null, youId: null, connected: false, memberCount: 0,
       phase: 'menu', roundN: 0, wins: {}, hp: {}, builds: {}, kills: 0,
       bulletsFired: 0, maxBulletsSeen: 0, seesBaseline: 0, movedFrom: null, positions: null,
-      spect: null, pickAckOk: 0, pickAckNo: 0, rigsBuilt: 0, rigsFailed: 0, rigsLastError: null, errors: this.errors,
+      spect: null, pickAckOk: 0, pickAckNo: 0, rigsBuilt: 0, rigsFailed: 0, rigsLastError: null, talkers: {}, errors: this.errors,
     };
     window.__rounds3d = this.diag;
 
     const params = new URLSearchParams(location.search);
     this._auto = params.get('auto') === 'fight';
+    this._voiceParam = params.get('voice') === '1'; // auto-enable voice (tests)
+    this._forceTalk = params.get('talk') === '1';   // hold the PTT gate open (tests)
     this.canvas = document.querySelector('canvas');
     window.addEventListener('pointermove', (e) => {
       this.ptr.x = e.clientX;
@@ -139,6 +142,12 @@ export class RoundsGame extends Node3D {
         this.diag.rigsFailed = failed;
       }
       this._orbitCamera(dt);
+      // speaking members get a lively jaw: the plugin reports edges, so oscillate the level here
+      for (const [id, m] of this.pstate) {
+        if (!m.talking) continue;
+        const actor = this._actorFor(id);
+        if (actor) actor.mouthTarget = 0.45 + 0.5 * Math.abs(Math.sin(this.simT * 9 + id * 1.3));
+      }
       if (this.role === 'authority') this._tickAuthority(dt);
       else if (this.role === 'client') this._tickClient(dt);
     } catch (e) {
@@ -186,7 +195,7 @@ export class RoundsGame extends Node3D {
   _newMember(name) {
     const stats = computeStats([]);
     return {
-      name, wins: 0, cards: [], stats, hp: stats.p.maxhp, mhp: stats.p.maxhp,
+      name, wins: 0, cards: [], stats, hp: stats.p.maxhp, mhp: stats.p.maxhp, talking: false,
       alive: true, spect: false, x: 0, y: 0, z: 0, yaw: Math.PI, aim: [0, -1],
       vy: 0, kb: [0, 0], fireCd: 0, poisonUntil: -1, prevJump: false,
     };
@@ -221,6 +230,71 @@ export class RoundsGame extends Node3D {
     this.diag.wins[0] = 0;
     this.diag.movedFrom = [sx, sz];
     this._showHud();
+    this._attachVoice();
+  }
+
+  /** Wire the voice plugin: signaling rides the room channel, the authority stamps the sender.
+   *  Range covers the whole arena (island + satellites span ~28u), so proximity never cuts a duel. */
+  _attachVoice() {
+    this.voice = attachVoice({
+      sendVoice: (toId, data) => {
+        // the authority is member 0 but not a room member — stamp `from` so clients can pair it
+        if (this.role === 'authority') this.host.sendTo(toId, { t: 'voice', from: 0, to: toId, data });
+        else this.client?.send({ t: 'voice', to: toId, data });
+      },
+      getRoster: () => new Map([...this.pstate.keys()].map((id) => [id, this.pstate.get(id)?.name])),
+      getMyId: () => this.youId ?? 0, // the authority is member 0 and has no youId
+      getPositions: () => {
+        const out = new Map();
+        for (const id of this.pstate.keys()) {
+          const actor = this._actorFor(id);
+          out.set(id, [actor.position.x, actor.position.z]);
+        }
+        return out;
+      },
+      onStatus: (text) => {
+        const el = document.getElementById('voiceStatus');
+        if (el) el.textContent = text;
+      },
+      onSpeaking: (speaking) => this._relayTalk(speaking),
+    }, { range: 30 });
+    window.__voiceTest = this.voice; // harness hook: setTalk(), diag stays plain
+    const btn = document.getElementById('voiceBtn');
+    if (btn) {
+      btn.addEventListener('click', () => {
+        btn.disabled = true;
+        void this.voice.enable(); // status text arrives via onStatus
+      });
+    }
+    if (this._voiceParam) {
+      void this.voice.enable().then(() => {
+        if (btn) btn.hidden = true;
+        if (this._forceTalk) this.voice.setTalk(true);
+      });
+    }
+  }
+
+  /** Speaking-indicator relay: only voice-activity edges cross the wire, authority-stamped.
+   *  The speaker marks itself locally too — its own echo is suppressed at the authority. */
+  _relayTalk(speaking) {
+    if (this.role === 'authority') {
+      this.host.broadcast({ t: 'talk', from: 0, speaking }); // the host is member 0
+      this._setTalking(0, speaking);
+    } else {
+      this.client?.send({ t: 'talk', speaking });
+      this._setTalking(this.youId, speaking);
+    }
+  }
+
+  _setTalking(id, speaking) {
+    if (id === null || id === undefined) return;
+    const m = this.pstate.get(id);
+    if (m) m.talking = !!speaking;
+    // mouth: the plugin exposes speaking edges (not a continuous level) — while talking, drive
+    // the jaw lid with a babble oscillation friendslop-style (process() refreshes the phase)
+    const actor = this._actorFor(id);
+    if (actor) actor.mouthTarget = speaking ? 0.8 : 0;
+    this.diag.talkers[id] = !!speaking;
   }
 
   _onPeerJoin(member) {
@@ -254,12 +328,25 @@ export class RoundsGame extends Node3D {
     this.diag.memberCount = this.pstate.size;
     delete this.diag.wins[id];
     delete this.diag.builds[id];
+    delete this.diag.talkers[id];
     this.host.broadcast({ t: 'event', kind: 'leave', id });
   }
 
   _onMessage(id, msg) {
     // inputs are consumed by room.js into lastInput; action requests land here (invariant 4: dedup by id)
     if (msg?.t === 'pick') this._handlePick(id, msg);
+    else if (msg?.t === 'talk') {
+      // speaking indicator: restamp the sender from the routing member and relay to everyone
+      // but the speaker (who already knows its own state)
+      this.host.broadcast({ t: 'talk', from: id, speaking: !!msg.speaking }, id);
+      this._setTalking(id, !!msg.speaking);
+    } else if (msg?.t === 'voice') {
+      if (msg.to === 0) this.voice?.handle(id, msg.data); // the authority is member 0: no room channel to route through
+      else if (this.pstate.has(msg.to)) {
+        // route voice signaling with the sender stamped — a client's own claim is never trusted
+        this.host.sendTo(msg.to, { t: 'voice', from: id, data: msg.data });
+      }
+    }
   }
 
   _tickAuthority(dt) {
@@ -771,6 +858,7 @@ export class RoundsGame extends Node3D {
     if (me) this.diag.movedFrom = [me.x, me.z];
     if (this.pstate.get(this.youId)?.spect) this._banner('Spectating — you join at the next round');
     this._showHud();
+    this._attachVoice();
   }
 
   _roomEnded() {
@@ -793,6 +881,14 @@ export class RoundsGame extends Node3D {
   }
 
   _onServerMessage(msg) {
+    if (msg.t === 'voice') {
+      this.voice?.handle(msg.from, msg.data); // authority-stamped by the room before it gets here
+      return;
+    }
+    if (msg.t === 'talk') {
+      this._setTalking(msg.from, !!msg.speaking);
+      return;
+    }
     if (msg.t === 'snap') {
       this.phase = msg.ph;
       this.roundN = msg.n;
@@ -1094,7 +1190,7 @@ export class RoundsGame extends Node3D {
       for (const c of m.cards ?? []) chips[c] = (chips[c] ?? 0) + 1;
       const chipStr = Object.entries(chips).map(([k, n]) => `${cardShort(k)}${n > 1 ? `×${n}` : ''}`).join(' ');
       const state = m.spect ? ' (spectating)' : m.alive ? '' : ' ☠';
-      li.textContent = `${m.name}${id === this.youId ? ' (you)' : ''} — ${Math.ceil(m.hp)}/${m.mhp}hp  ${'★'.repeat(m.wins)}${chipStr ? `  [${chipStr}]` : ''}${state}`;
+      li.textContent = `${m.name}${id === this.youId ? ' (you)' : ''}${m.talking ? ' 🎤' : ''} — ${Math.ceil(m.hp)}/${m.mhp}hp  ${'★'.repeat(m.wins)}${chipStr ? `  [${chipStr}]` : ''}${state}`;
       list.appendChild(li);
     }
     const timer = document.getElementById('timer');

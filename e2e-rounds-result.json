@@ -10,11 +10,11 @@
       true
     ],
     [
-      "Bob moved 2.02u from his spawn under authority integration",
+      "Bob moved 1.90u from his spawn under authority integration",
       true
     ],
     [
-      "authority fired bullets (bulletsFired=76)",
+      "authority fired bullets (bulletsFired=60)",
       true
     ],
     [
@@ -50,6 +50,14 @@
       true
     ],
     [
+      "authority relays Bob's speaking state",
+      true
+    ],
+    [
+      "Bob marks himself talking (plugin edge, local)",
+      true
+    ],
+    [
       "no script errors recorded on any tab (diag.errors)",
       true
     ],
@@ -81,7 +89,7 @@
         "2": 0
       },
       "hp": {
-        "0": 1,
+        "0": 23,
         "1": 0,
         "2": 50
       },
@@ -91,7 +99,7 @@
         ]
       },
       "kills": 2,
-      "bulletsFired": 76,
+      "bulletsFired": 60,
       "maxBulletsSeen": 0,
       "seesBaseline": 0,
       "movedFrom": [
@@ -100,12 +108,12 @@
       ],
       "positions": {
         "0": [
-          8.92,
-          7.94
+          5.62,
+          -0.46
         ],
         "1": [
-          7.09,
-          0.69
+          -1.44,
+          2.94
         ],
         "2": [
           -3.25,
@@ -113,6 +121,9 @@
         ]
       },
       "spect": null,
+      "talkers": {
+        "1": true
+      },
       "rigsBuilt": 8,
       "rigsFailed": 0,
       "rigsLastError": null,
@@ -143,12 +154,12 @@
       ],
       "positions": {
         "0": [
-          8.92,
-          7.94
+          5.62,
+          -0.46
         ],
         "1": [
-          7.09,
-          0.69
+          -1.44,
+          2.94
         ],
         "2": [
           -3.25,
@@ -156,6 +167,9 @@
         ]
       },
       "spect": false,
+      "talkers": {
+        "1": true
+      },
       "rigsBuilt": 8,
       "rigsFailed": 0,
       "rigsLastError": null,
@@ -178,7 +192,7 @@
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 9,
+      "maxBulletsSeen": 7,
       "seesBaseline": 3,
       "movedFrom": [
         -3.25,
@@ -186,12 +200,12 @@
       ],
       "positions": {
         "0": [
-          9.19,
-          4.91
+          0.96,
+          -2.1
         ],
         "1": [
-          7.69,
-          -3.04
+          2.93,
+          5.33
         ],
         "2": [
           -3.25,
@@ -199,6 +213,7 @@
         ]
       },
       "spect": true,
+      "talkers": {},
       "rigsBuilt": 0,
       "rigsFailed": 0,
       "rigsLastError": null,
