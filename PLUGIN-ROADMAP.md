@@ -119,9 +119,18 @@ worth recording upstream so the next project doesn't pay for it again.
    camera zoom. A `wheel:+/-` (or axis-threshold) binding would let every game zoom/FOV-scroll without
    DOM listeners competing with the engine's stage scaling.
 6. **Raw stick reads / aim-vector action (2026-12-16, controller pass)** — actions are the whole API,
-   and a *vector* needs 4 pseudo-actions (`aimright` bound to `pad:rx+` …) + manual normalization in
-   game code. Works, but an `Input.getStick('rx'|'ry')` or a bindable `stick:rx` vector action would be
-   the honest shape for twin-stick aiming on pads.
+   and a *vector* needs 4 pseudo-actions (`aimleft/aimright/aimup/aimdown` bound to `pad:rx±/ry±`) +
+   manual composition in game code. rounds3d shipped this workaround (twin-stick aim rides it through
+   `Input.getVector`); the engine's 0.2 deadzone + `(v-0.2)/0.8` curve is genuinely nice. A
+   `Input.getStick('rx'|'ry')` read (or bindable `stick:rx` vector action) would spare every game the
+   4-binding ritual — that's the wish, not a gap in what ships today.
+7. **DOM UI navigation tokens for gamepads (2026-12-16, controller audit)** — the engine owns keyboard/
+   mouse/pad input but DOM overlays (menus, dialogs, card drafts) are focus-managed by the browser:
+   Tab works, but a pad user has no way in without one. rounds3d's answer is partial (digit picks in the
+   draft, `stopPropagation` on settings inputs) — real support wants an engine-level convention: focusable
+   overlay elements + pad up/down/confirm bindings the overlay can opt into, or a documented recipe for
+   games to drive focus from action edges. Until then pad-only players need URL params (`?host=`,
+   `?sandbox=1`) or keyboard help.
 
 ## D. `[!]` Bug classes rounds3d paid for — candidates for upstream PLAN.md §8-style entries
 

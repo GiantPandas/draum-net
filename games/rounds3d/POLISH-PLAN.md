@@ -5,6 +5,35 @@ Rules that shape every item here: VFX are **local cosmetics** (never synced stat
 position an FX needs on a client comes from an authoritative snapshot row or broadcast event, and the
 gates (`npm run check`, `npm run test:e2e:rounds`) stay green per commit.
 
+## M. Controller support — [x] gameplay complete, UI partial
+
+Player ask: "full controller support audit". The engine's action API covers keyboard/mouse/pad with
+analog half-axes and a 0.2 deadzone; game.js gained the missing bindings and two small subsystems.
+
+- [x] Movement/fire/block/jump/camera were already bound (`pad:lx±/ly±/rt/lt/a/lb/rb`) — audit confirmed
+      every combat verb has a pad path, including analog stick strength (not just 0/1)
+- [x] **Twin-stick aim**: right stick's `rx±/ry±` half-axes as pseudo-actions (`aimleft…aimdown`),
+      composed through the same camera basis as movement — stick up aims screen-up after any orbit.
+      Deflecting the stick takes aim over from the cursor; centring it hands back (Wish C-6 logs the
+      ergonomic gap: four bindings where one vector read belongs)
+- [x] **Voice on the pad**: `pad:x` = push-to-talk, `pad:select` = mute — edge-driven shim drives the
+      plugin's gate (`setTalk`/`muted`); the plugin's own KeyV/KeyM listeners stay untouched, so both
+      devices work side by side. Zero vendor edits
+- [x] **Draft digit picks**: 1–N badge on each card face, `Digit*` keydown fires the matching button
+      (engine preventDefault does not stop our listener; disabled buttons ignore `.click()`, so post-pick
+      digits are inert). Keyboard parity now; the action surface a future d-pad binding rides
+- [x] Gate: fake-pad stub (`navigator.getGamepads` override — the engine reads it every tick, so the
+      stub IS the hardware): stick moves + trigger fires, right stick swings the authority aim vector
+      (dot < 0 across left/right), x/select drive the talk/mute gate. The parry proof rides this page:
+      human-input sandbox keeps the player still, so the shooter dummy's fixed-cadence volleys land on a
+      stationary target with a 250ms block-pulse loop keeping bubbles live — geometry-guaranteed, and the
+      fight leg's block check narrows to its honest claim (the press bit crosses the wire)
+- [ ] DOM navigation on pads (menus, settings inputs): browser focus is Tab-only — pad users reach the
+      game via URL params (`?host=`, `?sandbox=1`) or keyboard help. Engine wish C-7 logs the honest ask;
+      until then this stays partial by design
+- [ ] Wheel zoom has no pad binding (wheel token wish C-5); pad zoom would need an orbit-zoom action —
+      parked with C-5
+
 ## L. Multiple arenas — [x] done (6 levels, host-picked)
 
 Player ask: "a few more levels". Layout lives in `scripts/levels.js` as pure data — island, satellites,
@@ -105,6 +134,9 @@ events — no PROTO_VERSION bump, invariant 6 policy).
 - [ ] Block cards proper (longer window / faster reload / +1 bank) in CARD_POOL — computeStats hooks done
       ✅ first of the family shipped: **Battery** (+1 block charge per weapon reload, `p.reloadCharge`)
 - [ ] Parry-streak flourish? (e.g. third deflect in a round gets a special burst) — decide after playtest
+- [x] Test-range seam (2026-12-16): block refill is 0.2s in sandbox only, so the solo practice loop can
+      keep pulsing while the shooter dummy fires at its 1.6s cadence — the e2e parry proof stands on it
+      (matches only; the live economy is untouched)
 
 ## H. Test range & menu — [x] done
 

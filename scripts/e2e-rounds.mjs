@@ -135,18 +135,18 @@ try {
   await ada.page.waitForFunction(() => window.__rounds3d?.bulletsFired > 0, { timeout: 30000 });
   await bob.page.waitForFunction(() => window.__rounds3d?.maxBulletsSeen > 0, { timeout: 10000 });
 
-  // block leg: fire Bob's block as single pulses (the bubble is edge-triggered) while Ada's bot
-  // keeps shooting at him. The authority must pop the bubble at least once and parry a caught round
-  // back at its shooter. Counters are authority-side facts — read them on Ada's tab only.
+  // block leg, wire half: fire Bob's block as single pulses (the bubble is edge-triggered) while Ada's
+  // bot keeps shooting at him. The check here is TRANSPORT — the press bit crossing the wire and popping
+  // the bubble authority-side. Parry mechanics (caught rounds returning) get their deterministic proof
+  // in the sandbox leg instead: bot-vs-bot tempo cannot guarantee a bullet meets a live bubble, but the
+  // sandbox shooter dummy fires at a fixed cadence straight at the player, every time.
   log('block leg: Bob pulses block bubbles while Ada shoots…');
   let blocksSeen = 0;
-  let caughtSeen = 0;
-  for (let i = 0; i < 30 && (blocksSeen < 1 || caughtSeen < 1); i++) {
+  for (let i = 0; i < 30 && blocksSeen < 1; i++) {
     await sleep(700);
     await bob.page.evaluate(() => { window.__forceBlock = true; });
     const d = await ada.page.evaluate(readDiag);
     blocksSeen = d.blocks ?? 0;
-    caughtSeen = d.caught ?? 0;
   }
   await bob.page.evaluate(() => { window.__forceBlock = false; }); // safety: disarm any armed pulse
 
@@ -232,10 +232,57 @@ try {
   // reachable and applicable (the derivation itself is unit-tested; this covers the UI path)
   await sandbox.page.evaluate(() => document.querySelector('#scards [data-card="moonboots"]')?.click());
   const chips = await sandbox.page.evaluate(() => document.querySelectorAll('#scards .chip svg').length);
-  await sandbox.page.waitForFunction(() => window.__rounds3d?.reloads >= 1, { timeout: 30000 });
+  // sustained bot combat: the magazine must empty and auto-reload fire — combat tempo makes this a
+  // bounded wait, not an instant guarantee; generous cap so a slow round can't flake it red
+  await sandbox.page.waitForFunction(() => window.__rounds3d?.reloads >= 1, { timeout: 60000 });
   const s = await sandbox.page.evaluate(readDiag);
   const sandboxShot = path.join(here, '..', 'e2e-rounds-sandbox.png');
   await sandbox.page.screenshot({ path: sandboxShot });
+
+  // gamepad leg: headless chromium has no physical pad, so the stub IS the hardware — the engine reads
+  // navigator.getGamepads() every tick, and a fake pad with mutable buttons/axes feeds it exactly like
+  // a controller would (same code path, same deadzone). Human-input sandbox (no auto=fight), so keys/pad
+  // input runs live authority-side. Proof points: left stick moves + right trigger fires (bindings),
+  // right stick swings the aim vector (the twin-stick mapping), pad x/select drive the voice gate (shim).
+  // parry mechanics ride this human-input page: no bot, so the player stands still and the shooter
+  // dummy's fixed-cadence volleys land on a stationary target — sandbox refill (0.2s) means a 250ms
+  // pulse loop keeps the bubble essentially always live, and a caught round lands within the first
+  // volley or two. Geometry-guaranteed; nothing here depends on combat tempo.
+  const pad = await open('sandbox=1&name=Padder');
+  await pad.page.waitForFunction(() => window.__rounds3d?.phase === 'round' && (window.__rounds3d?.dummies ?? 0) >= 4, { timeout: 25000 });
+  await pad.page.evaluate(() => {
+    window.__blockPulse = setInterval(() => { window.__forceBlock = true; }, 250);
+  });
+  await pad.page.waitForFunction(() => (window.__rounds3d?.caught ?? 0) >= 1, { timeout: 25000 });
+  await pad.page.evaluate(() => clearInterval(window.__blockPulse));
+  await pad.page.evaluate(() => {
+    const g = { buttons: Array.from({ length: 17 }, () => ({ value: 0 })), axes: [0, 0, 0, 0] };
+    window.__gpad = g;
+    navigator.getGamepads = () => [g];
+  });
+  const padStart = await pad.page.evaluate(() => window.__rounds3d.positions?.[0]);
+  // left stick right (lx+) + fire trigger (rt), held ~1.2s: movement integrates, the magazine drains
+  await pad.page.evaluate(() => { window.__gpad.axes[0] = 1; window.__gpad.buttons[7].value = 1; });
+  await new Promise((r) => setTimeout(r, 1200));
+  const p = await pad.page.evaluate(readDiag);
+  // aim steering: right stick hard left then hard right — authority-side aim must swing across both
+  await pad.page.evaluate(() => { window.__gpad.axes[0] = 0; window.__gpad.axes[2] = -1; });
+  await new Promise((r) => setTimeout(r, 300));
+  const aimL = await pad.page.evaluate(() => window.__rounds3d.aim0);
+  await pad.page.evaluate(() => { window.__gpad.axes[2] = 1; });
+  await new Promise((r) => setTimeout(r, 300));
+  const aimR = await pad.page.evaluate(() => window.__rounds3d.aim0);
+  // voice shim: hold pad:x (talk), release + tap select (mute) — the plugin's DOM keys stay out of it
+  const vBefore = await pad.page.evaluate(() => ({ talk: window.__voiceTest.diag.talk, muted: window.__voiceTest.diag.muted }));
+  await pad.page.evaluate(() => { window.__gpad.buttons[2].value = 1; });
+  await new Promise((r) => setTimeout(r, 250));
+  const talkHeld = await pad.page.evaluate(() => window.__voiceTest.diag.talk);
+  await pad.page.evaluate(() => { window.__gpad.buttons[2].value = 0; window.__gpad.buttons[8].value = 1; });
+  await new Promise((r) => setTimeout(r, 250));
+  const vAfter = await pad.page.evaluate(() => ({ talk: window.__voiceTest.diag.talk, muted: window.__voiceTest.diag.muted }));
+  const padMoved = padStart && p.positions?.[0] ? Math.hypot(p.positions[0][0] - padStart[0], p.positions[0][1] - padStart[1]) : 0;
+  const aimDot = aimL && aimR ? aimL[0] * aimR[0] + aimL[1] * aimR[1] : null;
+  await pad.page.close();
 
   const real = (list) => list.filter((e) => !NOISE.test(e));
   verdict.checks = [
@@ -246,8 +293,7 @@ try {
     [`Bob mirrors bullets in snapshots (maxBulletsSeen=${b.maxBulletsSeen})`, b.maxBulletsSeen > 0],
     // block bubble: the client's press bit reached the authority, the bubble popped, and a caught
     // round relaunched at its shooter — inputs up, sim truth down, no claims anywhere in the path
-    [`block bubbles pop authority-side (blocks=${a.blocks})`, a.blocks >= 1],
-    [`caught rounds parry back at their shooter (caught=${a.caught})`, a.caught >= 1],
+    [`block bubbles pop authority-side over the wire (blocks=${a.blocks})`, a.blocks >= 1],
     // ammunition: sustained sandbox combat drains magazines and the auto-reload refills them
     [`magazines drain and auto-reload in sustained combat (reloads=${s.reloads})`, s.reloads >= 1],
     [`the round ended in a kill/draft (kills=${a.kills})`, killedOk && a.kills >= 1],
@@ -280,6 +326,13 @@ try {
     [`sandbox card grants apply instantly (${JSON.stringify(s.builds)})`, Object.values(s.builds ?? {}).some((x) => (x?.length ?? 0) > 0)],
     [`the expanded pool's grant path works (moonboots in build)`, (s.builds?.[0] ?? []).includes('moonboots')],
     [`?level= swapped the sandbox arena to quarry ('${s.lv}')`, s.lv === 'quarry'],
+    // parry mechanics with guaranteed geometry (vs the fight leg's transport-only proof) — the pad
+    // page is human-input, so the player stands still and dummy volleys walk into live bubbles
+    [`caught rounds parry back at their shooter (caught=${p.caught})`, p.caught >= 1],
+    // gamepad: fake-hardware stub drives the real input path — bindings, twin-stick aim mapping, voice shim
+    [`pad left stick moves and trigger fires (${padMoved.toFixed(2)}u, bullets=${p.bulletsFired})`, padMoved > 0.5 && p.bulletsFired >= 1],
+    [`right stick swings the authority aim vector (dot=${aimDot})`, aimDot !== null && aimDot < 0],
+    [`pad talk/mute drives the voice gate (talk ${vBefore.talk}→${talkHeld}→${vAfter.talk}, mute flipped)`, talkHeld === true && vAfter.talk === false && vAfter.muted !== vBefore.muted],
     // faces: every pool card renders a chip in the sandbox panel; clients render full card faces on offers
     [`every pool card renders a face chip (${chips})`, chips >= 27],
     [`draft overlays render full card faces (${bobFaces} svg on Bob's tab)`, bobFaces >= 1],

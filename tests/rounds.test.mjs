@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { computeStats, CARD_POOL } from '../games/rounds3d/scripts/cards.js';
 import { angleDelta, HOMING_TURN, HOMING_TIME, WEAPON, HP, PLAYER_R } from '../games/rounds3d/scripts/level.js';
+import { LEVELS } from '../games/rounds3d/scripts/levels.js';
 
 test('targetbounce works standalone — it grants the bounce that arms homing', () => {
   const { w } = computeStats(['targetbounce']);
@@ -122,4 +123,60 @@ test('the old tuning would have missed — the fix is what makes these converge'
     z += Math.cos(ang) * WEAPON.speed * H;
   }
   assert.ok(Math.hypot(tx - x, tz - z) > PLAYER_R + WEAPON.radius, 'the old rate must not home cleanly');
+});
+// Arena authoring lane: levels.js is data, but bad data (a spawn inside a wall, an unreachable
+// platform, two slots breathing on each other) only shows up in a live match. These guards fail in
+// milliseconds instead — the same dead-card discipline applied to layout.
+test('every arena is spawnable and traversable', () => {
+  const MAX_JUMP_GAP = 4.5; // apex ~1.8u, airtime ~0.76s at SPEED 8: beyond this a sat is a death trap
+  for (const lv of LEVELS) {
+    const ground = [{ x: lv.island.x, z: lv.island.z, r: lv.island.r }, ...lv.sats];
+    assert.ok(lv.spawns.length >= 8, `${lv.id}: needs at least 8 spawn slots`);
+    for (const [sx, sz] of lv.spawns) {
+      const onGround = ground.some((g) => Math.hypot(sx - g.x, sz - g.z) <= g.r - 0.5);
+      assert.ok(onGround, `${lv.id}: spawn (${sx},${sz}) floats off every platform`);
+      for (const p of lv.pillars) {
+        const dx = Math.max(Math.abs(sx - p.x) - p.hw, 0);
+        const dz = Math.max(Math.abs(sz - p.z) - p.hd, 0);
+        assert.ok(Math.hypot(dx, dz) > PLAYER_R + 0.1, `${lv.id}: spawn (${sx},${sz}) overlaps a pillar`);
+      }
+    }
+    // slots stand apart: no two spawns closer than two body radii (spawn overlap = instant shove war)
+    for (let i = 0; i < lv.spawns.length; i++) {
+      for (let j = i + 1; j < lv.spawns.length; j++) {
+        const [ax, az] = lv.spawns[i];
+        const [bx, bz] = lv.spawns[j];
+        assert.ok(Math.hypot(ax - bx, az - bz) > PLAYER_R * 2, `${lv.id}: slots ${i}/${j} overlap`);
+      }
+    }
+    // satellites are optional but if present must be jump-reachable from the island (or vice versa):
+    // every sat's edge gap to the island stays within one jump
+    for (const s of lv.sats) {
+      const gap = Math.hypot(s.x - lv.island.x, s.z - lv.island.z) - s.r - lv.island.r;
+      assert.ok(gap <= MAX_JUMP_GAP, `${lv.id}: satellite edge gap ${gap.toFixed(2)}u exceeds a jump`);
+    }
+    // pillars stand on solid ground: center inside the island (a box floating past the rim is cover
+    // nobody can use). Slight cap/edge overhang is allowed — rim cover is a design choice.
+    for (const p of lv.pillars) {
+      assert.ok(Math.hypot(p.x - lv.island.x, p.z - lv.island.z) <= lv.island.r,
+        `${lv.id}: pillar at (${p.x},${p.z}) floats off the island`);
+    }
+  }
+});
+
+// Art coverage guard: every card must name a real glyph and a real hue — a typo falls back to the
+// rune silently, and two cards rendering the identical face is the art-layer version of a dead card.
+test('every card has real art coverage', async () => {
+  const { ART, HUES, ICONS, cardArt, cardChip } = await import('../games/rounds3d/scripts/card_face.js');
+  for (const c of CARD_POOL) {
+    const a = ART[c.id];
+    assert.ok(a, `card ${c.id} has no art entry`);
+    assert.ok(ICONS[a.icon], `card ${c.id} names unknown glyph "${a.icon}"`);
+    assert.ok(Object.values(HUES).includes(a.hue), `card ${c.id} names unknown hue "${a.hue}"`);
+  }
+  // render smoke: faces and chips carry a path and a colour, never an empty box
+  const face = cardArt('fastball');
+  assert.match(face, /<path d="[^"]+"/);
+  assert.match(face, /stroke="#/);
+  assert.match(cardChip('runeless-card-name'), /<path/); // unknown ids degrade to the rune, not a hole
 });

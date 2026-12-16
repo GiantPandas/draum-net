@@ -44,8 +44,10 @@ export const ART = {
 };
 
 /** Hand-tuned 24×24 glyphs — stroke drawings, single colour, rounded joins. Deliberately simple:
- *  readable at 40px in the sandbox chips and 150px in the draft window alike. */
-const ICONS = {
+ *  readable at 40px in the sandbox chips and 150px in the draft window alike. Exported so the unit
+ *  lane can prove every ART entry names a real glyph (a typo silently falls back to the rune —
+ *  two cards that render identical is exactly the dead-coverage bug this repo guards against). */
+export const ICONS = {
   bullet: 'M9 3h6l2 6-2 12h-6L7 9z',                       // standing cartridge silhouette
   bulletBig: 'M7 3h10l3 7-3 11H7L4 10z',
   bounce: 'M3 20L9 8l6 8 6-12',                            // zigzag off walls

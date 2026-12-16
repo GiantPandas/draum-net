@@ -199,6 +199,7 @@ export class RoundsGame extends Node3D {
         this.diag.rigsFailed = failed;
       }
       this._orbitCamera(dt);
+      this._padVoice(); // edge-driven pad talk/mute rides the same tick as everything else
       // speaking members get a lively jaw: the plugin reports edges, so oscillate the level here
       for (const [id, m] of this.pstate) {
         if (!m.talking) continue;
@@ -250,6 +251,34 @@ export class RoundsGame extends Node3D {
     const c = Math.cos(this.camAz);
     const s = Math.sin(this.camAz);
     return [sx * c - sy * s, -sx * s - sy * c];
+  }
+
+  /** Pad talk/mute shim for the voice plugin (gamepad-only; the plugin's own KeyV/KeyM DOM listeners
+   *  stay untouched, so keyboard and pad work side by side). Talk is hold-to-talk (edge both ways);
+   *  select toggles mute — the one pad button no combat binding claims. Called from process(dt):
+   *  reading Input outside a game tick throws. */
+  _padVoice() {
+    const v = this.voice;
+    if (!v) return;
+    const talk = Input.isActionPressed('talk');
+    if (talk !== !!this._padTalkHeld) {
+      this._padTalkHeld = talk;
+      v.setTalk(talk); // re-gates the media track; diag.talk mirrors it
+    }
+    if (Input.isActionJustPressed('mute')) {
+      v.muted = !v.muted;
+      v.setTalk(v.talk); // setTalk re-applies the gate with the new mute state
+    }
+  }
+
+  /** Right-stick aim when the stick is off deadzone, else null: absolute twin-stick mapping — the
+   *  stick vector rides the same camera basis as movement (up = up-screen), so what you see is
+   *  where you shoot even after orbiting. Aim is angle-only; analog magnitude is discarded. */
+  _padAim() {
+    const v = Input.getVector('aimleft', 'aimright', 'aimup', 'aimdown');
+    if (v.x === 0 && v.y === 0) return null; // stick centred: cursor aim rules
+    // getVector's y is positive DOWN (stick down); _screenToWorld wants positive UP-screen
+    return norm2(this._screenToWorld(v.x, -v.y));
   }
 
   /** World aim direction from my cursor: ray through the pointer onto the aim plane. */
@@ -619,7 +648,7 @@ export class RoundsGame extends Node3D {
         } else {
           const v = Input.getVector('left', 'right', 'back', 'forward');
           move = this._screenToWorld(v.x, v.y);
-          aim = this._aimDir(m);
+          aim = this._padAim() ?? this._aimDir(m); // right stick takes over when deflected
           jump = Input.isActionPressed('jump');
           fire = Input.isActionPressed('fire');
           block = Input.isActionPressed('block');
@@ -646,7 +675,9 @@ export class RoundsGame extends Node3D {
       // back at its shooter automatically — there is no separate parry input anywhere.
       const bcap = m.stats.p.blockBank ?? BLOCK.bank;
       if ((m.blockCharges ?? 0) < bcap) {
-        const brl = m.stats.p.blockRl ?? BLOCK.rl;
+        // test-range economics: blocks refill fast enough for a solo block-practice loop to keep
+        // pulsing (the shooter dummy's cadence is the slow part). Matches only — live economy untouched.
+        const brl = this.sandbox ? 0.2 : (m.stats.p.blockRl ?? BLOCK.rl);
         if (m.blockNext <= 0) m.blockNext = this.simT + brl; // bank drained: refill clock starts
         else if (this.simT >= m.blockNext) {
           m.blockCharges += 1;
@@ -716,6 +747,8 @@ export class RoundsGame extends Node3D {
       if (aim) {
         m.aim = aim;
         m.yaw = Math.atan2(aim[0], aim[1]);
+        // diag: the local player's live aim vector — the pad gate asserts right-stick steering moved it
+        if (id === 0) this.diag.aim0 = [R2(aim[0]), R2(aim[1])];
       }
 
       // magazine + auto-reload: firing drains rounds; an empty magazine refills itself after
@@ -1584,7 +1617,7 @@ export class RoundsGame extends Node3D {
       } else {
         const v = Input.getVector('left', 'right', 'back', 'forward');
         move = this._screenToWorld(v.x, v.y);
-        aim = this._aimDir(me) ?? aim;
+        aim = this._padAim() ?? (this._aimDir(me) ?? aim); // right stick takes over when deflected
         jump = Input.isActionPressed('jump');
         fire = Input.isActionPressed('fire');
         block = Input.isActionPressed('block');
@@ -1869,13 +1902,21 @@ export class RoundsGame extends Node3D {
    *  never user input, so innerHTML here is safe by construction. */
   _showDraft(cards) {
     const $ = (id) => document.getElementById(id);
+    // defensive: a re-show without a hide in between must not stack listeners
+    if (this._draftKey) {
+      window.removeEventListener('keydown', this._draftKey);
+      this._draftKey = null;
+    }
     $('dtitle').textContent = 'Choose a card — it stacks for the rest of the match';
     const row = $('drow');
     row.textContent = '';
-    cards.forEach((cid) => {
+    cards.forEach((cid, i) => {
       const c = CARD_POOL.find((k) => k.id === cid);
       const btn = document.createElement('button');
       btn.className = 'cf';
+      const num = document.createElement('span');
+      num.className = 'num';
+      num.textContent = String(i + 1); // digit hint: the keyboard/pad pick path below
       const art = document.createElement('div');
       art.className = 'art';
       art.innerHTML = cardArt(cid, 150);
@@ -1885,7 +1926,7 @@ export class RoundsGame extends Node3D {
       const ds = document.createElement('div');
       ds.className = 'ds';
       ds.textContent = c?.desc ?? '';
-      btn.append(art, nm, ds);
+      btn.append(num, art, nm, ds);
       btn.onclick = () => {
         for (const b of row.children) b.disabled = true;
         $('dtitle').textContent = 'Pick sent — waiting for the others…';
@@ -1895,12 +1936,25 @@ export class RoundsGame extends Node3D {
       };
       row.append(btn);
     });
+    // digit picks: keyboard parity with the mouse (and the surface a future pad d-pad binds to).
+    // Engine-bound keys get preventDefault on window keydown, but preventDefault does not stop our
+    // listener — and disabled buttons ignore .click(), so a second digit after picking is inert.
+    this._draftKey = (e) => {
+      const n = /^Digit([1-9])$/.exec(e.code)?.[1];
+      if (!n) return;
+      row.children[Number(n) - 1]?.click();
+    };
+    window.addEventListener('keydown', this._draftKey);
     $('draft').hidden = false;
   }
 
   _hideDraft() {
     const el = document.getElementById('draft');
     if (el) el.hidden = true;
+    if (this._draftKey) {
+      window.removeEventListener('keydown', this._draftKey);
+      this._draftKey = null;
+    }
     this.myOffers = [];
   }
 

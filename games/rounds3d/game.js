@@ -19,6 +19,17 @@ export const input = {
   block: ['mouse:right', 'pad:lt'],
   camleft: ['KeyQ', 'pad:lb'],
   camright: ['KeyE', 'pad:rb'],
+  // right stick = twin-stick aim. The engine has no raw-axis read (PLUGIN-ROADMAP wish C-6), so the
+  // stick's half-axes become pseudo-actions; game code composes them into a vector and maps it through
+  // the camera basis — stick up aims screen-up, same frame as movement. Engine applies the 0.2 deadzone.
+  aimleft: ['pad:rx-'],
+  aimright: ['pad:rx+'],
+  aimup: ['pad:ry-'],
+  aimdown: ['pad:ry+'],
+  // pad push-to-talk + mute for the voice plugin (its own KeyV/KeyM listeners stay — both devices work).
+  // select mutes: it's the one pad button no combat binding claims.
+  talk: ['pad:x'],
+  mute: ['pad:select'],
 };
 
 // ZzFX parameter lists (https://killedbyapixel.github.io/ZzFX/) — short blips for v1 juice.
