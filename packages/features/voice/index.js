@@ -9,12 +9,14 @@
 // Proximity is an HRTF panner fed from snapshot positions each tick. Relay fallback for unusable
 // NATs is documented but not built (TURN via config.json is the mitigation; see PLAN.md §9 R2).
 //
-// Game contract (opts):
+// Game contract (first argument — the callbacks live here; opts below may override them):
 //   sendVoice(toId, data)                  send a routed voice message (authority: sendTo, client: send)
 //   getRoster()    -> Map(memberId, name?) members with positions known (self included)
 //   getMyId()      -> memberId
 //   getPositions() -> Map(memberId, [x, z]) snapshot-truth positions, self included
 //   onStatus?(text)                         HUD updates
+//   onSpeaking?(speaking)                   voice-activity edge (RMS gate crossed either way) —
+//                                           games relay it for speaking indicators; fires rarely
 // The game feeds the authority-routed messages back in: voice.handle(fromId, data).
 // opts: { pttKey='KeyV', muteKey='KeyM', range=14, openMic=false }
 //
@@ -31,13 +33,14 @@ export function attachVoice(game, opts = {}) {
 }
 
 class Voice {
-  constructor(game, { pttKey = 'KeyV', muteKey = 'KeyM', range = 14, openMic = false, onStatus } = {}) {
+  constructor(game, { pttKey = 'KeyV', muteKey = 'KeyM', range = 14, openMic = false, onStatus, onSpeaking } = {}) {
     this.game = game;
     this.range = range;
     this.pttKey = pttKey;
     this.muteKey = muteKey;
     this.openMic = openMic;
-    this.onStatus = onStatus ?? (() => {});
+    this.onStatus = onStatus ?? ((text) => this.game.onStatus?.(text));
+    this.onSpeaking = onSpeaking ?? ((speaking) => this.game.onSpeaking?.(speaking));
     this.enabled = false;
     this.talk = false;
     this.muted = false;
@@ -49,7 +52,7 @@ class Voice {
     this.speakUntil = 0;
     this.pairs = new Map(); // memberId -> pair record
     this.timer = null;
-    this.diag = { status: 'Voice is off', mic: false, talk: false, muted: false, range, pairs: {} };
+    this.diag = { status: 'Voice is off', mic: false, talk: false, muted: false, speaking: false, range, pairs: {} };
     this._onKeyDown = (e) => {
       if (e.code === this.pttKey && !e.repeat) { this.talk = true; this._applyGate(); }
       if (e.code === this.muteKey && !e.repeat) { this.muted = !this.muted; this._applyGate(); }
@@ -213,7 +216,14 @@ class Voice {
     const roster = this.game.getRoster();
     const positions = this.game.getPositions();
     const mine = positions.get(myId);
-    this.diag.speaking = this._detectSpeaking();
+    // speaking edges only: the game relays these for indicators, so a held key must not spam wire
+    const speakingNow = this._detectSpeaking();
+    if (speakingNow !== this.diag.speaking) {
+      this.diag.speaking = speakingNow;
+      try {
+        this.onSpeaking(speakingNow);
+      } catch { /* indicator relay optional */ }
+    }
 
     const wanted = new Set();
     for (const id of roster.keys()) {

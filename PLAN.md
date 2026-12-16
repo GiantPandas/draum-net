@@ -356,6 +356,13 @@ Gate-found bugs, recorded so they are never re-found:
    this glue (documented in its header).
 3. **Headless media capture doesn't exist** — synthesize the mic (init-script getUserMedia
    replacement), don't fight the flags.
+4. **Plugin callbacks passed on the game object were silently dead.** `Voice` read `onStatus`/
+   `onSpeaking` from *opts* while the documented contract (and coin-rally) pass them on the *game*
+   argument — so the voice-status HUD never updated and nothing complained (static placeholder text
+   masked it). Found only because the talk-relay gate asserted a flag that required the callback.
+   Fix: constructor falls back to `game.onStatus`/`game.onSpeaking`; the voice gate now asserts the
+   status string reaches the game. Lesson: every plugin callback the game passes must have a gate
+   that proves it fired — no assertion, no proof.
 
 Not yet proven (honest scope): different-machine pairs, TURN-mediated NATs, 8-player mesh load.
 The e2e runs on one machine; cross-machine verification happens when a real game plays over the

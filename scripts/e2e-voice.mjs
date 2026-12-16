@@ -115,6 +115,10 @@ try {
   const inB = await adaIn();
   const flowing = inB - inA;
 
+  // speaking indicators: each side relays its own activity edge; both flags prove the relay path
+  const adaT = await ada.page.evaluate(() => window.__rally?.talkers ?? {});
+  const bobT = await bob.page.evaluate(() => window.__rally?.talkers ?? {});
+
   // the gate works: Bob stops talking, Ada's inbound from him stops growing
   await bob.page.evaluate(() => window.__voiceTest.setTalk(false));
   await sleep(1200); // let the last packets drain
@@ -135,6 +139,11 @@ try {
       Object.values(adaV?.pairs ?? {}).some((p) => p.state === 'connected') &&
       Object.values(bobV?.pairs ?? {}).some((p) => p.state === 'connected')],
     [`audio flowed B→A (+${flowing} bytes in 2.5s)`, flowing > 1000],
+    // onStatus must actually reach the game callback — it sat silently dead until the talk-relay
+    // gate exposed it (plugin read callbacks from opts while games passed them on the game object)
+    [`Ada's voice status reached the HUD ("${adaV?.status}"?)`, typeof adaV?.status === 'string' && adaV.status.startsWith('Voice on')],
+    [`authority relayed Bob's speaking flag (${JSON.stringify(adaT)})`, adaT['1'] === true],
+    [`Bob sees the authority talking (${JSON.stringify(bobT)})`, bobT['0'] === true],
     // track.enabled=false stops capture; WebRTC still emits tiny Opus silence frames (and Ada's
     // getStats polls lag up to 500 ms), so the gate is proven by collapse: muted flow must be
     // under 10% of the talking rate AND under a hard 1.5 KB cap. A leaky gate fails both.

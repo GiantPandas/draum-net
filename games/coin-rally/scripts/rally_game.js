@@ -46,7 +46,7 @@ export class RallyGame extends Node3D {
     this.diag = {
       role: null, code: null, youId: null, connected: false, memberCount: 0,
       scores: {}, movedFrom: null, coinsCollected: 0, seesBaseline: 0, sounds: 0, ping: null,
-      chats: 0, respawns: 0, errors: this.errors,
+      chats: 0, respawns: 0, talkers: {}, errors: this.errors,
     };
     window.__rally = this.diag;
 
@@ -137,6 +137,7 @@ export class RallyGame extends Node3D {
         const el = document.getElementById('voiceStatus');
         if (el) el.textContent = text;
       },
+      onSpeaking: (speaking) => this._relayTalk(speaking),
     }, { range: 15 });
     window.__voiceTest = this.voice; // harness hook: setTalk(), diag stays plain
     const btn = document.getElementById('voiceBtn');
@@ -152,6 +153,26 @@ export class RallyGame extends Node3D {
         if (this._forceTalk) this.voice.setTalk(true);
       });
     }
+  }
+
+  /** Speaking-indicator relay: only voice-activity edges cross the wire, authority-stamped like
+   *  chat. The speaker marks itself locally too — its own echo is suppressed at the authority. */
+  _relayTalk(speaking) {
+    if (this.role === 'authority') {
+      this.host.broadcast({ t: 'talk', from: 0, speaking }); // the host is member 0
+      this._setTalking(0, speaking);
+    } else {
+      this.client?.send({ t: 'talk', speaking });
+      this._setTalking(this.youId, speaking);
+    }
+  }
+
+  _setTalking(id, speaking) {
+    if (id === null || id === undefined) return;
+    const member = this.members.get(id);
+    if (member) member.talking = !!speaking;
+    this.diag.talkers[id] = !!speaking;
+    this._updateHud();
   }
 
   _onPeerJoin(member, { resumed = false } = {}) {
@@ -182,6 +203,7 @@ export class RallyGame extends Node3D {
     if (member) this.leftMembers.set(id, { name: member.name, score: member.score });
     this.members.delete(id);
     this.chat?.forget(id);
+    delete this.diag.talkers[id];
     const actor = this._actorFor(id);
     if (actor) {
       this.bodies.delete(actor);
@@ -200,6 +222,12 @@ export class RallyGame extends Node3D {
       // the hub stamps the sender from the routing member — the client's own claim is never trusted
       const name = this.members.get(id)?.name ?? 'Guest';
       if (this.chat.route(id, name, msg.text)) this._renderChat({ from: id, name, text: msg.text });
+      return;
+    }
+    if (msg.t === 'talk') {
+      // speaking indicator: restamp the sender and relay to everyone but the speaker (who knows)
+      this.host.broadcast({ t: 'talk', from: id, speaking: !!msg.speaking }, id);
+      this._setTalking(id, !!msg.speaking);
       return;
     }
     if (msg.t !== 'voice') return;
@@ -367,6 +395,10 @@ export class RallyGame extends Node3D {
   _onServerMessage(msg) {
     if (msg.t === 'voice') {
       this.voice?.handle(msg.from, msg.data);
+      return;
+    }
+    if (msg.t === 'talk') {
+      this._setTalking(msg.from, !!msg.speaking);
       return;
     }
     if (msg.t === 'chat') {
@@ -612,7 +644,7 @@ export class RallyGame extends Node3D {
     list.textContent = '';
     for (const [id, m] of this.members) {
       const li = document.createElement('li');
-      li.textContent = `${m.name}${id === this.youId ? ' (you)' : ''} — ${m.score}`;
+      li.textContent = `${m.name}${id === this.youId ? ' (you)' : ''}${m.talking ? ' 🎤' : ''} — ${m.score}`;
       list.appendChild(li);
     }
     const you = this.members.get(this.youId);
