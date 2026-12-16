@@ -143,11 +143,19 @@ events — no PROTO_VERSION bump, invariant 6 policy).
 - [x] **Test range** (menu button + `?sandbox=1`): solo authority session, 5 dummy targets on ring
   slots, no lobby/round/draft flow, everything else identical to a real match — same sim paths, so
   damage numbers/VFX/feel you test here are what players get online
-- [x] Instant card grants: click any of the 12 cards to stack it into your build; Full heal / Clear build buttons
+- [x] Instant card grants: click any pool card (27, each with its glyph chip) to stack it into your
+      build; Full heal / Clear build buttons
 - [x] Auto-respawn: dummies (and you) return at full HP 2s after dying — ring-out testing keeps the flow
 - [x] HUD: `TEST RANGE` pill, dummies on the scoreboard with live HP
 - [x] Gate leg: sandbox boots with dummies, card grant applies, no errors (e2e asserts it, screenshot captured)
 - [x] **Menu redesign**: gradient wordmark, glass card, primary/ghost button hierarchy, SOLO divider, kbd chips
+- [x] **Offline host stub** (2026-12-16): the sandbox never needed a room — `_startAuthority` now skips
+      `hostGame` entirely for solo runs (a vacuous broadcast/sendTo/room.members stand-in). Practice
+      boots instantly with zero network, and `draum playtest` (whose pages carry no URL and whose
+      renderer blocks outside requests — W2) reaches the range through a one-shot localStorage door
+- [x] **Scripted playtests** (`playtests/sandbox.test.js`, 5/5 green): boot into the fight, walk, jump
+      apex ≈1.8u (the constant every satellite gap was tuned against), magazine + reload, cfg level
+      boots as the live arena with scene visibility toggled — node-level facts, trace/replayable, no tabs
 - [ ] Dummy HP bar floating over each dummy (scoreboard covers it for now)
 - [ ] More sandbox controls: dummy movement toggle, knockback strength slider
 

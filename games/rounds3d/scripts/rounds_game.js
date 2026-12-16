@@ -162,7 +162,16 @@ export class RoundsGame extends Node3D {
     void this._loadConfig().then(() => {
       if (params.has('host')) void this._startAuthority(params.get('host') || undefined, params.get('name'));
       else if (params.has('join')) void this._startClient(params.get('join'), params.get('name'));
-      else if (params.has('sandbox')) void this._startAuthority(undefined, params.get('name') || 'Tester', { sandbox: true });
+      // sandbox: URL param (e2e, dev) or the localStorage cfg mirror — playtests boot with neither a
+      // URL nor a room (draum playtest pages carry no query), so the cfg is their only door in.
+      // One-shot: the flag is stripped right after reading, so a stray sandbox:true can never strand
+      // a player in practice mode on every later boot (wins/offers/level survive the strip).
+      else if (params.has('sandbox') || savedCfg?.sandbox === true) {
+        if (savedCfg?.sandbox === true) {
+          try { localStorage.setItem('rounds3d_cfg', JSON.stringify({ ...savedCfg, sandbox: undefined })); } catch { /* private mode */ }
+        }
+        void this._startAuthority(undefined, params.get('name') || 'Tester', { sandbox: true });
+      }
       else {
         this._wireMenu();
         const room = (params.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -314,16 +323,31 @@ export class RoundsGame extends Node3D {
   }
 
   async _startAuthority(code, name, opts = {}) {
-    try {
-      this.host = await hostGame({
-        code,
-        onMessage: (id, msg) => this._onMessage(id, msg),
-        onPeerJoin: (member) => this._onPeerJoin(member),
-        onPeerLeave: (id) => this._onPeerLeave(id),
-      });
-    } catch (e) {
-      this.errors.push(`host: ${e?.message ?? e}`);
-      return;
+    if (opts.sandbox) {
+      // Offline host stub: the test range is solo practice — no room, no broker, no network. The sim
+      // only touches broadcast/sendTo/room.members/code, and solo makes them vacuous; snapshots still
+      // "broadcast" into the void at full cadence so every code path runs exactly as online.
+      this.host = {
+        code: 'LOCAL',
+        room: { members: new Map() },
+        peers: () => new Map(),
+        broadcast: () => {},
+        sendTo: () => {},
+        connect: async () => { throw new Error('sandbox is offline'); },
+        close: () => {},
+      };
+    } else {
+      try {
+        this.host = await hostGame({
+          code,
+          onMessage: (id, msg) => this._onMessage(id, msg),
+          onPeerJoin: (member) => this._onPeerJoin(member),
+          onPeerLeave: (id) => this._onPeerLeave(id),
+        });
+      } catch (e) {
+        this.errors.push(`host: ${e?.message ?? e}`);
+        return;
+      }
     }
     this.role = 'authority';
     this.code = this.host.code;

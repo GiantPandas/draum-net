@@ -10,11 +10,11 @@
       true
     ],
     [
-      "Bob traveled 12.14u under authority integration",
+      "Bob traveled 12.75u under authority integration",
       true
     ],
     [
-      "authority fired bullets (bulletsFired=26)",
+      "authority fired bullets (bulletsFired=22)",
       true
     ],
     [
@@ -34,7 +34,7 @@
       true
     ],
     [
-      "card picks applied to builds ({\"1\":[\"moonboots\",\"backupcell\"]})",
+      "card picks applied to builds ({\"0\":[\"moonboots\",\"heavyrounds\"],\"1\":[\"backupcell\"]})",
       true
     ],
     [
@@ -110,7 +110,7 @@
       true
     ],
     [
-      "pad left stick moves and trigger fires (6.05u, bullets=4)",
+      "pad left stick moves and trigger fires (6.18u, bullets=4)",
       true
     ],
     [
@@ -165,26 +165,29 @@
       "youId": null,
       "connected": true,
       "memberCount": 3,
-      "phase": "matchend",
-      "roundN": 3,
+      "phase": "round",
+      "roundN": 4,
       "wins": {
-        "0": 3,
-        "1": 0,
+        "0": 1,
+        "1": 2,
         "2": 0
       },
       "hp": {
-        "0": 50,
-        "1": 0,
-        "2": 100
+        "0": 100,
+        "1": 25,
+        "2": 50
       },
       "builds": {
-        "1": [
+        "0": [
           "moonboots",
+          "heavyrounds"
+        ],
+        "1": [
           "backupcell"
         ]
       },
       "kills": 3,
-      "bulletsFired": 26,
+      "bulletsFired": 22,
       "maxBulletsSeen": 0,
       "seesBaseline": 0,
       "caught": 1,
@@ -200,12 +203,12 @@
       ],
       "positions": {
         "0": [
-          -3.73,
-          2.3
+          6.13,
+          2.01
         ],
         "1": [
-          1.47,
-          -3.28
+          3.17,
+          7.69
         ],
         "2": [
           -3.25,
@@ -221,12 +224,13 @@
         "1": "melon:cap",
         "2": "classic:-"
       },
-      "bucks": 550,
+      "bucks": 100,
       "warpMax": 0,
       "interpMax": 0,
       "movedPath": {
-        "0": 40.61,
-        "1": 39.05
+        "0": 32.93,
+        "1": 32.46,
+        "2": 0.12
       },
       "sandbox": false,
       "dummies": 0,
@@ -241,13 +245,16 @@
       "youId": 1,
       "connected": true,
       "memberCount": 3,
-      "phase": "matchend",
-      "roundN": 3,
+      "phase": "round",
+      "roundN": 4,
       "wins": {},
       "hp": {},
       "builds": {
-        "1": [
+        "0": [
           "moonboots",
+          "heavyrounds"
+        ],
+        "1": [
           "backupcell"
         ]
       },
@@ -268,15 +275,15 @@
       ],
       "positions": {
         "0": [
-          -3.73,
-          2.3
+          5.76,
+          1.84
         ],
         "1": [
-          1.47,
-          -3.28
+          3.36,
+          8.06
         ],
         "2": [
-          -3.25,
+          -3.57,
           7.85
         ]
       },
@@ -289,7 +296,7 @@
         "1": "melon:cap",
         "2": "classic:-"
       },
-      "bucks": 500,
+      "bucks": 700,
       "warpMax": 1.31,
       "interpMax": 3,
       "movedPath": {},
@@ -311,14 +318,16 @@
       "wins": {},
       "hp": {},
       "builds": {
+        "0": [
+          "moonboots"
+        ],
         "1": [
-          "moonboots",
           "backupcell"
         ]
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 4,
+      "maxBulletsSeen": 1,
       "seesBaseline": 3,
       "caught": 0,
       "blocks": 0,
@@ -333,12 +342,12 @@
       ],
       "positions": {
         "0": [
-          -3.73,
-          2.3
+          -1.31,
+          -5.41
         ],
         "1": [
-          1.47,
-          -3.28
+          -2.68,
+          2.46
         ],
         "2": [
           -3.25,
