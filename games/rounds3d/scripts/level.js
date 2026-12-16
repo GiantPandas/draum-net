@@ -59,7 +59,6 @@ export const BLOCK = {
   t: 0.35,       // active window — cards extend it; visible as a shield shell for the whole window
   rl: 5,         // reload seconds: one fresh charge lands in the bank every this many seconds
   bank: 1,       // charges stored; starts full and refills at cadence rl (cards raise the cap)
-  speedMul: 2.0, // parried rounds relaunch at this × weapon speed — your own round, coming back faster
 };
 
 // Network budgets (the template's proven rates). Clients render these interpolated, not chased:

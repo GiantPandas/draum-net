@@ -256,6 +256,10 @@ try {
   // game behavior); a global floor would read that suicide as "the bubble bit the catcher".
   const pad = await open('sandbox=1&name=Padder');
   await pad.page.waitForFunction(() => window.__rounds3d?.phase === 'round' && (window.__rounds3d?.dummies ?? 0) >= 4, { timeout: 25000 });
+  await pad.page.evaluate(() => { // shooter defaults OFF now (author call) — the parry proof opts in
+    const el = document.getElementById('sShooter');
+    if (el) { el.checked = true; el.dispatchEvent(new Event('change')); }
+  });
   await pad.page.evaluate(() => {
     window.__blockPulse = setInterval(() => { window.__forceBlock = true; }, 100);
   });

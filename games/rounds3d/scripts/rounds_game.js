@@ -134,7 +134,7 @@ export class RoundsGame extends Node3D {
     this.diag.wn = this.cfg.wins;
     this.diag.of = this.cfg.offers;
     this.sandbox = false; // test range: solo authority, dummy targets, instant cards, no round flow
-    this.shooterOn = true; // the shooter dummy fires by default — the panel toggles it off/on
+    this.shooterOn = false; // shooter dummy OFF by default (author call 2026-12-16) — the panel opts in
     window.__testDraft = null; // set in _sandboxStart: render real card faces without a live draft
     // arena: this tab starts on the Ring (the scene's default variant); the authority's pick applies
     // immediately and clients adopt it from the snapshot `lv` scalar — same data, same swap everywhere
@@ -905,12 +905,13 @@ export class RoundsGame extends Node3D {
    * A round caught in an active block bubble is relaunched AT ITS SHOOTER — automatic, always the
    * attacker, no trigger pull anywhere. The same bullet object relaunches under a FRESH id, so
    * client views release the old tracer and pop a gold one at the catch point instead of warping
-   * across the swap. Damage stays exactly what it was (your round comes back honest, just faster);
-   * card flags ride along — a parried explosive still explodes, its poison still poisons, now aimed
-   * at whoever threw it. The catcher owns it: friendly-fire rules flip with `o`.
+   * across the swap. SAME STATS GOING AND COMING (author call 2026-12-16): the catch only re-aims
+   * and re-owns — speed, damage, radius and every card flag ride exactly as fired (Vengeance's
+   * parryDmg is a card effect, base bullets come back identical). The fresh life lease below is ammo
+   * semantics, not a stat: without it a rally that already flew 1.5s of a 2.4s lease would fizzle
+   * before reaching its shooter. The catcher owns it: friendly-fire rules flip with `o`.
    */
-  /** Light the bubble: sound, sparks and the broadcast all live here so both entry paths (charged
-   *  press, buffered refill) produce byte-identical feedback. */
+  /** Light the bubble: sound and sparks live here so every activation path feeds identical feedback. */
   _openBubble(id, m) {
     m.blockUntil = this.simT + (m.stats.p.blockT ?? BLOCK.t);
     this.diag.blocks += 1;
@@ -933,7 +934,8 @@ export class RoundsGame extends Node3D {
     const py = b.y;
     const pz = b.z;
     const w = blocker.stats.w;
-    const spd = Math.max(w.speed, Math.hypot(b.vx, b.vz)) * BLOCK.speedMul;
+    // same speed coming and going — the catch re-aims and re-owns, it never re-stats (no more ×2)
+    const spd = Math.hypot(b.vx, b.vz);
     b.id = this.nextBid++;
     // The catcher owns it: the pstate MAP KEY is the id — member records carry no `.id` field.
     // Reading one here silently set `o` to undefined, which defeated both the shooter skip below

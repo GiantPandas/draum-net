@@ -10,15 +10,15 @@
       true
     ],
     [
-      "Bob traveled 12.81u under authority integration",
+      "Bob traveled 12.88u under authority integration",
       true
     ],
     [
-      "authority fired bullets (bulletsFired=24)",
+      "authority fired bullets (bulletsFired=50)",
       true
     ],
     [
-      "Bob mirrors bullets in snapshots (maxBulletsSeen=6)",
+      "Bob mirrors bullets in snapshots (maxBulletsSeen=7)",
       true
     ],
     [
@@ -30,15 +30,15 @@
       true
     ],
     [
-      "the round ended in a kill/draft (kills=3)",
+      "the round ended in a kill/draft (kills=5)",
       true
     ],
     [
-      "card picks applied to builds ({\"1\":[\"explosive\",\"targetbounce\"]})",
+      "card picks applied to builds ({\"1\":[\"moonboots\",\"immovable\"]})",
       true
     ],
     [
-      "loop closed: round 3 is running after the draft",
+      "loop closed: round 2 is running after the draft",
       true
     ],
     [
@@ -114,7 +114,7 @@
       true
     ],
     [
-      "pad left stick moves and trigger fires (2.00u, bullets=4)",
+      "pad left stick moves and trigger fires (0.93u, bullets=4)",
       true
     ],
     [
@@ -169,29 +169,29 @@
       "youId": null,
       "connected": true,
       "memberCount": 3,
-      "phase": "matchend",
+      "phase": "intro",
       "roundN": 3,
       "wins": {
-        "0": 3,
+        "0": 2,
         "1": 0,
         "2": 0
       },
       "hp": {
-        "0": 100,
+        "0": 50,
         "1": 0,
         "2": 100
       },
       "builds": {
         "1": [
-          "explosive",
-          "targetbounce"
+          "moonboots",
+          "immovable"
         ]
       },
-      "kills": 3,
-      "bulletsFired": 24,
+      "kills": 5,
+      "bulletsFired": 50,
       "maxBulletsSeen": 0,
       "seesBaseline": 0,
-      "caught": 0,
+      "caught": 1,
       "blocks": 1,
       "reloads": 0,
       "lastJoinPhase": "end",
@@ -204,12 +204,12 @@
       ],
       "positions": {
         "0": [
-          1.1,
-          7.1
+          7.33,
+          9.2
         ],
         "1": [
-          6.23,
-          1.33
+          4.87,
+          3.02
         ],
         "2": [
           -3.25,
@@ -225,12 +225,12 @@
         "1": "melon:cap",
         "2": "classic:-"
       },
-      "bucks": 550,
+      "bucks": 750,
       "warpMax": 0,
       "interpMax": 0,
       "movedPath": {
-        "0": 37.6,
-        "1": 36.95
+        "0": 79.97,
+        "1": 78.33
       },
       "sandbox": false,
       "dummies": 0,
@@ -245,19 +245,19 @@
       "youId": 1,
       "connected": true,
       "memberCount": 3,
-      "phase": "matchend",
+      "phase": "intro",
       "roundN": 3,
       "wins": {},
       "hp": {},
       "builds": {
         "1": [
-          "explosive",
-          "targetbounce"
+          "moonboots",
+          "immovable"
         ]
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 6,
+      "maxBulletsSeen": 7,
       "seesBaseline": 2,
       "caught": 0,
       "blocks": 0,
@@ -272,12 +272,12 @@
       ],
       "positions": {
         "0": [
-          1.1,
-          7.1
+          7.33,
+          9.2
         ],
         "1": [
-          6.23,
-          1.33
+          4.87,
+          3.02
         ],
         "2": [
           -3.25,
@@ -311,18 +311,17 @@
       "connected": true,
       "memberCount": 3,
       "phase": "end",
-      "roundN": 3,
+      "roundN": 2,
       "wins": {},
       "hp": {},
       "builds": {
         "1": [
-          "explosive",
-          "targetbounce"
+          "moonboots"
         ]
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 4,
+      "maxBulletsSeen": 5,
       "seesBaseline": 3,
       "caught": 0,
       "blocks": 0,
@@ -337,12 +336,12 @@
       ],
       "positions": {
         "0": [
-          1.1,
-          7.1
+          7.33,
+          9.2
         ],
         "1": [
-          6.23,
-          1.33
+          4.87,
+          3.02
         ],
         "2": [
           -3.25,

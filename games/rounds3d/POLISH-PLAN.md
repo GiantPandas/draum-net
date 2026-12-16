@@ -115,11 +115,13 @@ capacity adds). Authority decides every activation and catch (invariant 1); wire
 events — no PROTO_VERSION bump, invariant 6 policy).
 
 - [x] Activation: edge-triggered press spends a banked charge (`level.js` BLOCK knobs: r 1.6 /
-  t 0.35s bubble / rl 5s reload per charge / bank 1 / speedMul 2.0); the bank refills on its own
+  t 0.35s bubble / rl 5s reload per charge / bank 1); the bank refills on its own
   timer, no separate cooldown anywhere — cards scale `stats.p.blockT/blockRl/blockBank`, pure data
   in computeStats (phase-3 card family ready)
-- [x] Deflect: every round inside the active bubble relaunches at its shooter's current position at
-  2× speed, SAME damage (your own round, coming back honest), card flags ride along; fresh bullet id
+- [x] Deflect: every round inside the active bubble relaunches at its shooter's current position
+  at the SAME speed and stats (author call 2026-12-16: "same stats coming and going" — the old ×2
+  relaunch is gone, `BLOCK.speedMul` deleted; Vengeance's damage boost stays as a card effect),
+  card flags ride along; fresh bullet id
   so client views pop a gold tracer instead of warping; shooter gone → flies back along its path
 - [x] Feedback: shield-blue activation burst + pressurised pop, catch sparks + tok at the stop point,
   hot-gold relaunch tracer + recoil on the parrier; all client tabs render from `block`/`blockhit`
@@ -157,7 +159,9 @@ events — no PROTO_VERSION bump, invariant 6 policy).
   r=8.5 on a r=12 island; a 1.2s hold is 9.7u — into the void), and the ring-out death froze aim0,
   reading as a phantom right-stick failure; the hold is now 0.3s (~2.4u) with a recentre before
   aim. Lesson for future gate work: assert per-player truth on quiet ranges, and know where the rim is.
-- [x] Shooter dummy toggle (player ask): panel checkbox gates the practice fire without killing the target
+- [x] Shooter dummy toggle (player ask): panel checkbox gates the practice fire without killing the
+  target; defaults OFF (author call 2026-12-16) — opt in from the panel, and the e2e parry leg opts
+  in explicitly for its deterministic proof
 - [ ] Block cards proper (longer window / faster reload / +1 bank) in CARD_POOL — computeStats hooks done
       ✅ first of the family shipped: **Battery** (+1 block charge per weapon reload, `p.reloadCharge`)
 - [ ] Parry-streak flourish? (e.g. third deflect in a round gets a special burst) — decide after playtest
