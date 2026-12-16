@@ -11,7 +11,8 @@ studio, skap assets), networked by a friendslop-style bridge — room codes, no 
 **host player's browser tab is the authority** (no server anywhere; a static GitHub Pages site is
 playable from a shared link). Status 2026-12-16: phases 0–2 done and proven; live at
 `https://giantpandas.github.io/draum-net/`; repo `github.com/GiantPandas/draum-net` (public).
-Phase 3 (proximity voice) and beyond are not built.
+Phase 3's proximity voice landed as an opt-in plugin (`packages/features/voice/`, single-machine
+e2e green); phase-4 hardening/tooling is next.
 
 ## Document map
 
@@ -69,6 +70,22 @@ that should live on its own. Same commands; re-point `.github/workflows/pages.ym
    authority integrates and decides everything; versioned explicit JSON on every channel; action
    requests deduplicated by id; protocol changes bump `PROTO_VERSION` and tests together.
 
+## Optional feature plugins (`packages/features/`)
+
+Opt-in capabilities so branched games pull only what they use — core stays minimal. `npm run sync`
+copies every feature into each game's `vendor/features/<name>/`; `mp check` verifies byte freshness.
+The contract (attach-function shape, browser-safe, no game rules, plain serializable diagnostics,
+clean `dispose()`) lives in `packages/features/README.md`.
+
+| Plugin | What it gives you | Adopting |
+| --- | --- | --- |
+| `controller` | friendslop's motor model: exponential velocity approach (no accel/friction constants), normalized diagonals, walk/sprint/crouch tiers, optional yaw-relative input and gravity + edge-triggered jump. Pure math, unit-tested. | `createBody()`/`stepBody()` in the authority's integration step — see coin-rally `_integrate` and the `MOVE` tuning in `level.js`. Flat arenas: leave `gravity: 0`. |
+| `voice` | push-to-talk proximity voice over native WebRTC (decision D7): pair lifecycle, PTT `V` / mute `M`, RMS speaking detection, HRTF proximity panner from snapshot positions. | `attachVoice(game, opts)` plus glue: `sendVoice`, `getRoster`, `getMyId`, `getPositions`, `onStatus`. **The glue matters**: the authority stamps `from` on its own sends and delivers `to === 0` straight into `voice.handle` — copy coin-rally's `_attachVoice`/`_onMessage` exactly. |
+
+Test hooks: coin-rally takes `?voice=1&talk=1`; `window.__voiceTest` exposes `setTalk()` and plain
+diagnostics. Voice gate: `npm run test:e2e:voice` — note headless Chromium has **no getUserMedia**,
+so the harness synthesizes the mic (init-script override); don't fight fake-device flags.
+
 ## Gates and what they prove
 
 ```bash
@@ -76,6 +93,7 @@ npm test              # node:test unit suite for packages/net (no browser)
 npm run check         # mp check: header, scene imports, vendor freshness
 npm run test:e2e      # headless 2–3 tab run: join, movement under authority, pickups mirrored,
                       #   third peer gets the welcome baseline. RED = stopped release.
+npm run test:e2e:voice # two-tab voice gate: synth mics, pair connect, audio flow, PTT collapse
 npm run dev           # draum studio on the game folder (multi-tab local play)
 npm run vendor-engine # re-pin the engine runtime after a draum update; commit the result
 npm run build:site    # static Pages site for GAME=<folder> (default coin-rally) into dist-site/
