@@ -40,6 +40,7 @@ Each is opt-in; a game imports only what it uses (`npm run sync` vendors them). 
 | `cosmetics` | skins + hats locker economy; ownership enforced on equip | rig, progression/meta hooks |
 | `sandbox` | `?sandbox=1` practice range with a bounded respawn scheduler | any competitive game (warm-up) |
 | `bloom` | post-process glow — tracers, explosions, emissive materials pop instead of reading flat | `vfx`, `sounds` — any game that wants juice |
+| `coords` | letterbox-safe coordinate mapping — client px ↔ view units ↔ world projection, so a reticle or aim point never drifts by the stage bars | any game with a cursor/reticle or aim; e2e harnesses |
 
 **Always on (core bridge, `packages/net`):** room codes with no accounts, membership, authority
 routing, reconnect tokens, ping/RTT telemetry, stale-input expiry. You don't import these; they're

@@ -387,8 +387,8 @@ Deviations from the plan (all deliberate):
 - **Vendor copy instead of a bundler** — draum serves game folders under `/g/<gen>/` and bare imports
   only resolve through the page import map, so `npm run sync` copies `packages/net` + the PeerJS
   bundle into each game's `vendor/`. No build step anywhere in phase 1.
-- **The template has zero npm dependencies today**; harnesses run through the sibling draum checkout
-  (`DRAUM_DIR`, default `../draum`) for its server, playwright and tsx. CI workflow deferred to
+- **The template has zero npm dependencies today**; harnesses run through the in-tree engine
+  (`DRAUM_DIR` defaults to `engine/`) for its server, playwright and tsx. CI workflow deferred to
   phase 4, when the draum dependency story is settled (private checkout vs published engine).
 - **The demo game pre-places player slots** (8 hidden actors) instead of runtime spawn/despawn:
   rooms are bounded by the scene, which keeps sync declarations trivial. Dynamic slots later if a

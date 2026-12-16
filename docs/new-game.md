@@ -151,11 +151,13 @@ synthesizes the mic (init-script override); don't fight fake-device flags.
   scale, so a naive `[1.4, …]` volume lands raw and clips ("ears don't bleed" — rounds3d's report).
   `packages/features/sounds` is the fix: author the table through `normalizedSounds()`, paste the
   result into game.js (the header is a static literal tools read), and `soundTableProblems()` lints it
-  — a unit test gates coin-rally's real table. Full audio reference: the draum checkout's
+  — a unit test gates coin-rally's real table. Full audio reference: the engine's
   `templates/references/hud-and-sound.md`.
 - **HUD coordinate math goes through the canvas rect.** The stage is letterboxed and transform-scaled,
   so client px ≠ view units in any non-16:9 window; project via `canvas.getBoundingClientRect()`
-  (AGENTS.md sharp edge — this bit rounds3d once so the next game doesn't have to).
+  (AGENTS.md sharp edge — this bit rounds3d once so the next game doesn't have to). The `coords`
+  plugin (`packages/features/coords`) is that math, tested: `canvasToView`/`viewToCanvas` for the
+  reticle, `ndcToCanvas` for the world→screen half of an aim hook.
 
 ## Gates and what they prove
 

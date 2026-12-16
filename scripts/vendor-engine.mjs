@@ -14,7 +14,7 @@ const draumDir = process.env.DRAUM_DIR ?? path.join(root, 'engine');
 const require = createRequire(path.join(draumDir, 'package.json'));
 const distLib = path.join(draumDir, 'dist', 'lib');
 if (!fs.existsSync(distLib)) {
-  console.error(`no dist/lib at ${distLib} — build the engine first (npm run build in the draum checkout)`);
+  console.error(`no dist/lib at ${distLib} — build the engine first (npm run build in the draum engine)`);
   process.exit(1);
 }
 
@@ -25,7 +25,7 @@ fs.mkdirSync(out, { recursive: true });
 // the engine's own play page carries the import map; build-static rewrites it to relative paths
 const playPage = path.join(draumDir, 'dist', 'app', 'play.html');
 if (!fs.existsSync(playPage)) {
-  console.error('no dist/app/play.html in the draum checkout');
+  console.error('no dist/app/play.html in the draum engine');
   process.exit(1);
 }
 fs.copyFileSync(playPage, path.join(root, 'vendor', 'engine-play.html'));

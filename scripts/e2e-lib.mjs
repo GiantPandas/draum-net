@@ -24,7 +24,7 @@ export const stamp = () => new Date().toISOString().slice(11, 19);
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const repoRoot = path.join(here, '..');
 
-/** The sibling draum checkout: playwright, the static server and tsx all come from it. */
+/** The in-tree engine: playwright, the static server and tsx all come from it. */
 export function draumDir() {
   return process.env.DRAUM_DIR ?? path.join(repoRoot, 'engine');
 }
