@@ -2,6 +2,7 @@ import { Node3D, Input } from 'draum';
 import { hostGame, joinGame, moveVector, setNetConfig } from '../vendor/net/index.js';
 import { createBody, stepBody } from '../vendor/features/controller/index.js';
 import { attachVoice } from '../vendor/features/voice/index.js';
+import { AuthorityChat, chatLine, CHAT_BACKLOG } from '../vendor/features/chat/index.js';
 import { SPEED, MOVE, FIELD, PICKUP, WIN_SCORE, SNAP_HZ, INPUT_HZ, SPAWNS } from './level.js';
 
 /**
@@ -43,7 +44,8 @@ export class RallyGame extends Node3D {
 
     this.diag = {
       role: null, code: null, youId: null, connected: false, memberCount: 0,
-      scores: {}, movedFrom: null, coinsCollected: 0, seesBaseline: 0, sounds: 0, ping: null, errors: this.errors,
+      scores: {}, movedFrom: null, coinsCollected: 0, seesBaseline: 0, sounds: 0, ping: null,
+      chats: 0, errors: this.errors,
     };
     window.__rally = this.diag;
 
@@ -98,6 +100,8 @@ export class RallyGame extends Node3D {
     }
     this.role = 'authority';
     this.code = this.host.code;
+    // chat hub: sanitize + rate-limit + stamp the sender, then broadcast to every member tab
+    this.chat = new AuthorityChat({ broadcast: (msg) => this.host.broadcast(msg) });
     this.members.set(0, { name: name || 'Host', score: 0 });
     const self = this._actorFor(0);
     this._reveal(self, 0, name || 'Host', SPAWNS[0], true);
@@ -168,12 +172,15 @@ export class RallyGame extends Node3D {
       t: 'welcome', youId: member.id, token: member.token,
       players: this._playerSnapshot(), coins: this._coinSnapshot(),
     });
+    // then the conversation so far: recent chat only, bounded by the hub
+    this.host.sendTo(member.id, { t: 'chatBacklog', messages: this.chat.backlogList() });
   }
 
   _onPeerLeave(id) {
     const member = this.members.get(id);
     if (member) this.leftMembers.set(id, { name: member.name, score: member.score });
     this.members.delete(id);
+    this.chat?.forget(id);
     const actor = this._actorFor(id);
     if (actor) {
       this.bodies.delete(actor);
@@ -188,6 +195,12 @@ export class RallyGame extends Node3D {
 
   _onMessage(id, msg) {
     // phase 1: inputs are consumed by room.js into lastInput; action requests arrive in a later phase
+    if (msg.t === 'chat') {
+      // the hub stamps the sender from the routing member — the client's own claim is never trusted
+      const name = this.members.get(id)?.name ?? 'Guest';
+      if (this.chat.route(id, name, msg.text)) this._renderChat({ from: id, name, text: msg.text });
+      return;
+    }
     if (msg.t !== 'voice') return;
     if (msg.to === 0) {
       this.voice?.handle(id, msg.data); // the authority is member 0: no room channel to route through
@@ -323,6 +336,14 @@ export class RallyGame extends Node3D {
       this.voice?.handle(msg.from, msg.data);
       return;
     }
+    if (msg.t === 'chat') {
+      this._renderChat(msg);
+      return;
+    }
+    if (msg.t === 'chatBacklog') {
+      for (const m of msg.messages ?? []) this._renderChat(m);
+      return;
+    }
     if (msg.t === 'snap') {
       for (const p of msg.players) {
         let member = this.members.get(p.id);
@@ -442,15 +463,55 @@ export class RallyGame extends Node3D {
     }
   }
 
-  /**
-   * Local cosmetic sound on a coin pickup, played by each tab from its own copy of the scene and
-   * triggered by an authority decision (the host's tick for itself, the coin event for clients).
-   * Sounds never cross the wire — invariant 5. `diag.sounds` lets headless gates prove it fired.
-   */
+  /** Local cosmetic sound on a coin pickup, played by each tab from its own copy of the scene and
+   *  triggered by an authority decision (the host's tick for itself, the coin event for clients).
+   *  Sounds never cross the wire — invariant 5. `diag.sounds` lets headless gates prove it fired. */
   _playCoin(coinId) {
     const node = this.coinNodes.find((n) => n.coinId === coinId);
     this.tree.playSound('coin', node ? { at: node.position } : undefined);
     this.diag.sounds += 1;
+  }
+
+  /**
+   * Render one chat line (any tab: relayed messages, the authority's own echo, join backlog).
+   * Sanitization runs again at display time — a renderer never trusts wire text — and output is
+   * textContent only, so injected markup can't execute anywhere in the chain.
+   */
+  _renderChat(msg) {
+    const line = chatLine(msg);
+    if (!line) return;
+    this.diag.chats += 1;
+    const log = document.getElementById('chatLog');
+    if (!log) return;
+    const li = document.createElement('li');
+    li.textContent = `${line.name}: ${line.text}`;
+    log.appendChild(li);
+    while (log.children.length > 12) log.removeChild(log.firstChild); // display cap; the backlog is longer
+  }
+
+  /** Send chat from this tab: clients put it on the wire, the authority routes its own locally. */
+  _sendChat(directText) {
+    let text = directText;
+    const input = document.getElementById('chatInput');
+    if (text === undefined) {
+      text = input?.value ?? '';
+      if (input) {
+        input.value = '';
+        input.blur(); // hand movement keys back to the game right away
+      }
+    }
+    text = String(text).trim();
+    if (!text) return false;
+    if (this.role === 'authority' && this.chat) {
+      const name = this.members.get(0)?.name ?? 'Host';
+      if (this.chat.route(0, name, text)) this._renderChat({ from: 0, name, text });
+      return true;
+    }
+    if (this.client) {
+      this.client.send({ t: 'chat', text });
+      return true; // no optimistic echo: the relayed copy is the only truth (rate limits stay honest)
+    }
+    return false;
   }
 
   // ---- menu and HUD --------------------------------------------------------------------------------------------------
@@ -474,7 +535,22 @@ export class RallyGame extends Node3D {
     $('room').textContent = `room ${this.code}`;
     const ping = $('ping'); // RTT is measured toward the authority: only joiners have one to show
     if (ping) ping.hidden = !this.client;
+    this._wireChat();
     this._updateHud();
+  }
+
+  _wireChat() {
+    const input = document.getElementById('chatInput');
+    if (!input || input._wired) return;
+    input._wired = true;
+    // engine preventDefaults bound action keys on window keydown — typing "wasd" in chat needs the
+    // same stopPropagation fix the menu fields use (AGENTS.md sharp edge)
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') this._sendChat();
+    });
+    // harness hook: headless gates send chat through this instead of driving the DOM field
+    window.__rallyChat = { send: (text) => this._sendChat(text) };
   }
 
   _updateHud() {

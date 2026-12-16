@@ -18,6 +18,12 @@
   #scores { position: absolute; top: 10px; right: 12px; margin: 0; padding: 8px 12px 8px 26px; list-style: none; background: rgba(14,15,17,.6); border-radius: 8px; }
   #scores li { margin: 2px 0; }
   #you { position: absolute; bottom: 12px; left: 12px; background: rgba(14,15,17,.6); padding: 4px 10px; border-radius: 8px; }
+  #chat { position: absolute; bottom: 44px; left: 12px; width: 320px; display: grid; gap: 6px; }
+  #chatLog { margin: 0; padding: 6px 10px; list-style: none; max-height: 170px; overflow: hidden;
+    background: rgba(14,15,17,.5); border-radius: 8px; font-size: 12px; line-height: 1.5; }
+  #chatLog li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #chatInput { width: 100%; box-sizing: border-box; background: rgba(20,22,26,.9); border: 1px solid #333a44;
+    color: inherit; padding: 6px 8px; border-radius: 7px; font-size: 13px; }
   #voiceStatus { position: absolute; bottom: 12px; right: 12px; background: rgba(14,15,17,.6); padding: 4px 10px; border-radius: 8px; color: #9aa4b2; }
   #banner { position: absolute; top: 18%; left: 50%; transform: translateX(-50%); background: rgba(217,164,65,.92); color: #16181c; font-weight: 700; padding: 10px 22px; border-radius: 10px; }
 </style>
@@ -38,6 +44,10 @@
   <div id="ping" hidden></div>
   <ul id="scores"></ul>
   <div id="you"></div>
+  <div id="chat">
+    <ul id="chatLog"></ul>
+    <input id="chatInput" placeholder="say something… (Enter sends)" maxlength="140">
+  </div>
   <button id="voiceBtn" style="position:absolute;bottom:12px;right:120px;background:#3a4150;color:#eef3f8;border:0;padding:4px 10px;border-radius:8px">Enable voice</button>
   <div id="voiceStatus">hold V to talk · M mutes</div>
   <div id="banner" hidden></div>

@@ -10,7 +10,7 @@
       true
     ],
     [
-      "Bob moved 9.39u from his spawn under authority integration",
+      "Bob moved 9.65u from his spawn under authority integration",
       true
     ],
     [
@@ -26,7 +26,15 @@
       true
     ],
     [
-      "Bob measures the round trip (17 ms)",
+      "Bob measures the round trip (33 ms)",
+      true
+    ],
+    [
+      "authority routed Bob's chat and echoed it locally",
+      true
+    ],
+    [
+      "Cleo received the chat backlog on join (1 lines)",
       true
     ],
     [
@@ -76,14 +84,19 @@
           -8
         ],
         "1": [
-          -2.2861740721174306,
-          5.4382376769854135
+          -1.1007745111485767,
+          5.366833950457949
+        ],
+        "2": [
+          -6,
+          -6
         ]
       },
       "coinsCollected": 10,
       "seesBaseline": 0,
       "sounds": 10,
       "ping": null,
+      "chats": 1,
       "errors": []
     },
     "bob": {
@@ -104,7 +117,8 @@
       "coinsCollected": 7,
       "seesBaseline": 2,
       "sounds": 7,
-      "ping": 17,
+      "ping": 33,
+      "chats": 0,
       "errors": []
     },
     "bobAfterRefresh": {
@@ -127,6 +141,7 @@
       "seesBaseline": 3,
       "sounds": 0,
       "ping": null,
+      "chats": 1,
       "errors": []
     },
     "cleo": {
@@ -149,6 +164,7 @@
       "seesBaseline": 3,
       "sounds": 0,
       "ping": null,
+      "chats": 1,
       "errors": []
     }
   },
