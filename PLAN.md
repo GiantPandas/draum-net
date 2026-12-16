@@ -408,10 +408,12 @@ Explicitly skipped: node deploy mode (contradicts the no-server identity), synce
 (violates invariant 5 — bursts must be triggered by authority events and stay local), client-side
 physics as truth (invariant 2).
 
-Status 2026-12-16: items **1, 2, 3 and 7 landed** — stale-input expiry in the bridge (`freshInput`,
+Status 2026-12-16: items **1, 2, 3, 5, 6 and 7 landed** — stale-input expiry in the bridge (`freshInput`,
 stalled tabs decelerate to rest; room hardening finally unit-tested), coin sound in coin-rally with
-an e2e assertion on the local playSound call, pad bindings + doc notes (new-game.md "Engine extras"),
-hot-reload sharp edge in AGENTS.md. Remaining: 4–6, 8–10.
+an e2e assertion on the local playSound call, pad bindings + doc notes (new-game.md "Engine extras"
+now also covers camera patterns), physics-authority sharp edge in AGENTS.md, hot-reload edge in
+AGENTS.md. Remaining: 4 (event coordinates + random respawn — needs coin positions in snapshots),
+8 (starter playtest lane), 9–10 (chat design input, ping HUD).
 
 ### Phase 5 — options (decide with real games in hand)
 Node deploy mode (draum core in Node, or Chromium-in-Docker on Render); soft local prediction (D4 v1);

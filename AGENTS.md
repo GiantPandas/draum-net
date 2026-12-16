@@ -66,6 +66,10 @@ It is the acceptance gate for phases 1–3; treat a red e2e as a stopped release
   form controls need an explicit `pointer-events: auto` in ui.html CSS. And the engine preventDefaults
   bound action keys on window keydown, so typing "Adam" into a name field eats the `a`/`d`: stop
   propagation on `keydown` at every input (see coin-rally `_wireMenu`). Both found live 2026-12-16.
+- **Physics is authority-side truth.** draum ships `CharacterBody3D`, `Area3D` triggers and raycasts;
+  static geometry lives in the shared scene file (identical in every tab — nothing to sync). A
+  client's local overlap/collision result is an action *request* the authority validates, never a
+  truth claim (invariant 1); client-side character movement would be prediction, which v1 excludes.
 - **Hot reload during a live room desyncs roles.** `draum dev` hot-swaps scripts/scenes per tab
   independently; editing game files while a room is running reloads each tab on its own schedule —
   an authority-tab reload reboots the whole room (the host tab *is* the room) while client tabs may

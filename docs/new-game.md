@@ -99,6 +99,11 @@ so the harness synthesizes the mic (init-script override); don't fight fake-devi
   (`'pad:a'`, `'pad:lb'`, …), stick halves with built-in deadzones (`'pad:lx-'` and friends) and the
   D-pad (`'pad:left'`). Movement actions gain gamepad support by adding bindings — zero code change
   (coin-rally `game.js` demonstrates). Hold-to-press on-screen buttons: `data-action` HUD elements.
+- **Camera is client state — never synced.** Each tab frames its own view; snapshots carry no camera.
+  Reference patterns: the follow camera in `draum/templates/starter/scripts/follow_camera.js`, and
+  orb-arena's damped orbit rig (polar clamp ~40–75°, min/max distance, target lerped toward the
+  player) for the top-down/isometric feel. Pointer-lock FPS look is engine-supported but unneeded
+  for the room-genre shapes this template ships.
 
 ## Gates and what they prove
 
