@@ -28,10 +28,10 @@ export default node(Node3D, { name: 'Main' }, [
 
   node(RoundsGame, { name: 'Game' }),
 
-  // One capsule + gun per slot; the script sets position (feet at m.y) and rotation.y (facing).
+  // One rigged character + gun per slot; the script sets position (feet at m.y) and rotation.y
+  // (facing). The rig is the MIT "common worker" from friendslop-base — see scripts/avatar.js.
   ...SPAWNS.map((spawn, i) =>
-    node(PlayerActor, { name: `P${i + 1}`, index: i, groups: ['player'], position: [spawn[0], 0, spawn[1]] }, [
-      node(MeshInstance3D, { mesh: { shape: 'capsule', radius: 0.4, height: 1.6 }, position: [0, 0.8, 0], material: { color: PLAYER_COLORS[i % PLAYER_COLORS.length], roughness: 0.5 } }),
+    node(PlayerActor, { name: `P${i + 1}`, index: i, color: PLAYER_COLORS[i % PLAYER_COLORS.length], groups: ['player'], position: [spawn[0], 0, spawn[1]] }, [
       node(MeshInstance3D, { mesh: { shape: 'box', size: [0.14, 0.14, 0.75] }, position: [0, 1.05, 0.42], material: { color: '#2b2f36', roughness: 0.4, metalness: 0.5 } }),
     ])),
 

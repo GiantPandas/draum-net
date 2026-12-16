@@ -10,15 +10,15 @@
       true
     ],
     [
-      "Bob moved 5.24u from his spawn under authority integration",
+      "Bob moved 2.02u from his spawn under authority integration",
       true
     ],
     [
-      "authority fired bullets (bulletsFired=62)",
+      "authority fired bullets (bulletsFired=76)",
       true
     ],
     [
-      "Bob mirrors bullets in snapshots (maxBulletsSeen=17)",
+      "Bob mirrors bullets in snapshots (maxBulletsSeen=13)",
       true
     ],
     [
@@ -43,6 +43,10 @@
     ],
     [
       "Cleo joined mid-round as a spectator",
+      true
+    ],
+    [
+      "avatar rigs built in every slot, none failed",
       true
     ],
     [
@@ -77,7 +81,7 @@
         "2": 0
       },
       "hp": {
-        "0": 12,
+        "0": 1,
         "1": 0,
         "2": 50
       },
@@ -87,7 +91,7 @@
         ]
       },
       "kills": 2,
-      "bulletsFired": 62,
+      "bulletsFired": 76,
       "maxBulletsSeen": 0,
       "seesBaseline": 0,
       "movedFrom": [
@@ -96,12 +100,12 @@
       ],
       "positions": {
         "0": [
-          8.52,
-          6.7
+          8.92,
+          7.94
         ],
         "1": [
-          1.45,
-          3.49
+          7.09,
+          0.69
         ],
         "2": [
           -3.25,
@@ -109,6 +113,9 @@
         ]
       },
       "spect": null,
+      "rigsBuilt": 8,
+      "rigsFailed": 0,
+      "rigsLastError": null,
       "errors": []
     },
     "bob": {
@@ -128,7 +135,7 @@
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 17,
+      "maxBulletsSeen": 13,
       "seesBaseline": 2,
       "movedFrom": [
         3.25,
@@ -136,12 +143,12 @@
       ],
       "positions": {
         "0": [
-          8.52,
-          6.7
+          8.92,
+          7.94
         ],
         "1": [
-          1.45,
-          3.49
+          7.09,
+          0.69
         ],
         "2": [
           -3.25,
@@ -149,6 +156,9 @@
         ]
       },
       "spect": false,
+      "rigsBuilt": 8,
+      "rigsFailed": 0,
+      "rigsLastError": null,
       "errors": []
     },
     "cleo": {
@@ -157,8 +167,8 @@
       "youId": 2,
       "connected": true,
       "memberCount": 3,
-      "phase": "menu",
-      "roundN": 0,
+      "phase": "round",
+      "roundN": 2,
       "wins": {},
       "hp": {},
       "builds": {
@@ -168,14 +178,30 @@
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 0,
+      "maxBulletsSeen": 9,
       "seesBaseline": 3,
       "movedFrom": [
         -3.25,
         7.86
       ],
-      "positions": null,
+      "positions": {
+        "0": [
+          9.19,
+          4.91
+        ],
+        "1": [
+          7.69,
+          -3.04
+        ],
+        "2": [
+          -3.25,
+          7.86
+        ]
+      },
       "spect": true,
+      "rigsBuilt": 0,
+      "rigsFailed": 0,
+      "rigsLastError": null,
       "errors": []
     }
   },

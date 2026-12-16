@@ -82,7 +82,7 @@ export class RoundsGame extends Node3D {
       role: null, code: null, youId: null, connected: false, memberCount: 0,
       phase: 'menu', roundN: 0, wins: {}, hp: {}, builds: {}, kills: 0,
       bulletsFired: 0, maxBulletsSeen: 0, seesBaseline: 0, movedFrom: null, positions: null,
-      spect: null, pickAckOk: 0, pickAckNo: 0, errors: this.errors,
+      spect: null, pickAckOk: 0, pickAckNo: 0, rigsBuilt: 0, rigsFailed: 0, rigsLastError: null, errors: this.errors,
     };
     window.__rounds3d = this.diag;
 
@@ -124,6 +124,20 @@ export class RoundsGame extends Node3D {
     // a tick crash must be loud: record it for the harness instead of vanishing into the engine trace
     try {
       this.simT += dt;
+      // rig build status refreshes once a second: the harness asserts every slot loaded its avatar
+      this._rigAcc = (this._rigAcc ?? 0) + dt;
+      if (this._rigAcc >= 1) {
+        this._rigAcc = 0;
+        let built = 0;
+        let failed = 0;
+        for (const a of this.actors) {
+          if (a.avatar?.built) built += 1;
+          if (a._buildFailed) failed += 1;
+          if (!this.diag.rigsLastError && a._buildError) this.diag.rigsLastError = a._buildError;
+        }
+        this.diag.rigsBuilt = built;
+        this.diag.rigsFailed = failed;
+      }
       this._orbitCamera(dt);
       if (this.role === 'authority') this._tickAuthority(dt);
       else if (this.role === 'client') this._tickClient(dt);

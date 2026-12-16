@@ -71,3 +71,8 @@ and the bridge — and the room lives in the host player's tab, so no server is 
 - **Engine updates:** `npm run vendor-engine` re-pins the runtime, commit, push.
 
 The Node-authority mode arrives later (phase 5 options).
+
+## Credits
+
+- Player character rig (`games/rounds3d/assets/common-worker.glb`) and its driven-bone port:
+  "common worker" from **friendslop-base** — MIT License, Copyright (c) 2026 Friendslop Base contributors.

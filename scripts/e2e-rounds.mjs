@@ -62,7 +62,8 @@ const readDiag = () => {
     role: d.role, code: d.code, youId: d.youId, connected: d.connected, memberCount: d.memberCount,
     phase: d.phase, roundN: d.roundN, wins: d.wins, hp: d.hp, builds: d.builds, kills: d.kills,
     bulletsFired: d.bulletsFired, maxBulletsSeen: d.maxBulletsSeen, seesBaseline: d.seesBaseline,
-    movedFrom: d.movedFrom, positions: d.positions ?? null, spect: d.spect, errors: d.errors,
+    movedFrom: d.movedFrom, positions: d.positions ?? null, spect: d.spect,
+    rigsBuilt: d.rigsBuilt, rigsFailed: d.rigsFailed, rigsLastError: d.rigsLastError, errors: d.errors,
   };
 };
 
@@ -148,6 +149,7 @@ try {
     [`third peer got a welcome baseline (${c.seesBaseline} players before him)`, c.seesBaseline >= 2],
     [`authority now holds 3 members`, a.memberCount === 3],
     [`Cleo joined mid-round as a spectator`, c.spect === true],
+    [`avatar rigs built in every slot, none failed${a.rigsLastError ? ` (${a.rigsLastError})` : ''}`, a.rigsBuilt >= 8 && a.rigsFailed === 0],
     [`no script errors recorded on any tab (diag.errors)`,
       [a, b, c].every((x) => (x.errors ?? []).length === 0)],
     [`no page errors on Ada`, real(ada.errors).length === 0],
