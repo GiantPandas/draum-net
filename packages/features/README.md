@@ -49,6 +49,8 @@ resolved relatively inside vendor (`../net/index.js` after sync).
 | `voice` | push-to-talk proximity voice over native WebRTC: pair lifecycle, mic gating, PTT/mute, RMS speaking edges, HRTF gain by distance | landed — gate green (`test:e2e:voice`) |
 | `controller` | friendslop motor model (exponential velocity approach, tiers, gravity/jump) for authority integration; pure math | landed — unit-tested |
 | `chat` | sanitized, rate-limited, sender-stamped room chat with a bounded join backlog (`AuthorityChat`, not an attach function — the game owns the wire) | landed — gate green (`test:e2e`) |
+| `interp` | snapshot interpolation between received pairs at a bounded delay — kills the chase-jitter class; pure math, clock injected | landed — unit-tested ×8, e2e asserts buffer fill |
+| `vfx` | pooled sparks/rings/world-numbers with drop-don't-grow pools and cached canvas text; imports bare `three`/`draum` (import-map resolved in vendor) so gates prove it in-browser only | landed — lifted from rounds3d, e2e asserts the burst call |
 
 Reconnect tokens, ping/RTT and stale-input expiry are **core bridge** behavior (packages/net), not
 plugins — safety applies to every game. Remaining ideas: particles-as-events on authority coordinates,

@@ -22,6 +22,11 @@ everything else is style. Starting a **new game** on this template? `docs/new-ga
    camera shake, cosmetics) never travels.
 6. **Protocol changes bump the version** and update encoders, decode checks, tests and docs together.
    A snapshot a client cannot decode is a resync request, not a crash.
+   **Additive fields and event kinds do NOT bump it** (rounds3d's policy, adopted): old peers ignore
+   unknown fields on known message types and unknown `kind`s safely — render-only coordinates (`po`,
+   `x/y/z` on events) are meant to degrade, not break. Bump only when a change is *subtractive or
+   semantic* (a field changes meaning, a required field appears, decoding must reject old shapes).
+   Make the call deliberately and note it in the commit, never nervously bump per cosmetic addition.
 7. **The bridge lives in `packages/net`, games import it from `vendor/`.** Never put game rules in
    the bridge; never put transport details in game scripts beyond the exported API in
    `packages/net/src/index.js`. Run `npm run sync` after touching the package.
@@ -77,6 +82,15 @@ default `../draum`). They are the acceptance gates; treat a red gate as a stoppe
   an authority-tab reload reboots the whole room (the host tab *is* the room) while client tabs may
   hot-swap into a stale connection. When testing any flow, restart all tabs; never "fix" this with
   host migration (explicitly out of scope, PLAN.md D1).
+- **Client pixels ≠ view units.** The engine letterboxes and transform-scales the stage: in any
+  non-16:9 window, canvas client px map to a scaled sub-rect of the view. HUD math that projects
+  world positions to screen coords (reticles, cursors) must map through
+  `canvas.getBoundingClientRect()` — hand-rolled "divide by width" assumptions drift with the window
+  shape (rounds3d paid for this).
+- **Never chase snapshots with an exponential lerp.** Lerping toward each 20 Hz arrival pulses
+  velocity on every packet — the "buttery host, jittery client" report. Clients render *between*
+  the last two received snapshots at a bounded delay: `packages/features/interp` is the proven
+  buffer (hold-at-ends on stalls, shortest-arc yaw); keep a chase only as warm-up fallback.
 
 ## Testing style
 

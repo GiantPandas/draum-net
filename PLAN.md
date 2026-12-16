@@ -384,6 +384,32 @@ protocol versioning test matrix; tick-cost report inside the load gate; cross-pe
 `mp playtest`; Mavon-pattern ports that earn their place (particles-as-events on the respawn
 coordinates, HUD store). The 10-minute soak acceptance **passed** (576 pickups, no errors, 8 tabs).
 
+#### Lifted from RaverRounds3D's PLUGIN-ROADMAP.md (2026-12-16)
+
+The game's extraction roadmap arrived with proven rigs and a bug catalog; four items landed upstream
+in the order it recommended:
+
+- **`interp` plugin** (its B-1, "strongest candidate") — `InterpBuffer` renders between received
+  snapshots at 0.08 s delay; clock injected so the math is unit-tested without a browser (×8 tests);
+  coin-rally's PlayerActor adopted it (chase demoted to warm-up fallback). The e2e asserts the
+  buffer fills on a client tab.
+- **`vfx` plugin** (its A-2) — pooled sparks/rings/numbers with drop-don't-grow discipline and a
+  `diag.exhausted` counter; scene-preplaced like rounds3d mounts it; coin pickups now burst at the
+  authority's spot — closing the "particles-as-events" audit item via the respawn coordinates.
+- **Shared e2e lib** (its B-2) — `scripts/e2e-lib.mjs`; all three gates refactored onto it, ~50 lines
+  of duplicated scaffolding gone per gate, all green after the refactor.
+- **Docs batch** (its B-3, B-4, A-6 + catalog rows) — additive-wire-field policy in AGENTS.md
+  invariant 6; sound-normalization + canvas-rect HUD mapping notes; letterbox and chase-jitter sharp
+  edges; engine asks (shadow focus, bloom, audio master scale, stage-transform helper) recorded
+  below as phase-5 upstream candidates for the draum repo.
+
+Bug classes rounds3d paid for, adopted into the catalog so they are not re-found here:
+unconsumed one-shot flags (consume where they fire), high-water diag masks that pass gates during
+the wrong phase (count only inside the phase under test — coin-rally's counters follow this), and
+index-keyed pooled views warping on reorder (key pooled visuals by id, snap-on-assign). Material-array
+invisibility (`mesh.material = [m]` without geometry groups silently deletes the mesh) lives in the
+draum-authoring domain; noted here because every scene author will meet it.
+
 **Accept:** ~~8-bot soak run stable for 10 minutes~~ — **met 2026-12-16**: `LOAD_SOAK_MS=600000
 npm run test:load` passed at full table size (576 pickups decided, roster converged on every tab,
 RTT alive everywhere, zero page errors). Remaining: `mp playtest` output readable enough for an agent
@@ -436,8 +462,11 @@ sender stamping), 10 ping HUD + talk-indicator relay.
 
 ### Phase 5 — options (decide with real games in hand)
 Node deploy mode (draum core in Node, or Chromium-in-Docker on Render); soft local prediction (D4 v1);
-binary protocol if JSON bandwidth hurts; upstream PRs to draum (net hooks) and back-ports from
-friendslop as games demand.
+binary protocol if JSON bandwidth hurts; upstream PRs to draum and back-ports from friendslop as
+games demand. **Engine asks queued from rounds3d's experience** (their PLUGIN-ROADMAP §C): shadow
+focus/range control for big arenas (camera-derived focus point falls off the island → far half loses
+shadows), an optional bloom/post-FX toggle, audio docs for the ZzFX master-scale omission (or a
+normalized-table helper), and a stage-transform helper so HUD code stops hand-rolling letterbox math.
 
 ## 9. Risks & open questions
 
