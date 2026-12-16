@@ -40,6 +40,14 @@ export class RallyGame extends Node3D {
     this.actors = this.tree.getNodesInGroup('player').sort((a, b) => a.index - b.index);
     this.coinNodes = this.tree.getNodesInGroup('coin');
     this.vfx = this.tree.getNodesInGroup('vfx')[0] ?? null; // pooled local cosmetics (scene-placed)
+    // rig build outcomes are counted, never silent: e2e asserts the rig landed on a real tab
+    for (const actor of this.actors) {
+      actor.onBuilt = () => { this.diag.rigsBuilt += 1; };
+      actor.onBuildFailed = (a) => {
+        this.diag.rigsFailed += 1;
+        this.diag.rigsLastError ??= a._buildError;
+      };
+    }
     for (const coin of this.coinNodes) {
       this.coinState.set(coin.coinId, { x: coin.position.x, z: coin.position.z, active: true, respawnIn: -1 });
     }
@@ -47,6 +55,7 @@ export class RallyGame extends Node3D {
     this.diag = {
       role: null, code: null, youId: null, connected: false, memberCount: 0,
       scores: {}, movedFrom: null, coinsCollected: 0, seesBaseline: 0, sounds: 0, bursts: 0,
+      rigsBuilt: 0, rigsFailed: 0, rigsLastError: null,
       ping: null, chats: 0, respawns: 0, talkers: {}, interpMax: 0, errors: this.errors,
     };
     window.__rally = this.diag;

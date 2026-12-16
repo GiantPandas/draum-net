@@ -151,10 +151,11 @@ function walk(urlPath) {
     return;
   }
   const ownerDisk = diskFor(urlPath);
-  // scan comment-free text: skap ships doc comments with example imports that are not real
-  const scan = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-  // bundler output uses double quotes; game scripts use single — accept both. The import( lookbehind
-  // skips method calls like source.import("game.js"), which the page's source object handles.
+  // scan comment-free text: skap ships doc comments with example imports that are not real.
+  // Line comments strip first (a string can contain "/*" — block-first would swallow real code).
+  // The import( lookbehind skips method calls like source.import("game.js"), handled by the page's
+  // source object; bundler output uses double quotes, game scripts single — accept both.
+  const scan = text.replace(/^\s*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   for (const m of scan.matchAll(/from\s+'([^']+)'|from\s+"([^"]+)"/g)) resolveSpec(m[1] ?? m[2], urlPath, ownerDisk);
   for (const m of scan.matchAll(/(?<![.\w])import\(\s*'([^']+)'\s*\)|(?<![.\w])import\(\s*"([^"]+)"\s*\)/g)) resolveSpec(m[1] ?? m[2], urlPath, ownerDisk);
   for (const m of text.matchAll(/new URL\(\s*['"]([^'"]+)['"]\s*,\s*import\.meta\.url\s*\)/g)) {
@@ -181,6 +182,72 @@ for (let pass = 0; ; pass++) {
     warnings.push('walk did not converge after 12 passes');
     break;
   }
+}
+
+// Pass 2: game files' bare imports. build-static copies vendor/engine verbatim and pages resolve
+// game code through the same import map — so addons engine chunks never pull in (rig's three/addons
+// GLTFLoader, for one) must land in the mirror here too, or the deployed site breaks while dev works.
+const gamesDir = path.join(root, 'games');
+if (fs.existsSync(gamesDir)) {
+  const seenModules = new Set(); // urlPaths mirrored in pass 2 (cycle guard; engine copies may repeat harmlessly)
+
+  // strip LINE comments first, then block comments: a string literal can contain "/*" (the rig's
+  // header writes 'three/addons/*'), and block-first stripping would swallow real imports from the
+  // quote to the next closing marker. Line-first keeps quoted globs out of the way.
+  const scanText = (file) => fs.readFileSync(file, 'utf8')
+    .replace(/^\s*\/\/.*$/gm, '')
+    .replace(/\/\*[\s\S]*?\*\//g, '');   // doc comments carry example imports that are not real
+  const staticSpecs = (text) => [...text.matchAll(/from\s+'([^']+)'|from\s+"([^"]+)"/g)].map((m) => m[1] ?? m[2]);
+  const dynamicSpecs = (text) => [...text.matchAll(/import\(\s*'([^']+)'\s*\)|import\(\s*"([^"]+)"\s*\)/g)].map((m) => m[1] ?? m[2]);
+
+  /** Mirror one module (url space + its disk origin) and everything it imports, recursively. */
+  function mirrorModule(urlPath, diskFile) {
+    if (seenModules.has(urlPath) || !fs.existsSync(diskFile)) return;
+    seenModules.add(urlPath);
+    copyFrom(diskFile, urlPath);
+    const text = scanText(diskFile);
+    const dir = path.dirname(diskFile);
+    for (const spec of [...staticSpecs(text), ...dynamicSpecs(text)]) {
+      if (spec.startsWith('.')) {
+        mirrorModule(path.posix.normalize(path.posix.join(path.posix.dirname(urlPath), spec)), path.resolve(dir, spec));
+      } else copyBare(spec);
+    }
+  }
+
+  function copyBare(spec) {
+    if (spec === 'draum' || spec.startsWith('draum/')) return; // engine chunks are seeded above
+    let key = map[spec] ? spec : null;
+    if (!key) {
+      const prefixes = Object.keys(map).filter((k) => k.endsWith('/') && spec.startsWith(k)).sort((a, b) => b.length - a.length);
+      key = prefixes[0] ?? null;
+    }
+    if (!key) {
+      // only module-shaped specs are worth a warning: prose inside strings ("... from \"srgb-linear\""
+      // in GLTFLoader's own warn text) matches the regex too, and a dot-less word is never an import
+      if (spec.includes('/') || spec.startsWith('@')) warnings.push(`unresolved game import: ${spec}`);
+      return;
+    }
+    const base = diskBaseFor(key, map[key]);
+    if (!base) { warnings.push(`no disk base for import-map key ${key}`); return; }
+    const target = map[key].replace(/^\//, '');
+    const sub = map[key].replace(/^\/lib\/[^/]+\//, '');
+    const rest = spec.endsWith('/') ? '' : spec.slice(key.length);
+    if (seenModules.has(target + rest)) return;
+    mirrorModule(target + rest, path.join(base, sub, rest));
+  }
+
+  function scanGameDisk(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (['node_modules', '.draum'].includes(entry.name)) continue;
+      const p = path.join(dir, entry.name);
+      if (entry.isDirectory()) scanGameDisk(p);
+      else if (p.endsWith('.js')) {
+        const text = scanText(p);
+        for (const spec of [...staticSpecs(text), ...dynamicSpecs(text)]) if (!spec.startsWith('.')) copyBare(spec);
+      }
+    }
+  }
+  scanGameDisk(gamesDir);
 }
 
 fs.writeFileSync(
