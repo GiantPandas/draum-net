@@ -81,3 +81,23 @@ and the bridge — and the room lives in the host player's tab, so no server is 
 - **Engine updates:** `npm run vendor-engine` re-pins the runtime, commit, push.
 
 The Node-authority mode arrives later (phase 5 options).
+
+## Credits
+
+draum-net stands on the shoulders of three projects, none of them modified where credit is due:
+
+- **[draum](../draum)** (Apache-2.0) — the game engine this studio is built on: the authoring model
+  (plain-JS node scenes, skap assets), the agent-first CLI and studio discipline, and the vendored
+  runtime every build ships (`vendor/engine`, commit-stamped). Multiplayer is additive; the engine
+  source is never forked (PLAN.md D8).
+- **[friendslop-base](../friendslop-base)** (MIT © 2026 Friendslop Base contributors) — the netcode
+  lineage: room codes with no accounts, browser-hosted authority, the reconnect-ticket and
+  input/snapshot protocol shape, voice pair-lifecycle design, and the common-worker GLB avatar rig.
+- **MavonEngine** — the pattern source for declare-once synced state (`$typeName` + `toJSON()`),
+  scenes-as-content, and the particles-as-events idea now proven through coin-rally's respawns.
+
+Plus **RaverRounds3D**, the sibling game whose real-world rigs (snapshot interpolation, pooled VFX,
+the e2e harness lib) were lifted upstream after proving in two games — and whose sessions file
+future requests through `INTAKE.md`.
+
+Full per-item provenance: [`docs/THIRD_PARTY.md`](docs/THIRD_PARTY.md).
