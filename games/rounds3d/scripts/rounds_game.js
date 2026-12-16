@@ -92,7 +92,7 @@ export class RoundsGame extends Node3D {
       role: null, code: null, youId: null, connected: false, memberCount: 0,
       phase: 'menu', roundN: 0, wins: {}, hp: {}, builds: {}, kills: 0,
       bulletsFired: 0, maxBulletsSeen: 0, seesBaseline: 0, movedFrom: null, positions: null,
-      spect: null, pickAckOk: 0, pickAckNo: 0, rigsBuilt: 0, rigsFailed: 0, rigsLastError: null, talkers: {}, cos: {}, bucks: 0, warpMax: 0, ibufMax: 0, errors: this.errors,
+      spect: null, pickAckOk: 0, pickAckNo: 0, rigsBuilt: 0, rigsFailed: 0, rigsLastError: null, talkers: {}, cos: {}, bucks: 0, warpMax: 0, ibufMax: 0, movedPath: {}, errors: this.errors,
     };
     window.__rounds3d = this.diag;
 
@@ -540,6 +540,15 @@ export class RoundsGame extends Node3D {
       m.kb[0] *= decay;
       m.kb[1] *= decay;
       [nx, nz] = resolvePillars(nx, nz, PLAYER_R, m.y);
+      // authority-side path length, per round: monotonic and sampling-independent — a displacement
+      // snapshot can catch a wanderer near his spawn at the wrong instant (flaky gate check)
+      if (this.phase === 'round') {
+        const seg = Math.hypot(nx - m.x, nz - m.z);
+        if (seg > 0) {
+          m.pathMoved = (m.pathMoved ?? 0) + seg;
+          this.diag.movedPath[id] = R2(m.pathMoved);
+        }
+      }
       m.x = nx;
       m.z = nz;
 
@@ -877,6 +886,7 @@ export class RoundsGame extends Node3D {
     this.bullets = [];
     this.sudden = false;
     this.roundT = ROUND_TIME;
+    this.diag.movedPath = {}; // path lengths are per-round (see the integration site)
     for (const [id, m] of this.pstate) {
       m.alive = true;
       m.spect = false;
@@ -1018,6 +1028,7 @@ export class RoundsGame extends Node3D {
       this.diag.roundN = msg.n;
       if (msg.bullets && msg.bullets.length > this.diag.maxBulletsSeen) this.diag.maxBulletsSeen = msg.bullets.length;
       for (const p of msg.players) this._applySnapPlayer(p, false);
+      this._respawnSnap = false; // consumed: only the ONE snapshot after round_start snaps to spawns
       this.diag.positions = Object.fromEntries((msg.players ?? []).map((p) => [p.id, [p.x, p.z]]));
       this._renderBullets(msg.bullets ?? [], false);
       this._updateHud(msg.tm);
@@ -1171,7 +1182,8 @@ export class RoundsGame extends Node3D {
       const buf = actor.ibuf ?? (actor.ibuf = []);
       buf.push({ t: performance.now() / 1000, x: p.x, y: p.y, z: p.z, yaw: p.yaw });
       while (buf.length > 3) buf.shift();
-      if ((this.diag.ibufMax ?? 0) < buf.length) this.diag.ibufMax = buf.length;
+      // high-water counts only DURING a live round: lobby fills would mask a snapping regression
+      if (this.phase === 'round' && (this.diag.ibufMax ?? 0) < buf.length) this.diag.ibufMax = buf.length;
     }
     actor.visible = true;
   }

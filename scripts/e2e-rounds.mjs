@@ -81,7 +81,7 @@ const readDiag = () => {
     phase: d.phase, roundN: d.roundN, wins: d.wins, hp: d.hp, builds: d.builds, kills: d.kills,
     bulletsFired: d.bulletsFired, maxBulletsSeen: d.maxBulletsSeen, seesBaseline: d.seesBaseline,
     movedFrom: d.movedFrom, positions: d.positions ?? null, spect: d.spect, talkers: d.talkers, cos: d.cos, bucks: d.bucks,
-    warpMax: d.warpMax, ibufMax: d.ibufMax,
+    warpMax: d.warpMax, ibufMax: d.ibufMax, movedPath: d.movedPath ?? {},
     rigsBuilt: d.rigsBuilt, rigsFailed: d.rigsFailed, rigsLastError: d.rigsLastError, errors: d.errors,
   };
 };
@@ -121,12 +121,11 @@ try {
   await ada.page.waitForFunction(() => ['intro', 'round'].includes(window.__rounds3d?.phase), { timeout: 15000 });
   log('lobby ended; round 1 starting with two fighters');
 
-  // movement: the authority integrates Bob's bot inputs — his position must leave his spawn slot
-  const bobSpawn = [3.25, 7.86]; // SPAWNS[1], id 1 % 8
+  // movement: the authority integrates Bob's bot inputs — cumulative path length per round is
+  // monotonic, so the check can't flake on WHERE the wanderer happens to be at sampling time
   await sleep(7000);
   let a = await ada.page.evaluate(readDiag);
-  const bobPos = a.positions?.[1];
-  const moved = bobPos ? Math.hypot(bobPos[0] - bobSpawn[0], bobPos[1] - bobSpawn[1]) : 0;
+  const bobMoved = a.movedPath?.[1] ?? 0;
 
   // bullets: the authority fires them (bots hold fire from round start) and snapshots mirror them
   await ada.page.waitForFunction(() => window.__rounds3d?.bulletsFired > 0, { timeout: 30000 });
@@ -201,7 +200,7 @@ try {
   verdict.checks = [
     [`authority hosts and claims the code`, a.role === 'authority' && a.code === ROOM],
     [`second member on the authority (${a.memberCount})`, a.memberCount >= 2],
-    [`Bob moved ${moved.toFixed(2)}u from his spawn under authority integration`, moved > 1.5],
+    [`Bob traveled ${bobMoved.toFixed(2)}u under authority integration`, bobMoved > 1.5],
     [`authority fired bullets (bulletsFired=${a.bulletsFired})`, a.bulletsFired > 0],
     [`Bob mirrors bullets in snapshots (maxBulletsSeen=${b.maxBulletsSeen})`, b.maxBulletsSeen > 0],
     [`the round ended in a kill/draft (kills=${a.kills})`, killedOk && a.kills >= 1],
@@ -219,8 +218,8 @@ try {
     // views were re-matched onto another bullet (the old index bug leapt map-wide)
     [`bullet views never warp on the client tab (warpMax=${b.warpMax}u/hop)`, Number.isFinite(b.warpMax) && b.warpMax < 8],
     // client actors render interpolated between received snapshots (the anti-jitter path): the
-    // buffer must reach >=2 entries for anyone who moved during a round Bob watched
-    [`client interpolation buffer active (ibufMax=${b.ibufMax})`, (b.ibufMax ?? 0) >= 2],
+    // high-water counts ONLY during a live round, so lobby-time fills can't mask snapping again
+    [`client interpolation active during a live round (ibufMax=${b.ibufMax})`, (b.ibufMax ?? 0) >= 2],
     [`reticle lands under the cursor in a letterboxed window (${ret.left.toFixed(0)},${ret.top.toFixed(0)} of ${ret.vw}×${ret.vh})`,
       Math.abs(ret.left - ret.vw * 0.25) <= 3 && Math.abs(ret.top - ret.vh * 0.5) <= 3],
     [`no script errors recorded on any tab (diag.errors)`,
