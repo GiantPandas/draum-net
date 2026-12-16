@@ -10,11 +10,11 @@
       true
     ],
     [
-      "Bob traveled 12.46u under authority integration",
+      "Bob traveled 12.57u under authority integration",
       true
     ],
     [
-      "authority fired bullets (bulletsFired=24)",
+      "authority fired bullets (bulletsFired=28)",
       true
     ],
     [
@@ -34,7 +34,7 @@
       true
     ],
     [
-      "card picks applied to builds ({\"1\":[\"explosive\",\"targetbounce\"]})",
+      "card picks applied to builds ({\"1\":[\"explosive\",\"unstoppable\"]})",
       true
     ],
     [
@@ -106,6 +106,10 @@
       true
     ],
     [
+      "panel arena swap swaps the practice ground live ('crossfire')",
+      true
+    ],
+    [
       "caught rounds parry back at their shooter (caught=3)",
       true
     ],
@@ -114,7 +118,7 @@
       true
     ],
     [
-      "pad left stick moves and trigger fires (0.93u, bullets=4)",
+      "pad left stick moves and trigger fires (0.80u, bullets=4)",
       true
     ],
     [
@@ -184,14 +188,14 @@
       "builds": {
         "1": [
           "explosive",
-          "targetbounce"
+          "unstoppable"
         ]
       },
       "kills": 3,
-      "bulletsFired": 24,
+      "bulletsFired": 28,
       "maxBulletsSeen": 0,
       "seesBaseline": 0,
-      "caught": 0,
+      "caught": 1,
       "blocks": 1,
       "reloads": 0,
       "lastJoinPhase": "end",
@@ -204,12 +208,12 @@
       ],
       "positions": {
         "0": [
-          -3.36,
-          3.08
+          2.79,
+          8.29
         ],
         "1": [
-          4.38,
-          2.31
+          5.38,
+          0.81
         ],
         "2": [
           -3.25,
@@ -229,8 +233,8 @@
       "warpMax": 0,
       "interpMax": 0,
       "movedPath": {
-        "0": 37.6,
-        "1": 36.97
+        "0": 44.77,
+        "1": 44
       },
       "sandbox": false,
       "dummies": 0,
@@ -252,7 +256,7 @@
       "builds": {
         "1": [
           "explosive",
-          "targetbounce"
+          "unstoppable"
         ]
       },
       "kills": 0,
@@ -272,12 +276,12 @@
       ],
       "positions": {
         "0": [
-          -3.36,
-          3.08
+          2.79,
+          8.29
         ],
         "1": [
-          4.38,
-          2.31
+          5.38,
+          0.81
         ],
         "2": [
           -3.25,
@@ -317,12 +321,12 @@
       "builds": {
         "1": [
           "explosive",
-          "targetbounce"
+          "unstoppable"
         ]
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 5,
+      "maxBulletsSeen": 3,
       "seesBaseline": 3,
       "caught": 0,
       "blocks": 0,
@@ -337,12 +341,12 @@
       ],
       "positions": {
         "0": [
-          -3.36,
-          3.08
+          2.79,
+          8.29
         ],
         "1": [
-          4.38,
-          2.31
+          5.38,
+          0.81
         ],
         "2": [
           -3.25,

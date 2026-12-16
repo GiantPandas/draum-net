@@ -106,6 +106,8 @@
   #sandbox .srow button { background: #3a4150; color: #eef3f8; border: 0; padding: 5px 10px; border-radius: 7px; font-size: 12px; cursor: pointer; }
   /* form controls need explicit pointer-events — the HUD layer re-enables only buttons/actions */
   #sandbox .srow label { pointer-events: auto; display: flex; align-items: center; gap: 6px; color: #cfd6df; font-size: 12px; cursor: pointer; }
+  #sandbox .slab { color: #cfd6df; font-size: 12px; }
+  #sandbox .srow select { pointer-events: auto; background: #3a4150; color: #eef3f8; border: 0; padding: 5px 8px; border-radius: 7px; font-size: 12px; cursor: pointer; }
 </style>
 <div id="menu">
   <div class="card">
@@ -152,6 +154,7 @@
     <div class="shead"><b>🎯 Test Range</b><span class="snote">click a card to add it — builds stack</span></div>
     <div id="scards"></div>
     <div id="sbuild"></div>
+    <div class="srow"><span class="slab">Arena</span><select id="sLevel" title="swap the practice ground live"></select></div>
     <div class="srow"><button id="sHeal">Full heal</button><button id="sClear">Clear build</button></div>
     <div class="srow"><label><input type="checkbox" id="sShooter"> shooter dummy fires at you</label></div>
   </div>

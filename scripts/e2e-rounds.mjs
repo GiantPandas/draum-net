@@ -244,6 +244,16 @@ try {
   const s = await sandbox.page.evaluate(readDiag);
   const sandboxShot = path.join(here, '..', 'e2e-rounds-sandbox.png');
   await sandbox.page.screenshot({ path: sandboxShot });
+  // live arena swap through the panel select: physics bindings flip mid-session and every member is
+  // re-seated onto the new spawn ring. The swap persists cfg.level — tabs opened after this one get
+  // ring explicitly in their URL so no leg inherits a surprise arena (params beat savedCfg).
+  await sandbox.page.evaluate(() => {
+    const el = document.getElementById('sLevel');
+    el.value = 'crossfire';
+    el.dispatchEvent(new Event('change'));
+  });
+  await sandbox.page.waitForFunction(() => window.__rounds3d?.lv === 'crossfire', { timeout: 5000 });
+  const lvAfter = await sandbox.page.evaluate(() => window.__rounds3d?.lv ?? null);
 
   // gamepad leg: headless chromium has no physical pad, so the stub IS the hardware — the engine reads
   // navigator.getGamepads() every tick, and a fake pad with mutable buttons/axes feeds it exactly like
@@ -260,7 +270,7 @@ try {
   // NOTE on the assertion below: minHp is player-scoped ON PURPOSE — in sandbox the shooter dummy
   // dies to its own parried round every ~4s (a caught round relaunching point-blank is correct
   // game behavior); a global floor would read that suicide as "the bubble bit the catcher".
-  const pad = await open('sandbox=1&name=Padder');
+  const pad = await open('sandbox=1&level=ring&name=Padder'); // ring pinned: the rim math below assumes it, and the sandbox leg's panel swap persists cfg.level for later boots
   await pad.page.waitForFunction(() => window.__rounds3d?.phase === 'round' && (window.__rounds3d?.dummies ?? 0) >= 4, { timeout: 25000 });
   await pad.page.evaluate(() => { // shooter defaults OFF now (author call) — the parry proof opts in
     const el = document.getElementById('sShooter');
@@ -351,6 +361,8 @@ try {
     [`sandbox card grants apply instantly (${JSON.stringify(s.builds)})`, Object.values(s.builds ?? {}).some((x) => (x?.length ?? 0) > 0)],
     [`the expanded pool's grant path works (moonboots in build)`, (s.builds?.[0] ?? []).includes('moonboots')],
     [`?level= swapped the sandbox arena to quarry ('${s.lv}')`, s.lv === 'quarry'],
+    // panel arena picker: the same swap path live, mid-session — bindings flip and diag follows
+    [`panel arena swap swaps the practice ground live ('${lvAfter}')`, lvAfter === 'crossfire'],
     // parry mechanics with guaranteed geometry (vs the fight leg's transport-only proof) — the pad
     // page is human-input, so the player stands still and dummy volleys walk into live bubbles
     [`caught rounds parry back at their shooter (caught=${padHp.caught})`, padHp.caught >= 3],

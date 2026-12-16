@@ -1960,6 +1960,25 @@ export class RoundsGame extends Node3D {
 
   // ---- test range panel: instant card grants for sandboxing builds (authority-local, no wire) ---
 
+  /** Sandbox-only arena swap from the test-range panel: geometry + physics bindings flip live and
+   *  every member is re-seated onto the new spawn ring — nobody floats over the old void or stands
+   *  inside a pillar mid-practice. cfg remembers the pick for the next sandbox boot (same key the
+   *  host menu writes). Live matches never hot-swap arenas mid-round; this is a practice tool. */
+  _swapSandboxLevel(id) {
+    if (!this.sandbox) return;
+    const lv = levelById(id);
+    this.cfg = { ...this.cfg, level: lv.id };
+    try { localStorage.setItem('rounds3d_cfg', JSON.stringify(this.cfg)); } catch { /* private mode */ }
+    this._applyArena(lv.id);
+    for (const [mid, m] of this.pstate) {
+      const [sx, sz] = SPAWNS[mid % SPAWNS.length];
+      m.x = sx; m.z = sz;
+      m.y = 0; m.vy = 0; m.kb = [0, 0]; // clean ground state — no stale airborne velocities across the swap
+      m._home = [sx, sz];               // dummy respawns land on the new island too
+    }
+    this.bullets.length = 0;            // nothing survives from the previous arena's airspace
+  }
+
   _wireSandbox() {
     const $ = (id) => document.getElementById(id);
     // shooter dummy toggle: off turns the practice cadence into a quiet target for pure movement work
@@ -1968,6 +1987,23 @@ export class RoundsGame extends Node3D {
       this.shooterOn = shooterEl.checked;
       shooterEl.addEventListener('keydown', (e) => e.stopPropagation()); // engine eats bound action keys mid-typing
       shooterEl.addEventListener('change', () => { this.shooterOn = shooterEl.checked; });
+    }
+    // arena picker: swap the practice ground live — sandbox-only path, re-seats everyone on the new ring
+    const levelEl = $('sLevel');
+    if (levelEl) {
+      for (const lv of LEVELS) {
+        const opt = document.createElement('option');
+        opt.value = lv.id;
+        opt.textContent = lv.name;
+        opt.title = lv.desc;
+        levelEl.append(opt);
+      }
+      levelEl.value = this._arenaId ?? this.cfg.level;
+      levelEl.addEventListener('keydown', (e) => e.stopPropagation()); // engine eats bound action keys
+      levelEl.addEventListener('change', () => {
+        this._swapSandboxLevel(levelEl.value);
+        this._renderSandbox();
+      });
     }
     $('sHeal')?.addEventListener('click', () => {
       const m = this.pstate.get(0);

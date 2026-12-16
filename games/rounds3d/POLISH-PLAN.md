@@ -50,6 +50,11 @@ pillars, spawn ring per level; `level.js` exposes the live footprint as bindings
       clients adopt `lv` with the same clamp-on-receipt discipline as match settings
 - [x] e2e: sandbox boots on `?level=quarry` (non-default proves the swap end-to-end), authority and
       client mirror the same `lv` value
+- [x] Test-range arena picker (author ask 2026-12-16): panel select swaps the practice ground live —
+      geometry + physics bindings flip via `_swapSandboxLevel`, every member re-seats on the new spawn
+      ring (`_home` follows so dummy respawns stay on-island), stale airborne state and bullets clear,
+      cfg remembers the pick for the next boot. Live matches never hot-swap mid-round (practice tool
+      only); e2e proves the panel path to crossfire after the `?level=` boot proof
 - [ ] Arena-specific card interactions or hazards (moving platforms, portals) — that's sim territory,
       its own design pass; today every level is pure walkable-jump-cover geometry the sim already speaks
 - [ ] Per-level ambience (sky/fog tint per arena id) — cosmetic, cheap, wants a playtest look first
