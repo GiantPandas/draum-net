@@ -11,7 +11,7 @@
       true
     ],
     [
-      "Bob moved 9.16u from his spawn under authority integration",
+      "Bob moved 9.24u from his spawn under authority integration",
       true
     ],
     [
@@ -101,12 +101,12 @@
           -8
         ],
         "1": [
-          -14.053113866095739,
-          1.118940354332888
+          -13.440070932734812,
+          2.8062400590372665
         ],
         "2": [
-          -6.303596850006087,
-          -5.136950366980634
+          -6.303596866219256,
+          -5.1369503572474935
         ]
       },
       "coinsCollected": 12,
@@ -159,7 +159,7 @@
       "scores": {
         "0": 0,
         "1": 0,
-        "2": 1
+        "2": 2
       },
       "movedFrom": [
         6,
@@ -173,7 +173,7 @@
       "ping": null,
       "chats": 1,
       "respawns": 0,
-      "interpMax": 1,
+      "interpMax": 3,
       "rigsBuilt": 8,
       "rigsFailed": 0,
       "rigsLastError": null,

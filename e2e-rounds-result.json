@@ -10,11 +10,11 @@
       true
     ],
     [
-      "Bob traveled 12.57u under authority integration",
+      "Bob traveled 12.30u under authority integration",
       true
     ],
     [
-      "authority fired bullets (bulletsFired=28)",
+      "authority fired bullets (bulletsFired=24)",
       true
     ],
     [
@@ -34,7 +34,7 @@
       true
     ],
     [
-      "card picks applied to builds ({\"1\":[\"explosive\",\"unstoppable\"]})",
+      "card picks applied to builds ({\"0\":[\"extrahealth\"],\"1\":[\"moonboots\",\"deadeye\"]})",
       true
     ],
     [
@@ -118,7 +118,7 @@
       true
     ],
     [
-      "pad left stick moves and trigger fires (0.80u, bullets=4)",
+      "pad left stick moves and trigger fires (0.93u, bullets=4)",
       true
     ],
     [
@@ -173,29 +173,32 @@
       "youId": null,
       "connected": true,
       "memberCount": 3,
-      "phase": "matchend",
-      "roundN": 3,
+      "phase": "round",
+      "roundN": 4,
       "wins": {
-        "0": 3,
-        "1": 0,
+        "0": 2,
+        "1": 1,
         "2": 0
       },
       "hp": {
-        "0": 100,
-        "1": 0,
-        "2": 100
+        "0": 125,
+        "1": 50,
+        "2": 50
       },
       "builds": {
+        "0": [
+          "extrahealth"
+        ],
         "1": [
-          "explosive",
-          "unstoppable"
+          "moonboots",
+          "deadeye"
         ]
       },
       "kills": 3,
-      "bulletsFired": 28,
+      "bulletsFired": 24,
       "maxBulletsSeen": 0,
       "seesBaseline": 0,
-      "caught": 1,
+      "caught": 0,
       "blocks": 1,
       "reloads": 0,
       "lastJoinPhase": "end",
@@ -208,15 +211,15 @@
       ],
       "positions": {
         "0": [
-          2.79,
-          8.29
+          5.94,
+          1.81
         ],
         "1": [
-          5.38,
-          0.81
+          3.52,
+          7.62
         ],
         "2": [
-          -3.25,
+          -3.37,
           7.85
         ]
       },
@@ -229,12 +232,13 @@
         "1": "melon:cap",
         "2": "classic:-"
       },
-      "bucks": 550,
+      "bucks": 200,
       "warpMax": 0,
       "interpMax": 0,
       "movedPath": {
-        "0": 44.77,
-        "1": 44
+        "0": 37.68,
+        "1": 35.81,
+        "2": 0.32
       },
       "sandbox": false,
       "dummies": 0,
@@ -249,14 +253,17 @@
       "youId": 1,
       "connected": true,
       "memberCount": 3,
-      "phase": "matchend",
-      "roundN": 3,
+      "phase": "round",
+      "roundN": 4,
       "wins": {},
       "hp": {},
       "builds": {
+        "0": [
+          "extrahealth"
+        ],
         "1": [
-          "explosive",
-          "unstoppable"
+          "moonboots",
+          "deadeye"
         ]
       },
       "kills": 0,
@@ -276,15 +283,15 @@
       ],
       "positions": {
         "0": [
-          2.79,
-          8.29
+          5.57,
+          1.67
         ],
         "1": [
-          5.38,
-          0.81
+          3.73,
+          7.95
         ],
         "2": [
-          -3.25,
+          -3.66,
           7.85
         ]
       },
@@ -297,7 +304,7 @@
         "1": "melon:cap",
         "2": "classic:-"
       },
-      "bucks": 500,
+      "bucks": 600,
       "warpMax": 1.31,
       "interpMax": 3,
       "movedPath": {},
@@ -320,8 +327,8 @@
       "hp": {},
       "builds": {
         "1": [
-          "explosive",
-          "unstoppable"
+          "moonboots",
+          "deadeye"
         ]
       },
       "kills": 0,
@@ -341,12 +348,12 @@
       ],
       "positions": {
         "0": [
-          2.79,
-          8.29
+          -0.84,
+          1.9
         ],
         "1": [
-          5.38,
-          0.81
+          6.71,
+          4.36
         ],
         "2": [
           -3.25,
