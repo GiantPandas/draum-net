@@ -10,15 +10,15 @@
       true
     ],
     [
-      "Bob traveled 18.43u under authority integration",
+      "Bob traveled 10.92u under authority integration",
       true
     ],
     [
-      "authority fired bullets (bulletsFired=28)",
+      "authority fired bullets (bulletsFired=18)",
       true
     ],
     [
-      "Bob mirrors bullets in snapshots (maxBulletsSeen=6)",
+      "Bob mirrors bullets in snapshots (maxBulletsSeen=5)",
       true
     ],
     [
@@ -38,7 +38,7 @@
       true
     ],
     [
-      "card picks applied to builds ({\"0\":[\"secondwind\"],\"1\":[\"lifetap\",\"quickcharge\"]})",
+      "card picks applied to builds ({\"1\":[\"ricochet\",\"unstoppable\"]})",
       true
     ],
     [
@@ -102,6 +102,14 @@
       true
     ],
     [
+      "every pool card renders a face chip (27)",
+      true
+    ],
+    [
+      "draft overlays render full card faces (3 svg on Bob's tab)",
+      true
+    ],
+    [
       "no script errors on the test-range tab",
       true
     ],
@@ -137,29 +145,26 @@
       "youId": null,
       "connected": true,
       "memberCount": 3,
-      "phase": "intro",
-      "roundN": 4,
+      "phase": "matchend",
+      "roundN": 3,
       "wins": {
-        "0": 2,
-        "1": 1,
+        "0": 3,
+        "1": 0,
         "2": 0
       },
       "hp": {
-        "0": 100,
+        "0": 58,
         "1": 0,
         "2": 100
       },
       "builds": {
-        "0": [
-          "secondwind"
-        ],
         "1": [
-          "lifetap",
-          "quickcharge"
+          "ricochet",
+          "unstoppable"
         ]
       },
       "kills": 3,
-      "bulletsFired": 28,
+      "bulletsFired": 18,
       "maxBulletsSeen": 0,
       "seesBaseline": 0,
       "caught": 1,
@@ -174,12 +179,12 @@
       ],
       "positions": {
         "0": [
-          6.65,
-          9.57
+          1.62,
+          -3.65
         ],
         "1": [
-          5.72,
-          1.73
+          -3.19,
+          2.35
         ],
         "2": [
           -3.25,
@@ -195,12 +200,12 @@
         "1": "melon:cap",
         "2": "classic:-"
       },
-      "bucks": 200,
+      "bucks": 550,
       "warpMax": 0,
       "interpMax": 0,
       "movedPath": {
-        "0": 44.18,
-        "1": 42.46
+        "0": 27.09,
+        "1": 24.79
       },
       "sandbox": false,
       "dummies": 0,
@@ -215,22 +220,19 @@
       "youId": 1,
       "connected": true,
       "memberCount": 3,
-      "phase": "intro",
-      "roundN": 4,
+      "phase": "matchend",
+      "roundN": 3,
       "wins": {},
       "hp": {},
       "builds": {
-        "0": [
-          "secondwind"
-        ],
         "1": [
-          "lifetap",
-          "quickcharge"
+          "ricochet",
+          "unstoppable"
         ]
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 6,
+      "maxBulletsSeen": 5,
       "seesBaseline": 2,
       "caught": 0,
       "blocks": 0,
@@ -244,12 +246,12 @@
       ],
       "positions": {
         "0": [
-          6.65,
-          9.57
+          1.62,
+          -3.65
         ],
         "1": [
-          5.72,
-          1.73
+          -3.19,
+          2.35
         ],
         "2": [
           -3.25,
@@ -265,7 +267,7 @@
         "1": "melon:cap",
         "2": "classic:-"
       },
-      "bucks": 600,
+      "bucks": 500,
       "warpMax": 1.31,
       "interpMax": 3,
       "movedPath": {},
@@ -287,16 +289,14 @@
       "wins": {},
       "hp": {},
       "builds": {
-        "0": [
-          "secondwind"
-        ],
         "1": [
-          "lifetap"
+          "ricochet",
+          "unstoppable"
         ]
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 5,
+      "maxBulletsSeen": 3,
       "seesBaseline": 3,
       "caught": 0,
       "blocks": 0,
@@ -310,12 +310,12 @@
       ],
       "positions": {
         "0": [
-          6.65,
-          9.57
+          1.62,
+          -3.65
         ],
         "1": [
-          5.72,
-          1.73
+          -3.19,
+          2.35
         ],
         "2": [
           -3.25,

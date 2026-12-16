@@ -10,6 +10,7 @@ import {
   SNAP_HZ, INPUT_HZ, MAX_BULLETS, CAM_DIST, CAM_HEIGHT, CAM_SPEED, SPAWNS, slotColor, onIsland, resolvePillars, pillarNormal,
 } from './level.js';
 import { CARD_POOL, computeStats } from './cards.js';
+import { cardArt, cardChip } from './card_face.js';
 import { kindColor } from './bullet_view.js';
 import { SKINS, HATS, DEFAULT_COSMETICS, sanitizeCosmetics, loadLocker, saveLocker, WIN_BUCKS, MATCH_BUCKS } from './cosmetics.js';
 
@@ -120,6 +121,7 @@ export class RoundsGame extends Node3D {
     this.diag.wn = this.cfg.wins;
     this.diag.of = this.cfg.offers;
     this.sandbox = false; // test range: solo authority, dummy targets, instant cards, no round flow
+    window.__testDraft = null; // set in _sandboxStart: render real card faces without a live draft
     this.canvas = document.querySelector('canvas');
     // RMB is the block button: never let the browser menu steal it mid-duel
     this.canvas?.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -332,6 +334,9 @@ export class RoundsGame extends Node3D {
     }
     this.diag.sandbox = true;
     this.diag.dummies = 5;
+    // art/QA hook (same shape as __forceBlock): render the real draft overlay with chosen faces
+    // so card art is reviewable without waiting for a live draft
+    window.__testDraft = (cards) => this._showDraft(cards);
     this.diag.memberCount = this.pstate.size; // dummies count as members for HUD/scoreboard
     this._showHud();
     this._renderSandbox();
@@ -1806,7 +1811,10 @@ export class RoundsGame extends Node3D {
     holder.textContent = '';
     for (const card of CARD_POOL) {
       const btn = document.createElement('button');
-      btn.textContent = card.name;
+      const chip = document.createElement('span');
+      chip.className = 'chip';
+      chip.innerHTML = cardChip(card.id, 16); // same glyph as the draft face — one visual language
+      btn.append(chip, document.createTextNode(card.name));
       btn.title = card.desc;
       btn.dataset.card = card.id; // stable handle for the gate (click a specific card's grant path)
       btn.onclick = () => { // grant one copy: builds stack freely here, like a real draft would
@@ -1824,7 +1832,9 @@ export class RoundsGame extends Node3D {
       : 'Build: base weapon — click a card above to add it';
   }
 
-  /** Draft overlay: one card per offer, built dynamically (offer count is a host setting). */
+  /** Draft overlay: one card face per offer (MTG-flavoured: art window, name banner, rules text),
+   *  built dynamically — the offer count is a host setting. Art strings come from our own module,
+   *  never user input, so innerHTML here is safe by construction. */
   _showDraft(cards) {
     const $ = (id) => document.getElementById(id);
     $('dtitle').textContent = 'Choose a card — it stacks for the rest of the match';
@@ -1833,7 +1843,17 @@ export class RoundsGame extends Node3D {
     cards.forEach((cid) => {
       const c = CARD_POOL.find((k) => k.id === cid);
       const btn = document.createElement('button');
-      btn.textContent = c ? `${c.name} — ${c.desc}` : cid;
+      btn.className = 'cf';
+      const art = document.createElement('div');
+      art.className = 'art';
+      art.innerHTML = cardArt(cid, 150);
+      const nm = document.createElement('div');
+      nm.className = 'nm';
+      nm.textContent = c?.name ?? cid;
+      const ds = document.createElement('div');
+      ds.className = 'ds';
+      ds.textContent = c?.desc ?? '';
+      btn.append(art, nm, ds);
       btn.onclick = () => {
         for (const b of row.children) b.disabled = true;
         $('dtitle').textContent = 'Pick sent — waiting for the others…';

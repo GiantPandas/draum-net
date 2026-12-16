@@ -169,6 +169,10 @@ try {
   // capture the moment the loop closed — later phases (another round ending) must not fail this check
   const closed = await ada.page.evaluate(readDiag);
 
+  // card faces: by draft time both losers received offers and rendered their overlays; the faces
+  // stay in the DOM after the overlay hides (bots pick instantly), so this is tempo-independent
+  const bobFaces = await bob.page.evaluate(() => document.querySelectorAll('#drow .cf svg').length);
+
   // third peer mid-run: welcome baseline must carry the room that already exists; his seating
   // mirrors the authority's join-phase decision (asserted with `a` below)
   const cleo = await open(`join=${ROOM}&name=Cleo`);
@@ -226,6 +230,7 @@ try {
   // grant one card from the expanded pool through its data-card handle — proves every new entry is
   // reachable and applicable (the derivation itself is unit-tested; this covers the UI path)
   await sandbox.page.evaluate(() => document.querySelector('#scards [data-card="moonboots"]')?.click());
+  const chips = await sandbox.page.evaluate(() => document.querySelectorAll('#scards .chip svg').length);
   await sandbox.page.waitForFunction(() => window.__rounds3d?.reloads >= 1, { timeout: 30000 });
   const s = await sandbox.page.evaluate(readDiag);
   const sandboxShot = path.join(here, '..', 'e2e-rounds-sandbox.png');
@@ -271,6 +276,9 @@ try {
     [`test range boots into a fight with dummies (${s.dummies} on ${s.memberCount} members)`, s.sandbox === true && s.dummies >= 4 && s.memberCount >= 5 && s.phase === 'round'],
     [`sandbox card grants apply instantly (${JSON.stringify(s.builds)})`, Object.values(s.builds ?? {}).some((x) => (x?.length ?? 0) > 0)],
     [`the expanded pool's grant path works (moonboots in build)`, (s.builds?.[0] ?? []).includes('moonboots')],
+    // faces: every pool card renders a chip in the sandbox panel; clients render full card faces on offers
+    [`every pool card renders a face chip (${chips})`, chips >= 27],
+    [`draft overlays render full card faces (${bobFaces} svg on Bob's tab)`, bobFaces >= 1],
     [`no script errors on the test-range tab`, (s.errors ?? []).length === 0],
     [`no page errors on the test-range tab`, real(sandbox.errors).length === 0],
     [`reticle lands under the cursor in a letterboxed window (${ret.left.toFixed(0)},${ret.top.toFixed(0)} of ${ret.vw}×${ret.vh})`,
