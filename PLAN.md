@@ -21,6 +21,27 @@ plugins, the bridge, gates and docs; the engine arrives as a build-time snapshot
 first — they help single-player games too — and only become local patches if upstream declines and
 the gap blocks a real game (queue lives in §8 phase 5).
 
+**The completeness bar is friend-ready distribution, not feature count.** The intended user is a
+friend who downloads the folder, has never used git, and makes games by talking to their AI agent.
+That shapes what "done" means here:
+
+- **Self-contained**: the engine runtime is vendored and committed (`vendor/engine`, HEAD-stamped —
+  CI proves a fresh clone builds the full site with zero installs), plugins vendor into each game via
+  `npm run sync`, and the repo has zero npm dependencies. Node.js is the only install a friend ever
+  performs.
+- **One command to play/make**: `npm run play` builds `dist-site/` and serves it with the bundled
+  no-dependency static server (`scripts/serve.mjs`, binds LAN so same-Wi-Fi friends join by IP).
+- **A zero-git-vocabulary front door**: `QUICKSTART.md` — install Node, get the folder, run one
+  command, open the URL, hand the folder to an agent (`AGENTS.md` + `docs/new-game.md` are the
+  agent's manual). Publishing stays a maintainer task (Pages deploys from the same files); friends
+  never need to know that exists.
+- **Honest caveats documented, not engineered away**: host tab closes → room ends; microphone needs
+  localhost/HTTPS; NAT may want TURN via `config.json`.
+
+This is also *why* feature requests arrive from RaverRounds3D: every rig proven in a real game is a
+capability a friend's agent should be able to reach on day one, not something they must rediscover.
+The roll-in pipeline (D8) is the delivery mechanism for that promise.
+
 Decisions already made (2026-12-15):
 
 | Question | Decision |

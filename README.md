@@ -1,12 +1,17 @@
 # draum-net
 
-A template for **multiplayer browser web games**: games authored the draum way (plain-JS node scenes,
-studio, skap assets), networked by a friendslop-style bridge — room codes, no accounts, and an
+A **multiplayer game studio** for browser web games: games authored the draum way (plain-JS node
+scenes, skap assets), networked by a friendslop-style bridge — room codes, no accounts, and an
 authority that runs either in one Node process or in the host player's own browser tab, so a static
-GitHub Pages deploy is playable from a shared link.
+site is playable from a shared link. The repo is self-contained: the engine runtime is vendored, so
+with only Node.js you can build, play and make games — no git knowledge, no installs.
 
-Read `PLAN.md` for the full architecture and phase gates. Read `AGENTS.md` before changing anything:
-it lists the multiplayer invariants that keep authority honest.
+**New here? → [QUICKSTART.md](QUICKSTART.md)** — the whole friend loop: `npm run play`, open the
+printed URL, play the demo, then hand the folder to your AI agent and make a game of your own.
+
+Maintainers: read `PLAN.md` for the full architecture and phase gates (decision D8 covers why this is
+a studio layer on draum rather than a fork), and `AGENTS.md` before changing anything — it lists the
+multiplayer invariants that keep authority honest.
 
 ## Layout
 
@@ -24,23 +29,34 @@ it lists the multiplayer invariants that keep authority honest.
 
 ## Requires
 
-- Node 20.19+ / 22.12+ and a **draum checkout** (`DRAUM_DIR`, default `../draum`) — the engine, its
-  playwright/chromium install, and its tsx. Draum is npm-linked globally on this machine; the e2e
-  harness uses the sibling checkout's binaries.
-- Internet for the PeerJS cloud broker (signaling only). Game data never touches it.
+Two tiers, because the repo serves two audiences:
+
+**Play / make games locally (QUICKSTART.md audience):** Node.js 20.19+ and nothing else. The engine
+runtime is vendored in `vendor/engine` (commit-stamped), the bridge and plugins are vendored into each
+game, and there are zero npm dependencies — `npm run play` builds `dist-site/` and serves it with the
+bundled no-dependency static server (`scripts/serve.mjs`).
+
+**Maintain the template (this repo's gates):** additionally a **draum checkout** (`DRAUM_DIR`, default
+`../draum`) — the engine source, its playwright/chromium install and tsx. The e2e harnesses borrow
+those binaries; unit tests and `mp check` stay plain Node. Draum is npm-linked globally on this
+machine.
+
+Internet is needed for the PeerJS cloud broker (signaling only) — game data never touches it.
 
 ## Commands
 
 ```bash
+npm run play          # BUILD + SERVE locally: the friend loop (QUICKSTART.md)
+npm run serve         # serve an already-built dist-site/ (PORT=<n> to change port)
+npm run build:site    # assemble the static site from games/<name> (GAME=<folder>)
 npm run sync          # refresh each game's vendor/ from packages/net
-npm run dev           # sync + draum studio for coin-rally (open a second tab to play as player 2)
+npm run dev           # sync + draum studio for coin-rally (maintainer tier; needs ../draum)
 npm test              # protocol unit tests
 npm run check         # mp check: game header, vendor freshness, protocol version consistency
 npm run test:e2e      # headless three-tab run: join, move, collect, chat, respawn, reconnect, ping
 npm run test:e2e:voice # two-tab voice gate (synth mics): pair connect, audio flow, PTT, talk relay
 npm run test:load     # eight-tab soak at full table size (LOAD_SOAK_MS=600000 = 10-minute acceptance)
 npm run vendor-engine # copy the draum runtime into vendor/engine (pinned to the checkout's commit)
-npm run build:site    # assemble the static Pages site into dist-site/
 ```
 
 Playing by hand: `npm run dev`, open the printed URL, type a name, **Create room**, share the code;
