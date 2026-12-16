@@ -34,17 +34,29 @@ export const input = {
 
 // ZzFX parameter lists (https://killedbyapixel.github.io/ZzFX/) — short blips for v1 juice.
 // Normalized loudness: param 0 is the buffer volume and the engine builds via buildSamples(),
-// which skips ZzFX's 0.3 master scale, so effective peak ≈ param0 × play volume. Every entry
-// lands at ~0.25–0.3 — stings sit just above combat sounds, never over them, never clip.
+// which skips ZzFX's 0.3 master scale, so effective peak ≈ param0 × play volume. Measured offline
+// (ZzFX.buildSamples in node) — combat sounds land ~0.20 eff peak as tight transients (60–165ms,
+// pitch DOWN: slide/pitchJump negative = crack-then-thump; a lowpass tames the fizz), stings sit
+// just above at 0.25–0.27, and `die` is deliberately the quietest loud thing (~0.15) — it fires on
+// every kill and must never dominate. The old tables chirped UP (positive slide) and sustained
+// ~0.26 eff RMS for 100–450ms: that bloom was the "blooy and harsh" report; do not reintroduce it.
 export const sounds = {
-  shoot: [0.55, , 520, 0.01, 0.03, 0.06, , 1.2, 9],
-  hit: [0.5, , 240, 0.02, 0.05, 0.1, , 1.4, 11],
-  die: [0.5, , 160, 0.03, 0.12, 0.3, , 0.9, 14],
-  boom: [0.55, , 88, 0.01, 0.07, 0.38, , 0.6, 16], // explosive detonation: low weight, fast decay
-  catch: [0.45, , 720, 0.01, 0.04, 0.08, , 1.35, 12], // block catch: a tight metallic tok — the round stuck
-  block: [0.5, , 320, 0.01, 0.06, 0.14, , 0.9, 9],    // bubble activation: a low pressurised pop
+  // FPS gun: 1ms attack, powder crackle, 800Hz one-shot drop, body at 70%, LP 4.2k — 61ms crunch
+  shoot: [0.48, , 1300, 0.001, 0, 0.06, , 1, -3, , -800, 0.005, , 0.03, , , , 0.7, , 4200],
+  // impact thwack (called at pitch 0.6 → lands ~120ms meatier than designed)
+  hit: [0.5, , 520, 0.003, 0, 0.07, , 1, -2.5, , -260, 0.006, , 0.03, , , , 0.7, , 2600],
+  // death: quietest combat-adjacent sound — short fall-off, no bloom (was 450ms at eff 0.30)
+  die: [0.35, , 480, 0.006, 0, 0.17, , 1, -1.5, , -240, 0.02, , , , , , 0.55, , 2000],
+  // explosive detonation: low weight thump without the old 460ms swell
+  boom: [0.45, , 200, 0.004, 0, 0.16, , 1, -3, , -120, 0.02, , 0.03, , , , 0.5, , 1800],
+  // block catch: a tight metallic tok — the round stuck
+  catch: [0.42, , 950, 0.002, 0.015, 0.05, 1, 1.2, , , -120, 0.004, , , , , , 0.6, , 4500],
+  // bubble activation: a pressurised pop falling into place
+  block: [0.45, , 600, 0.002, 0, 0.08, , 1, -4, , -350, 0.008, , 0.02, , , , 0.65, , 3000],
+  // stings: musical, unchanged — they sit just above combat sounds by design
   round: [0.5, , 1046, , 0.03, 0.18, 1, 1.4, , , 520, 0.05],
   win: [0.5, , 784, , 0.04, 0.25, 1, 1.2, , , 392, 0.06],
   pick: [0.5, , 660, , 0.02, 0.12, 1, 1.5, , , 880, 0.04],
-  reload: [0.45, , 480, 0.01, 0.03, 0.09, , 1.2, 10], // magazine refill: a dry mechanical clack
+  // magazine refill: a dry mechanical clack
+  reload: [0.42, , 380, 0.002, 0.01, 0.05, , 1, -2, , -140, 0.006, , 0.02, , , , 0.6, , 2200],
 };

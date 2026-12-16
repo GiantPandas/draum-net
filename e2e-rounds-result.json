@@ -10,11 +10,11 @@
       true
     ],
     [
-      "Bob traveled 12.30u under authority integration",
+      "Bob traveled 12.86u under authority integration",
       true
     ],
     [
-      "authority fired bullets (bulletsFired=24)",
+      "authority fired bullets (bulletsFired=28)",
       true
     ],
     [
@@ -34,7 +34,7 @@
       true
     ],
     [
-      "card picks applied to builds ({\"0\":[\"extrahealth\"],\"1\":[\"moonboots\",\"deadeye\"]})",
+      "card picks applied to builds ({\"1\":[\"moonboots\",\"vengeance\"]})",
       true
     ],
     [
@@ -118,7 +118,7 @@
       true
     ],
     [
-      "pad left stick moves and trigger fires (0.93u, bullets=4)",
+      "pad left stick moves and trigger fires (2.00u, bullets=4)",
       true
     ],
     [
@@ -173,29 +173,26 @@
       "youId": null,
       "connected": true,
       "memberCount": 3,
-      "phase": "round",
-      "roundN": 4,
+      "phase": "matchend",
+      "roundN": 3,
       "wins": {
-        "0": 2,
-        "1": 1,
+        "0": 3,
+        "1": 0,
         "2": 0
       },
       "hp": {
-        "0": 125,
-        "1": 50,
-        "2": 50
+        "0": 50,
+        "1": 0,
+        "2": 100
       },
       "builds": {
-        "0": [
-          "extrahealth"
-        ],
         "1": [
           "moonboots",
-          "deadeye"
+          "vengeance"
         ]
       },
       "kills": 3,
-      "bulletsFired": 24,
+      "bulletsFired": 28,
       "maxBulletsSeen": 0,
       "seesBaseline": 0,
       "caught": 0,
@@ -211,15 +208,15 @@
       ],
       "positions": {
         "0": [
-          5.94,
-          1.81
+          10.18,
+          6.33
         ],
         "1": [
-          3.52,
-          7.62
+          5.39,
+          10.47
         ],
         "2": [
-          -3.37,
+          -3.25,
           7.85
         ]
       },
@@ -232,13 +229,12 @@
         "1": "melon:cap",
         "2": "classic:-"
       },
-      "bucks": 200,
+      "bucks": 550,
       "warpMax": 0,
       "interpMax": 0,
       "movedPath": {
-        "0": 37.68,
-        "1": 35.81,
-        "2": 0.32
+        "0": 44.87,
+        "1": 43.45
       },
       "sandbox": false,
       "dummies": 0,
@@ -253,17 +249,14 @@
       "youId": 1,
       "connected": true,
       "memberCount": 3,
-      "phase": "round",
-      "roundN": 4,
+      "phase": "matchend",
+      "roundN": 3,
       "wins": {},
       "hp": {},
       "builds": {
-        "0": [
-          "extrahealth"
-        ],
         "1": [
           "moonboots",
-          "deadeye"
+          "vengeance"
         ]
       },
       "kills": 0,
@@ -283,15 +276,15 @@
       ],
       "positions": {
         "0": [
-          5.57,
-          1.67
+          10.18,
+          6.33
         ],
         "1": [
-          3.73,
-          7.95
+          5.39,
+          10.47
         ],
         "2": [
-          -3.66,
+          -3.25,
           7.85
         ]
       },
@@ -304,7 +297,7 @@
         "1": "melon:cap",
         "2": "classic:-"
       },
-      "bucks": 600,
+      "bucks": 500,
       "warpMax": 1.31,
       "interpMax": 3,
       "movedPath": {},
@@ -328,7 +321,7 @@
       "builds": {
         "1": [
           "moonboots",
-          "deadeye"
+          "vengeance"
         ]
       },
       "kills": 0,
@@ -348,12 +341,12 @@
       ],
       "positions": {
         "0": [
-          -0.84,
-          1.9
+          10.18,
+          6.33
         ],
         "1": [
-          6.71,
-          4.36
+          5.39,
+          10.47
         ],
         "2": [
           -3.25,

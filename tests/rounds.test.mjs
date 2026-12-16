@@ -180,3 +180,27 @@ test('every card has real art coverage', async () => {
   assert.match(face, /stroke="#/);
   assert.match(cardChip('runeless-card-name'), /<path/); // unknown ids degrade to the rune, not a hole
 });
+
+// Sound discipline guard (author report 2026-12-16: "blooy and harsh", death "crazy loud").
+// The table is measured offline with ZzFX.buildSamples — combat sounds are tight pitch-down
+// transients, die is the quietest kill sound. What this test pins structurally: every entry stays
+// normalized (nothing un-scaled can sneak back in) and no combat sound keeps a long upward slide,
+// which is exactly the mechanism that produced the bloom (frequency += slide rises while playing).
+test('sound table stays normalized and bloom-free', async () => {
+  const { sounds } = await import('../games/rounds3d/game.js');
+  const { soundTableProblems } = await import('../games/rounds3d/vendor/features/sounds/index.js');
+  // warnAbove 0.6: param0 above that at the game's play volumes (~0.5) is unnormalized territory
+  assert.deepEqual(soundTableProblems(sounds, 0.6), []);
+  const combat = ['shoot', 'hit', 'die', 'boom', 'block', 'catch', 'reload'];
+  for (const name of combat) {
+    const p = sounds[name];
+    // slide (param 8) must never be positive: that is the rising chirp that read as "bloomy"
+    assert.ok(!(p[8] > 0), `sounds.${name} has a positive slide (${p[8]}) — rising chirp, the bloom mechanism`);
+    // deltaSlide (param 9) likewise
+    assert.ok(!(p[9] > 0), `sounds.${name} has a positive deltaSlide (${p[9]}) — accelerating chirp`);
+  }
+  // die stays deliberately quieter than every other sound's buffer volume (it also plays at a
+  // lower call volume; both layers normalize together)
+  assert.ok(sounds.die[0] < Math.min(...combat.filter((n) => n !== 'die').map((n) => sounds[n][0])),
+    'sounds.die must stay the quietest combat sound');
+});

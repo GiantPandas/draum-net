@@ -273,6 +273,16 @@ Spawned per tab from authoritative facts; nothing FX-related ever rides client�
 ## G. Sound completion — [~] partial
 
 - [x] All SFX normalized ~0.25–0.3 effective peak (buildSamples skips ZzFX master scale)
+- [x] FPS-gun rework + death normalization (author report 2026-12-16: "blooy and harsh … death noise
+      is crazy loud"): root cause measured offline with `ZZFX.buildSamples` in node — every combat
+      sound had a POSITIVE slide (frequency rises while playing = upward chirp) and ~0.26 eff RMS for
+      100–450ms; that sustained bloom read as harsh, and `die` was 450ms at eff peak 0.30 played at
+      volume 0.6. New tables: 1ms-attack pitch-down transients (negative slide/pitchJump =
+      crack-then-thump), lowpass for fizz, sustainVolume < 1 for bodies; shoot 61ms / hit thwack /
+      die halved peak + quarter sustained energy AND call volume 0.6→0.45 / boom weight without the
+      swell. Combat eff peaks ~0.20-0.21, stings unchanged above them. A unit test now pins the
+      discipline: no positive slide/deltaSlide on combat sounds, nothing unnormalized (param0 > 0.6),
+      die stays the quietest buffer in the set
 - [x] New `boom` sound for explosions (normalized, positional on client tabs via event coords)
 - [ ] Poison tick: very soft wet blip, throttled to 1/s per victim (both tabs infer from HP drops)
 

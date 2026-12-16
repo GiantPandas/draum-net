@@ -1162,7 +1162,7 @@ export class RoundsGame extends Node3D {
     if (!m || !m.alive) return;
     m.alive = false;
     this.diag.kills += 1;
-    this.tree.playSound('die', { volume: 0.6 }); // the authority never hears its own broadcasts
+    this.tree.playSound('die', { volume: 0.45 }); // the authority never hears its own broadcasts; die stays the quietest kill sound (author 2026-12-16)
     this.vfx?.deathBurst(m.x, m.y, m.z, slotColor(id), cause === 'boom'); // burst in the victim's slot color
     const actor = this._actorFor(id);
     actor.visible = false;
@@ -1533,7 +1533,7 @@ export class RoundsGame extends Node3D {
         if (m) m.alive = false;
         const actor = this._actorFor(msg.victim);
         if (actor) actor.visible = false;
-        this.tree.playSound('die', { volume: 0.6 });
+        this.tree.playSound('die', { volume: 0.45 });
         // burst where the authority says they fell — event coords are authoritative facts, not guesses
         if (typeof msg.x === 'number') {
           this.vfx?.deathBurst(msg.x, msg.y ?? 0, msg.z, slotColor(msg.victim), msg.cause === 'boom');
