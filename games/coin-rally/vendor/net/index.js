@@ -1,9 +1,9 @@
 // The bridge's public API — the only thing game scripts import (AGENTS.md: transport details stay here).
-import { claimRoom, dialRoom } from './transport.js';
+import { claimRoom, dialRoom, setNetConfig } from './transport.js';
 import { AuthorityRoom, RoomSession } from './room.js';
 import { PROTO_VERSION, roomCode, ticket, encode, decode, moveVector, finiteNum } from './protocol.js';
 
-export { PROTO_VERSION, roomCode, ticket, encode, decode, moveVector, finiteNum };
+export { PROTO_VERSION, roomCode, ticket, encode, decode, moveVector, finiteNum, setNetConfig };
 
 /**
  * Become the authority: claim `code` (or a fresh one) on the broker and accept members.

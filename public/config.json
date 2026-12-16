@@ -1,0 +1,5 @@
+{
+  "_readme": "Optional net overrides for Coin Rally. Leave absent/empty to use PeerJS cloud defaults (Google STUN). 'broker' replaces the PeerJS cloud host/object_store; 'iceServers' is a full RTCIceServer[] (add a TURN entry here when peers cannot connect directly). Editable after deploy — no rebuild needed.",
+  "broker": null,
+  "iceServers": []
+}

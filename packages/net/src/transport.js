@@ -3,6 +3,22 @@
 // so the runtime needs no CDN.
 const PREFIX = 'draumnet-';
 
+// Optional overrides read from the site's config.json (TURN credentials, a self-hosted broker):
+// PLAN.md §7 — editable after deploy without a rebuild. setNetConfig() before host/join.
+let CONFIG = null;
+export function setNetConfig(cfg) {
+  CONFIG = cfg && typeof cfg === 'object' ? cfg : null;
+}
+
+function peerArgs(id) {
+  const options = {};
+  if (CONFIG?.broker) Object.assign(options, CONFIG.broker);
+  if (Array.isArray(CONFIG?.iceServers) && CONFIG.iceServers.length) {
+    options.config = { iceServers: CONFIG.iceServers };
+  }
+  return id === undefined ? [options] : [id, options];
+}
+
 async function loadPeer() {
   const mod = await import('../peerjs.esm.js');
   return mod.default?.Peer ?? mod.Peer ?? mod.default;
@@ -15,7 +31,7 @@ async function loadPeer() {
 export async function claimRoom(code, { attempts = 5 } = {}) {
   const Peer = await loadPeer();
   for (let attempt = 0; attempt < attempts; attempt++) {
-    const peer = new Peer(PREFIX + code.toUpperCase());
+    const peer = new Peer(...peerArgs(PREFIX + code.toUpperCase()));
     const outcome = await new Promise((resolve) => {
       peer.once('open', () => resolve('open'));
       peer.once('error', (e) => resolve(e?.type === 'unavailable-id' ? 'taken' : e));
@@ -36,7 +52,7 @@ export async function claimRoom(code, { attempts = 5 } = {}) {
  */
 export async function dialRoom(code, { attempts = 40, delayMs = 500 } = {}) {
   const Peer = await loadPeer();
-  const peer = new Peer();
+  const peer = new Peer(...peerArgs(undefined));
   await new Promise((resolve, reject) => {
     peer.once('open', () => resolve());
     peer.once('error', reject);

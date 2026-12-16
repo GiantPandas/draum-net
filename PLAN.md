@@ -1,6 +1,6 @@
 # draum-net — a multiplayer web-game template
 
-**Status:** plan approved; **Phase 0 spike PASSED (2026-12-15)**, **Phase 1 template + demo game PASSED (2026-12-15)** — see §8. Phases 2+ not built yet.
+**Status:** plan approved; **Phase 0 spike PASSED (2026-12-15)**, **Phase 1 template + demo game PASSED (2026-12-15)**, **Phase 2 Pages deploy: workflow in repo, first deploy pending push** — see §8. Phases 3+ not built yet.
 **Working name:** `draum-net` (rename freely before publishing).
 
 A template repo for building **2–8 player browser multiplayer games**, authored the draum way
@@ -293,6 +293,23 @@ pages.yml workflow, config.json, mode detection, invite links, deployment doc wi
 **Accept:** push `main` → live `https://<user>.github.io/<repo>/`; two people on **different home
 networks** join and play (or hit the documented TURN fallback path, verified with free Metered.ca
 creds at least once).
+
+#### Phase 2 build results — static gate PASSED (2026-12-15), live deploy pending first push
+
+- The draum runtime is **vendored** (`scripts/vendor-engine.mjs` → `vendor/engine/`, pinned to the
+  checkout's commit): it mirrors the server's `/lib` URL space (engine chunks, three, rapier + its
+  wasm as a file per the server's patch, skap, zzfx) by walking import-map targets and module
+  imports. CI therefore needs **no draum checkout and no npm install** — zero dependencies holds.
+- `scripts/build-static.mjs` freezes the game-file manifest into a generated boot page (relative
+  import map, `source` object with `import/text/url`), producing a fully static `dist-site/`
+  (~6.6 MB). **The three-tab e2e passes against the static site** (`E2E_BASE=...`, 10/10) — the
+  exact artifact Pages will serve.
+- `public/config.json` ships as the site's optional net config (broker/TURN overrides, editable
+  post-deploy); the game fetches it and falls back to PeerJS defaults when absent.
+- Invite links: `?room=CODE` pre-fills the join menu; `?join=CODE` auto-joins.
+- Deviations: e2e stays a local gate (needs the sibling draum checkout for playwright); CI runs only
+  unit tests + `mp check` + site build. The "different home networks" acceptance leg and the TURN
+  verification need two real machines — deferred to the first live push smoke test.
 
 ### Phase 3 — proximity voice
 v1: PTT + mute, Opus relayed by authority over unordered channels, ticket auth, mic gating.

@@ -1,5 +1,5 @@
 import { Node3D, Input } from 'draum';
-import { hostGame, joinGame, moveVector } from '../vendor/net/index.js';
+import { hostGame, joinGame, moveVector, setNetConfig } from '../vendor/net/index.js';
 import { SPEED, FIELD, PICKUP, WIN_SCORE, SNAP_HZ, INPUT_HZ, SPAWNS } from './level.js';
 
 /**
@@ -45,9 +45,26 @@ export class RallyGame extends Node3D {
 
     const params = new URLSearchParams(location.search);
     this._autoCoin = params.get('auto') === 'coin';
-    if (params.has('host')) void this._startAuthority(params.get('host') || undefined, params.get('name'));
-    else if (params.has('join')) void this._startClient(params.get('join'), params.get('name'));
-    else this._wireMenu();
+    // optional site config (TURN credentials, self-hosted broker): editable after deploy, absent is fine
+    void this._loadConfig().then(() => {
+      if (params.has('host')) void this._startAuthority(params.get('host') || undefined, params.get('name'));
+      else if (params.has('join')) void this._startClient(params.get('join'), params.get('name'));
+      else {
+        // invite links (?room=CODE) pre-fill the join menu; the host still has to be in-game
+        this._wireMenu();
+        const room = (params.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (room) document.getElementById('code').value = room.slice(0, 6);
+      }
+    });
+  }
+
+  async _loadConfig() {
+    try {
+      const res = await fetch('config.json');
+      if (res.ok) setNetConfig(await res.json());
+    } catch {
+      // no config on a plain static host: peerjs defaults (Google STUN) apply
+    }
   }
 
   process(dt) {

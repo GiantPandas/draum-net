@@ -23,11 +23,14 @@ const NOISE = /THREE\.WebGLRenderer|GPU stall|GroupMarkerNotSet|Automatic fallba
 const { chromium } = await import(pathToFileURL(path.join(draumDir, 'node_modules', 'playwright', 'index.mjs')).href);
 const { startServer } = await import(pathToFileURL(path.join(draumDir, 'src', 'node', 'server.ts')).href);
 
+// E2E_BASE points the run at an already-served site (static Pages build) instead of booting one
+const baseUrl = process.env.E2E_BASE ?? null;
+const server = baseUrl ? null : await startServer({ root: path.join(root, 'games', 'coin-rally') });
+const origin = baseUrl ?? server.url;
+
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-const server = await startServer({ root: path.join(root, 'games', 'coin-rally') });
-log(`game server up at ${server.url}`);
+log(baseUrl ? `testing the served site at ${origin}` : `game server up at ${origin}`);
 
 const browser = await chromium.launch({
   headless: true,
@@ -42,7 +45,11 @@ function watch(page) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console: ${m.text()}`);
+    if (m.type() !== 'error') return;
+    // the optional config.json fetch 404s on a plain static host by design — not an error
+    const url = m.location()?.url ?? '';
+    if (/config\.json$/.test(url)) return;
+    errors.push(`console: ${m.text()}`);
   });
   return errors;
 }
@@ -60,7 +67,7 @@ const readDiag = () => {
 async function open(query) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   const errors = watch(page);
-  await page.goto(`${server.url}/play.html?${query}`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.goto(`${origin}/play.html?${query}`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForFunction(() => window.draumReady !== undefined, { timeout: 30000 });
   const boot = await page.evaluate(() => window.draumReady);
   if (!boot?.ok) throw new Error(`tab did not boot (${query}): ${JSON.stringify(boot?.error ?? boot).slice(0, 400)}`);
@@ -131,5 +138,5 @@ verdict.ok ? log('E2E VERDICT: PASS') : log(`E2E VERDICT: FAIL`);
 for (const [name, pass] of verdict.checks) log(`  ${pass ? '✓' : '✗'} ${name}`);
 fs.writeFileSync(path.join(root, 'e2e-result.json'), JSON.stringify(verdict, null, 2) + '\n');
 await browser.close();
-await server.close();
+await server?.close();
 process.exit(verdict.ok ? 0 : 1);

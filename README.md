@@ -30,11 +30,13 @@ it lists the multiplayer invariants that keep authority honest.
 ## Commands
 
 ```bash
-npm run sync        # refresh each game's vendor/ from packages/net
-npm run dev         # sync + draum studio for coin-rally (open a second tab to play as player 2)
-npm test            # protocol unit tests
-npm run check       # mp check: game header, vendor freshness, protocol version consistency
-npm run test:e2e    # headless two/three-tab run: join, move, collect, third-peer baseline
+npm run sync          # refresh each game's vendor/ from packages/net
+npm run dev           # sync + draum studio for coin-rally (open a second tab to play as player 2)
+npm test              # protocol unit tests
+npm run check         # mp check: game header, vendor freshness, protocol version consistency
+npm run test:e2e      # headless two/three-tab run: join, move, collect, third-peer baseline
+npm run vendor-engine # copy the draum runtime into vendor/engine (pinned to the checkout's commit)
+npm run build:site    # assemble the static Pages site into dist-site/
 ```
 
 Playing by hand: `npm run dev`, open the printed URL, type a name, **Create room**, share the code;
@@ -42,9 +44,19 @@ a friend opens the same URL, types their name and the code, **Join**. For a quic
 second browser tab — each tab is one player.
 
 URL params (used by tests, handy for debugging): `?host=CODE&name=X` hosts immediately,
-`?join=CODE&name=X&auto=coin` joins with a bot that steers toward coins.
+`?join=CODE&name=X&auto=coin` joins with a bot that steers toward coins, `?room=CODE` pre-fills the
+join menu — that is the invite-link shape to share once deployed.
 
-## Deployment shape (phase 2)
+## Deployment (phase 2 — done)
 
-The static client + PeerJS broker means GitHub Pages works as-is; see `PLAN.md` §7 for the workflow
-and the honest caveats (NAT/TURN, host-tab-closes-room). The Node-authority mode arrives later.
+Pushing `main` runs `.github/workflows/pages.yml`: unit tests → `mp check` → `npm run build:site` →
+deploy `dist-site/` to GitHub Pages. The site is fully static — vendored engine runtime, the game,
+and the bridge — and the room lives in the host player's tab, so no server is involved anywhere.
+
+- **Play from a link:** share `https://<user>.github.io/draum-net/?room=CODE` (or `?join=CODE` to
+  auto-join). The host must have their tab open — if they close it, the room ends (PLAN.md D1).
+- **Net overrides:** `public/config.json` ships as the site's `config.json` (broker/TURN); edit it on
+  the deployed site without rebuilding when peers can't connect directly.
+- **Engine updates:** `npm run vendor-engine` re-pins the runtime, commit, push.
+
+The Node-authority mode arrives later (phase 5 options).
