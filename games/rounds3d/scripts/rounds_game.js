@@ -1,0 +1,1143 @@
+import { Node3D, Input } from 'draum';
+import * as THREE from 'three';
+import { hostGame, joinGame, moveVector, setNetConfig } from '../vendor/net/index.js';
+import {
+  SPEED, GRAV, JUMP_V, PLAYER_R, PLAYER_H, GUN_Y, AIM_PLANE_Y, KILL_Y, HP, WEAPON,
+  ROUND_TIME, WINS_NEEDED, INTRO_TIME, END_TIME, DRAFT_TIME, MATCH_RESET, SUDDEN_DPS, SOLO_WAIT,
+  POISON_DPS, POISON_TIME, EXPLODE_R, HOMING_TIME, HOMING_TURN,
+  SNAP_HZ, INPUT_HZ, MAX_BULLETS, CAM_DIST, CAM_HEIGHT, CAM_SPEED, SPAWNS, onIsland, resolvePillars, pillarNormal,
+} from './level.js';
+import { CARD_POOL, computeStats } from './cards.js';
+
+const R2 = (v) => Math.round(v * 100) / 100;
+const norm2 = (v) => {
+  const L = Math.hypot(v[0], v[1]);
+  return L > 1e-6 ? [v[0] / L, v[1] / L] : [0, -1];
+};
+
+/**
+ * Rounds 3D: an isometric card-building arena shooter. Role comes from the URL (?host=CODE /
+ * ?join=CODE&name=) or the menu; ?auto=fight adds a shooting bot (tests and solo practice).
+ *
+ * Authority: integrates every player from the inputs they sent (self from local keys or the bot),
+ * simulates bullets, decides hits/knockback/fall deaths, runs rounds and the loser card draft,
+ * broadcasts events + 20 Hz snapshots. Clients send inputs at 30 Hz, mirror snapshots, react to
+ * events. Invariant: clients never send positions or claims; the authority never trusts one.
+ */
+export class RoundsGame extends Node3D {
+  role = null; // 'authority' | 'client' | null while the menu is up
+  code = null;
+  youId = null;
+  host = null;   // authority handle from hostGame()
+  client = null; // join handle on clients
+
+  pstate = new Map(); // id -> member state (authority sim truth, client mirror)
+  actors = [];
+  pool = [];      // pooled bullet visuals
+  camNode = null;
+
+  bullets = [];
+  nextBid = 1;
+  simT = 0;
+
+  phase = 'menu'; // menu | lobby | intro | round | end | draft | matchend
+  phaseT = 0;
+  lobbyT = 0;
+  roundN = 0;
+  roundT = 0;
+  sudden = false;
+  winnerId = null;
+  losers = [];
+  offers = new Map();      // authority: id -> offered card ids (emptied on pick)
+  pickedDraft = new Set(); // authority: ids that picked this draft
+  seenPicks = new Map();   // authority: id -> Set of request ids (dedup, invariant 4)
+
+  snapAcc = 0;
+  inputAcc = 0;
+  inSeq = 0;
+  snapSeq = 0;
+  pickSeq = 0;
+
+  camAz = 0; // local cosmetic camera azimuth — never networked
+  ptr = { x: 0, y: 0 };
+  canvas = null;
+  _ray = new THREE.Raycaster();
+  _ndc = new THREE.Vector2();
+  _respawnSnap = false; // client: snap actors on the first snapshot after round_start
+
+  myOffers = [];     // client: cards offered to me this draft
+  _botPicked = false;
+  botPrev = new Map(); // bot: id -> last-seen foe position (velocity estimate for lead shots)
+  _auto = false;
+
+  errors = [];
+  diag = null;
+
+  ready() {
+    this.actors = this.tree.getNodesInGroup('player').sort((a, b) => a.index - b.index);
+    this.pool = this.tree.getNodesInGroup('bullet');
+    this.camNode = this.tree.getNodesInGroup('camera')[0] ?? null;
+
+    this.diag = {
+      role: null, code: null, youId: null, connected: false, memberCount: 0,
+      phase: 'menu', roundN: 0, wins: {}, hp: {}, builds: {}, kills: 0,
+      bulletsFired: 0, maxBulletsSeen: 0, seesBaseline: 0, movedFrom: null, positions: null,
+      spect: null, pickAckOk: 0, pickAckNo: 0, errors: this.errors,
+    };
+    window.__rounds3d = this.diag;
+
+    const params = new URLSearchParams(location.search);
+    this._auto = params.get('auto') === 'fight';
+    this.canvas = document.querySelector('canvas');
+    window.addEventListener('pointermove', (e) => {
+      this.ptr.x = e.clientX;
+      this.ptr.y = e.clientY;
+      const xh = document.getElementById('xh');
+      if (xh && !document.getElementById('hud')?.hidden) {
+        xh.style.left = `${e.clientX}px`;
+        xh.style.top = `${e.clientY}px`;
+      }
+    });
+
+    // optional site config (TURN credentials, self-hosted broker): editable after deploy, absent is fine
+    void this._loadConfig().then(() => {
+      if (params.has('host')) void this._startAuthority(params.get('host') || undefined, params.get('name'));
+      else if (params.has('join')) void this._startClient(params.get('join'), params.get('name'));
+      else {
+        this._wireMenu();
+        const room = (params.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (room) document.getElementById('code').value = room.slice(0, 6);
+      }
+    });
+  }
+
+  async _loadConfig() {
+    try {
+      const res = await fetch('config.json');
+      if (res.ok) setNetConfig(await res.json());
+    } catch {
+      // no config on a plain static host: peerjs defaults (Google STUN) apply
+    }
+  }
+
+  process(dt) {
+    // a tick crash must be loud: record it for the harness instead of vanishing into the engine trace
+    try {
+      this.simT += dt;
+      this._orbitCamera(dt);
+      if (this.role === 'authority') this._tickAuthority(dt);
+      else if (this.role === 'client') this._tickClient(dt);
+    } catch (e) {
+      if (this.errors.length < 8) this.errors.push(`tick: ${e?.message ?? e}`);
+    }
+  }
+
+  // ---- local cosmetics: the orbit camera (each tab turns its own view; nothing is networked) ----
+
+  _orbitCamera(dt) {
+    if (!this.camNode) return;
+    let d = 0;
+    if (Input.isActionPressed('camleft')) d += 1;
+    if (Input.isActionPressed('camright')) d -= 1;
+    if (d !== 0) this.camAz += d * CAM_SPEED * dt;
+    this.camNode.position.set(Math.sin(this.camAz) * CAM_DIST, CAM_HEIGHT, Math.cos(this.camAz) * CAM_DIST);
+    this.camNode.lookAt(0, 1, 0);
+  }
+
+  /** Screen-space move (x right, y up-screen) rotated into world space by my camera azimuth. */
+  _screenToWorld(sx, sy) {
+    const c = Math.cos(this.camAz);
+    const s = Math.sin(this.camAz);
+    return [sx * c - sy * s, -sx * s - sy * c];
+  }
+
+  /** World aim direction from my cursor: ray through the pointer onto the aim plane. */
+  _aimDir(me) {
+    const last = me?.aim ?? null;
+    if (!this.canvas || !this.tree.camera || !me) return last;
+    const r = this.canvas.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return last;
+    this._ndc.set(((this.ptr.x - r.left) / r.width) * 2 - 1, -(((this.ptr.y - r.top) / r.height) * 2 - 1));
+    this._ray.setFromCamera(this._ndc, this.tree.camera);
+    const o = this._ray.ray.origin;
+    const d = this._ray.ray.direction;
+    if (d.y >= -0.02) return last; // cursor above the horizon: keep the last aim
+    const t = (AIM_PLANE_Y - o.y) / d.y;
+    if (!Number.isFinite(t) || t < 0) return last;
+    return norm2([o.x + d.x * t - me.x, o.z + d.z * t - me.z]);
+  }
+
+  // ---- authority ----------------------------------------------------------------------------------------------------
+
+  _newMember(name) {
+    const stats = computeStats([]);
+    return {
+      name, wins: 0, cards: [], stats, hp: stats.p.maxhp, mhp: stats.p.maxhp,
+      alive: true, spect: false, x: 0, y: 0, z: 0, yaw: Math.PI, aim: [0, -1],
+      vy: 0, kb: [0, 0], fireCd: 0, poisonUntil: -1, prevJump: false,
+    };
+  }
+
+  async _startAuthority(code, name) {
+    try {
+      this.host = await hostGame({
+        code,
+        onMessage: (id, msg) => this._onMessage(id, msg),
+        onPeerJoin: (member) => this._onPeerJoin(member),
+        onPeerLeave: (id) => this._onPeerLeave(id),
+      });
+    } catch (e) {
+      this.errors.push(`host: ${e?.message ?? e}`);
+      return;
+    }
+    this.role = 'authority';
+    this.code = this.host.code;
+    const m = this._newMember(name || 'Host');
+    const [sx, sz] = SPAWNS[0];
+    m.x = sx; m.z = sz; m.yaw = Math.atan2(-sx, -sz); m.aim = norm2([-sx, -sz]);
+    this.pstate.set(0, m);
+    this._actorFor(0).snapTo(sx, 0, sz, m.yaw);
+    this._actorFor(0).visible = true;
+    // lobby: the room waits for friends to trickle in; the first joiner (or the solo grace) starts it
+    this.phase = 'lobby';
+    this.lobbyT = SOLO_WAIT;
+    this.diag.role = 'authority';
+    this.diag.code = this.code;
+    this.diag.memberCount = 1;
+    this.diag.wins[0] = 0;
+    this.diag.movedFrom = [sx, sz];
+    this._showHud();
+  }
+
+  _onPeerJoin(member) {
+    const spect = this.phase === 'round' || this.phase === 'end' || this.phase === 'draft';
+    const m = this._newMember(member.name || 'Guest');
+    m.spect = spect;
+    const [sx, sz] = SPAWNS[member.id % SPAWNS.length];
+    m.x = sx; m.z = sz;
+    this.pstate.set(member.id, m);
+    this.diag.memberCount = this.pstate.size;
+    this.diag.connected = true;
+    this.diag.wins[member.id] = 0;
+    this.host.broadcast({ t: 'event', kind: 'join', id: member.id, name: m.name });
+    // the newcomer's baseline: everyone already in the room, with names, scores and the phase
+    this.host.sendTo(member.id, {
+      t: 'welcome', youId: member.id,
+      players: this._playerList(), ph: this.phase, n: this.roundN,
+    });
+  }
+
+  _onPeerLeave(id) {
+    this.pstate.delete(id);
+    const actor = this._actorFor(id);
+    if (actor) {
+      actor.visible = false;
+      actor.claimedBy = null;
+      actor.target = null;
+      actor.yawTarget = null;
+    }
+    this.offers.delete(id);
+    this.diag.memberCount = this.pstate.size;
+    delete this.diag.wins[id];
+    delete this.diag.builds[id];
+    this.host.broadcast({ t: 'event', kind: 'leave', id });
+  }
+
+  _onMessage(id, msg) {
+    // inputs are consumed by room.js into lastInput; action requests land here (invariant 4: dedup by id)
+    if (msg?.t === 'pick') this._handlePick(id, msg);
+  }
+
+  _tickAuthority(dt) {
+    switch (this.phase) {
+      case 'lobby':
+        this.lobbyT -= dt;
+        if (this.pstate.size >= 2 || this.lobbyT <= 0) this._startIntro();
+        break;
+      case 'intro':
+        this.phaseT -= dt;
+        if (this.phaseT <= 0) this._startRound();
+        break;
+      case 'round':
+        this._simRound(dt);
+        break;
+      case 'end':
+        this.phaseT -= dt;
+        if (this.phaseT <= 0) this._afterEnd();
+        break;
+      case 'draft':
+        if (this._auto) this._botPickSelf();
+        this.phaseT -= dt;
+        if (this.phaseT <= 0) this._timeoutDraft();
+        break;
+      case 'matchend':
+        this.phaseT -= dt;
+        if (this.phaseT <= 0) this._newMatch();
+        break;
+    }
+    // the host tab renders its own sim through the same pool, snapped exactly
+    this._renderBullets(this.bullets, true);
+    this.diag.phase = this.phase;
+    this.diag.roundN = this.roundN;
+    this.snapAcc += dt;
+    if (this.snapAcc >= 1 / SNAP_HZ) {
+      this.snapAcc -= 1 / SNAP_HZ;
+      this._snap();
+    }
+  }
+
+  _simRound(dt) {
+    this.roundT -= dt;
+    if (this.roundT <= 0 && !this.sudden) {
+      this.sudden = true;
+      this.host.broadcast({ t: 'event', kind: 'sd' });
+      this._banner('SUDDEN DEATH — chip damage for everyone!');
+    }
+    for (const [id, m] of this.pstate) {
+      if (!m.alive || m.spect) continue;
+
+      // gather this player's inputs (self from keys/bot, others from what their channel sent)
+      let move = [0, 0];
+      let aim = null;
+      let jump = false;
+      let fire = false;
+      if (id === 0) {
+        if (this._auto) {
+          const b = this._botThink(0);
+          move = b.move; aim = b.aim; jump = b.jump; fire = b.fire;
+        } else {
+          const v = Input.getVector('left', 'right', 'back', 'forward');
+          move = this._screenToWorld(v.x, v.y);
+          aim = this._aimDir(m);
+          jump = Input.isActionPressed('jump');
+          fire = Input.isActionPressed('fire');
+        }
+      } else {
+        const li = this.host.room.members.get(id)?.lastInput;
+        move = moveVector(li?.move);
+        const L = Math.hypot(move[0], move[1]);
+        if (L > 1) { move[0] /= L; move[1] /= L; }
+        if (Array.isArray(li?.aim) && li.aim.length === 2) {
+          const a = moveVector(li.aim);
+          if (a[0] !== 0 || a[1] !== 0) aim = norm2(a);
+        }
+        jump = li?.jump === true;
+        fire = li?.fire === true;
+      }
+
+      // horizontal: movement + knockback, then pillar push-out
+      const sp = SPEED * m.stats.p.speedMul;
+      let nx = m.x + (move[0] * sp + m.kb[0]) * dt;
+      let nz = m.z + (move[1] * sp + m.kb[1]) * dt;
+      const decay = Math.max(0, 1 - 5 * dt);
+      m.kb[0] *= decay;
+      m.kb[1] *= decay;
+      [nx, nz] = resolvePillars(nx, nz, PLAYER_R, m.y);
+      m.x = nx;
+      m.z = nz;
+
+      // vertical: gravity always; ground clamps to y=0 inside the island footprint
+      m.vy += GRAV * dt;
+      m.y += m.vy * dt;
+      if (onIsland(m.x, m.z) && m.y <= 0) {
+        m.y = 0;
+        m.vy = 0;
+      }
+      if (m.y < KILL_Y) {
+        this._kill(id, 'fall', null);
+        continue;
+      }
+
+      // jump on the rising edge, grounded only
+      if (jump && !m.prevJump && m.y <= 0.001 && this.phase === 'round') {
+        m.vy = JUMP_V * m.stats.p.jumpMul;
+      }
+      m.prevJump = jump;
+
+      if (aim) {
+        m.aim = aim;
+        m.yaw = Math.atan2(aim[0], aim[1]);
+      }
+
+      // fire
+      m.fireCd -= dt;
+      if (fire && this.phase === 'round' && m.fireCd <= 0) {
+        this._shoot(id, m.aim ?? [Math.sin(m.yaw), Math.cos(m.yaw)]);
+      }
+
+      // poison chip damage, and sudden-death chip once the round timer ran out
+      if (m.poisonUntil > this.simT) {
+        m.hp -= POISON_DPS * dt;
+      }
+      if (this.sudden) {
+        m.hp -= SUDDEN_DPS * dt;
+      }
+      if (m.hp <= 0) {
+        this._kill(id, this.sudden ? 'sudden death' : 'poison', null);
+        continue;
+      }
+
+      // the host renders its own actors exactly (no smoothing on the authority tab)
+      const actor = this._actorFor(id);
+      actor.position.set(m.x, m.y, m.z);
+      actor.rotation.y = m.yaw;
+    }
+    this._simBullets(dt);
+  }
+
+  _shoot(id, aim) {
+    const m = this.pstate.get(id);
+    const w = m.stats.w;
+    m.fireCd = w.interval;
+    if (this.bullets.length >= MAX_BULLETS) return; // budget cap: the shot dries until the room clears
+    const base = Math.atan2(aim[0], aim[1]);
+    for (let i = 0; i < w.count; i++) {
+      const off = w.count > 1 ? w.spread * (i / (w.count - 1) - 0.5) * 2 : 0;
+      const ang = base + off;
+      const dir = [Math.sin(ang), Math.cos(ang)];
+      this.bullets.push({
+        id: this.nextBid++, o: id,
+        x: m.x + dir[0] * 0.6, y: m.y + GUN_Y, z: m.z + dir[1] * 0.6,
+        vx: dir[0] * w.speed, vz: dir[1] * w.speed,
+        dmg: w.dmg, r: w.radius, b: w.bounces, kp: w.bounceKeep, kn: w.knock,
+        ex: !!w.explosive, hom: !!w.homing, poi: !!w.poison, homT: 0,
+        life: w.life, s: w.radius / WEAPON.radius,
+      });
+    }
+    this.diag.bulletsFired += w.count;
+    this.tree.playSound('shoot', { at: [m.x, m.y + GUN_Y, m.z], volume: 0.45 });
+    // one event per volley so every tab can play the shot sound at the owner's position
+    this.host.broadcast({ t: 'event', kind: 'shoot', by: id });
+  }
+
+  _simBullets(dt) {
+    for (const b of this.bullets) {
+      const spd = Math.hypot(b.vx, b.vz);
+      // substep fast bullets so thin pillars never tunnel at fastball speeds
+      const steps = Math.max(1, Math.ceil((spd * dt) / 0.35));
+      const h = dt / steps;
+      for (let s = 0; s < steps && !b.dead; s++) {
+        b.x += b.vx * h;
+        b.z += b.vz * h;
+
+        // homing guidance after a bounce (Target Bounce)
+        if (b.homT > 0) {
+          b.homT -= h;
+          const tgt = this._nearestFoe(b.o);
+          if (tgt) {
+            const want = Math.atan2(tgt.x - b.x, tgt.z - b.z);
+            let cur = Math.atan2(b.vx, b.vz);
+            let d = want - cur;
+            d = ((d + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+            cur += Math.max(-HOMING_TURN * h, Math.min(HOMING_TURN * h, d));
+            b.vx = Math.sin(cur) * spd;
+            b.vz = Math.cos(cur) * spd;
+          }
+        }
+
+        // pillar collision: bounce, explode, or die
+        const nrm = pillarNormal(b.x, b.z, b.r);
+        if (nrm) {
+          if (b.ex) {
+            this._explode(b);
+            b.dead = true;
+            break;
+          }
+          if (b.b > 0) {
+            b.b -= 1;
+            if (nrm[0] !== 0) b.vx = -b.vx;
+            else b.vz = -b.vz;
+            b.vx *= b.kp;
+            b.vz *= b.kp;
+            if (b.hom) b.homT = HOMING_TIME;
+          } else {
+            b.dead = true;
+            break;
+          }
+        }
+
+        // player collision: circle in x/z plus vertical overlap with the capsule
+        for (const [fid, f] of this.pstate) {
+          if (fid === b.o || !f.alive || f.spect) continue;
+          const dx = f.x - b.x;
+          const dz = f.z - b.z;
+          const rr = PLAYER_R + b.r;
+          if (dx * dx + dz * dz > rr * rr) continue;
+          if (b.y < f.y - b.r || b.y > f.y + PLAYER_H + b.r) continue;
+          this._hitPlayer(b, fid);
+          b.dead = true;
+          break;
+        }
+      }
+      b.life -= dt;
+      // cull bullets that left the arena: tracers drifting over the void read as debris
+      if (b.x * b.x + b.z * b.z > 900 || b.life <= 0) b.dead = true;
+    }
+    if (this.bullets.some((b) => b.dead)) this.bullets = this.bullets.filter((b) => !b.dead);
+  }
+
+  _nearestFoe(id) {
+    const me = this.pstate.get(id);
+    if (!me) return null;
+    let best = null;
+    let bd = Infinity;
+    for (const [fid, f] of this.pstate) {
+      if (fid === id || !f.alive || f.spect) continue;
+      const d = Math.hypot(f.x - me.x, f.z - me.z);
+      if (d < bd) {
+        bd = d;
+        best = f;
+      }
+    }
+    return best;
+  }
+
+  _hitPlayer(b, fid) {
+    const f = this.pstate.get(fid);
+    const owner = this.pstate.get(b.o);
+    f.hp -= b.dmg;
+    const L = Math.hypot(b.vx, b.vz) || 1;
+    f.kb[0] += (b.vx / L) * b.kn;
+    f.kb[1] += (b.vz / L) * b.kn;
+    if (b.poi) f.poisonUntil = this.simT + POISON_TIME;
+    if (owner && owner.stats.p.lifetap > 0) {
+      owner.hp = Math.min(owner.mhp, owner.hp + owner.stats.p.lifetap);
+    }
+    this.diag.minHp = Math.min(this.diag.minHp ?? Infinity, R2(f.hp));
+    if (b.ex) this._explode(b, fid);
+    if (f.hp <= 0) this._kill(fid, b.ex ? 'boom' : 'shot', b.o);
+  }
+
+  _explode(b, skipId = null) {
+    for (const [fid, f] of this.pstate) {
+      if (!f.alive || f.spect || fid === b.o || fid === skipId) continue;
+      const dx = f.x - b.x;
+      const dz = f.z - b.z;
+      if (dx * dx + dz * dz > EXPLODE_R * EXPLODE_R) continue;
+      f.hp -= b.dmg;
+      const L = Math.hypot(dx, dz) || 1;
+      f.kb[0] += (dx / L) * b.kn * 1.2;
+      f.kb[1] += (dz / L) * b.kn * 1.2;
+      if (f.hp <= 0) this._kill(fid, 'boom', b.o);
+    }
+    this.tree.playSound('hit', { at: [b.x, b.y, b.z], volume: 0.8, pitch: 0.6 });
+  }
+
+  _kill(id, cause, by) {
+    const m = this.pstate.get(id);
+    if (!m || !m.alive) return;
+    m.alive = false;
+    this.diag.kills += 1;
+    const actor = this._actorFor(id);
+    actor.visible = false;
+    this.host.broadcast({ t: 'event', kind: 'die', victim: id, by, cause, name: m.name });
+    if (id === 0) this._banner(`Eliminated (${cause}) — spectating the round`); // host tab's own death
+    if (this.phase !== 'round') return;
+    const fighters = [...this.pstate.entries()].filter(([, mm]) => mm.alive && !mm.spect);
+    if (fighters.length > 1) return;
+    this.winnerId = fighters.length === 1 ? fighters[0][0] : null;
+    // losers for the draft: everyone who fought this round except the winner (all of them on a draw)
+    this.losers = [...this.pstate.entries()].filter(([mid, mm]) => !mm.spect && mid !== this.winnerId).map(([mid]) => mid);
+    this._endRound();
+  }
+
+  _endRound() {
+    if (this.winnerId !== null) {
+      const m = this.pstate.get(this.winnerId);
+      m.wins += 1;
+      this.diag.wins[this.winnerId] = m.wins;
+    }
+    this.phase = 'end';
+    this.phaseT = END_TIME;
+    const name = this.winnerId !== null ? this.pstate.get(this.winnerId).name : null;
+    this.host.broadcast({ t: 'event', kind: 'round_end', winner: this.winnerId, name, draw: this.winnerId === null });
+    this.tree.playSound('round', { volume: 0.6 });
+    this._banner(this.winnerId === null ? 'Draw — no point awarded!' : `${name} wins the round!`);
+  }
+
+  _afterEnd() {
+    const w = this.winnerId !== null ? this.pstate.get(this.winnerId) : null;
+    if (w && w.wins >= WINS_NEEDED) {
+      this.phase = 'matchend';
+      this.phaseT = MATCH_RESET;
+      this.host.broadcast({ t: 'event', kind: 'match_end', id: this.winnerId, name: w.name });
+      this.tree.playSound('win', { volume: 0.8 });
+      this._banner(`${w.name} WINS THE MATCH! New match starting…`);
+    } else {
+      this._startDraft();
+    }
+  }
+
+  _dealThree() {
+    const ids = CARD_POOL.map((c) => c.id);
+    for (let i = ids.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+    }
+    return ids.slice(0, 3);
+  }
+
+  _startDraft() {
+    this.offers.clear();
+    this.pickedDraft.clear();
+    for (const id of this.losers) {
+      const m = this.pstate.get(id);
+      if (!m) continue; // left before the draft
+      const cards = this._dealThree();
+      this.offers.set(id, cards);
+      this.host.broadcast({ t: 'event', kind: 'offer', by: id, cards });
+    }
+    this.phase = 'draft';
+    this.phaseT = DRAFT_TIME;
+    // a human host drafts through the same overlay clients get — show it locally
+    if (this.offers.has(0)) this._showDraft(this.offers.get(0));
+    if (this.offers.size === 0) this._startIntro(); // nobody left to draft (everyone left): roll on
+  }
+
+  _timeoutDraft() {
+    // nobody picked in time: auto-pick the first offered card so the match keeps moving
+    for (const [id, cards] of [...this.offers]) this._applyPick(id, cards[0], true);
+    if (this.phase === 'draft') this._startIntro(); // _applyPick may have closed the draft already
+  }
+
+  _handlePick(id, msg) {
+    const rid = msg?.rid;
+    const fail = () => this.host.sendTo(id, { t: 'pick_ack', rid: typeof rid === 'number' ? rid : -1, ok: false });
+    if (this.phase !== 'draft') return fail();
+    let seen = this.seenPicks.get(id);
+    if (!seen) {
+      seen = new Set();
+      this.seenPicks.set(id, seen);
+    }
+    if (!Number.isFinite(rid) || seen.has(rid)) return fail(); // dedup: replays change nothing (invariant 4)
+    const cards = this.offers.get(id);
+    if (!cards || !cards.includes(msg?.card)) return fail();
+    seen.add(rid);
+    if (seen.size > 64) {
+      const oldest = seen.values().next().value;
+      seen.delete(oldest);
+    }
+    this._applyPick(id, msg.card, false);
+    this.host.sendTo(id, { t: 'pick_ack', rid, ok: true });
+  }
+
+  _applyPick(id, card, auto) {
+    const m = this.pstate.get(id);
+    if (!m || !this.offers.has(id)) return;
+    m.cards.push(card);
+    m.stats = computeStats(m.cards);
+    m.mhp = m.stats.p.maxhp;
+    if (card === 'extrahealth') m.hp = Math.min(m.mhp, m.hp + 25);
+    this.offers.delete(id);
+    this.pickedDraft.add(id);
+    this.diag.builds[id] = [...m.cards];
+    this.host.broadcast({ t: 'event', kind: 'picked', by: id, card, auto });
+    this.tree.playSound('pick', { volume: 0.6 });
+    if (id === 0) this._hideDraft(); // host tab picked locally: close its overlay
+    // single choke point: every pick path (client request, host click, bot, timeout) ends here
+    if (this.phase === 'draft' && this.offers.size === 0) this._startIntro();
+  }
+
+  _botPickSelf() {
+    if (!this._auto || !this.offers.has(0)) return;
+    this._applyPick(0, this.offers.get(0)[0], true);
+  }
+
+  _startIntro() {
+    this.roundN += 1;
+    this.phase = 'intro';
+    this.phaseT = INTRO_TIME;
+    this.host.broadcast({ t: 'event', kind: 'intro', n: this.roundN });
+    this._banner(`Round ${this.roundN} — get ready`); // host tab: it never hears its own broadcast
+  }
+
+  _startRound() {
+    this.bullets = [];
+    this.sudden = false;
+    this.roundT = ROUND_TIME;
+    for (const [id, m] of this.pstate) {
+      m.alive = true;
+      m.spect = false;
+      m.hp = m.stats.p.maxhp;
+      m.mhp = m.stats.p.maxhp;
+      m.kb = [0, 0];
+      m.vy = 0;
+      m.y = 0;
+      m.poisonUntil = -1;
+      m.fireCd = 0;
+      m.prevJump = false;
+      const [sx, sz] = SPAWNS[id % SPAWNS.length];
+      m.x = sx;
+      m.z = sz;
+      m.aim = norm2([-sx, -sz]);
+      m.yaw = Math.atan2(m.aim[0], m.aim[1]);
+      const actor = this._actorFor(id);
+      actor.claimedBy = id;
+      actor.visible = true;
+      actor.position.set(sx, 0, sz);
+      actor.rotation.y = m.yaw;
+      actor.target = null;
+      actor.yawTarget = null;
+    }
+    this.phase = 'round';
+    this.host.broadcast({ t: 'event', kind: 'round_start', n: this.roundN });
+    this.tree.playSound('round', { volume: 0.7 });
+    this._hideBanner();
+    this._hideDraft();
+  }
+
+  _newMatch() {
+    for (const m of this.pstate.values()) {
+      m.wins = 0;
+      m.cards = [];
+      m.stats = computeStats([]);
+    }
+    this.diag.wins = Object.fromEntries([...this.pstate.keys()].map((id) => [id, 0]));
+    this.diag.builds = {};
+    this.roundN = 0;
+    this.host.broadcast({ t: 'event', kind: 'match_start' });
+    this._hideBanner();
+    this._startIntro();
+  }
+
+  // ---- snapshots ---------------------------------------------------------------------------------------------
+
+  _playerList() {
+    return [...this.pstate.entries()].map(([id, m]) => ({
+      id, name: m.name, x: R2(m.x), y: R2(m.y), z: R2(m.z), yaw: R2(m.yaw),
+      hp: Math.max(0, Math.ceil(m.hp)), mhp: m.mhp, wins: m.wins,
+      alive: m.alive, spect: m.spect, cards: m.cards,
+    }));
+  }
+
+  _snap() {
+    const players = this._playerList();
+    this.diag.positions = Object.fromEntries(players.map((p) => [p.id, [p.x, p.z]]));
+    for (const p of players) this.diag.hp[p.id] = p.hp;
+    const bullets = this.bullets.slice(0, MAX_BULLETS).map((b) => ({
+      o: b.o, x: R2(b.x), y: R2(b.y), z: R2(b.z),
+      k: (b.ex ? 1 : 0) | (b.hom ? 2 : 0) | (b.poi ? 4 : 0),
+      s: R2(b.s),
+    }));
+    this.host.broadcast({
+      t: 'snap', seq: ++this.snapSeq, ph: this.phase, n: this.roundN,
+      tm: R2(Math.max(0, this.phase === 'round' ? this.roundT : this.phaseT)), sd: this.sudden,
+      players, bullets,
+    });
+    // the authority never receives its own broadcasts: drive the host tab's HUD from the same state
+    this._updateHud(this.phase === 'round' ? this.roundT : this.phaseT);
+  }
+
+  // ---- client ------------------------------------------------------------------------------------------------------
+
+  async _startClient(code, name) {
+    try {
+      this.client = await joinGame(code, name || 'Guest', {
+        onMessage: (msg) => this._onServerMessage(msg),
+        onClosed: () => this._roomEnded(),
+      });
+    } catch (e) {
+      this.errors.push(`join: ${e?.message ?? e}`);
+      return;
+    }
+    this.role = 'client';
+    this.code = (code || '').toUpperCase();
+    this.youId = this.client.youId;
+    this.diag.role = 'client';
+    const w = this.client.welcome;
+    for (const p of w.players ?? []) this._applySnapPlayer(p, true);
+    this.phase = w.ph ?? 'menu';
+    this.roundN = w.n ?? 0;
+    this.diag.youId = this.youId;
+    this.diag.seesBaseline = (w.players ?? []).length;
+    this.diag.memberCount = this.pstate.size;
+    this.diag.connected = true;
+    this.diag.spect = this.pstate.get(this.youId)?.spect ?? false;
+    const me = this.pstate.get(this.youId);
+    if (me) this.diag.movedFrom = [me.x, me.z];
+    if (this.pstate.get(this.youId)?.spect) this._banner('Spectating — you join at the next round');
+    this._showHud();
+  }
+
+  _roomEnded() {
+    // the host tab is the room: closing it ends the room. Fall back to the menu with a note.
+    this.role = null;
+    this.client = null;
+    this.pstate.clear();
+    this.bullets = [];
+    for (const a of this.actors) {
+      a.visible = false;
+      a.claimedBy = null;
+      a.target = null;
+      a.yawTarget = null;
+    }
+    for (const b of this.pool) b.release();
+    document.getElementById('hud').hidden = true;
+    const menu = document.getElementById('menu');
+    menu.hidden = false;
+    document.getElementById('note').textContent = 'The room ended (the host tab closed). Create a new one or join another.';
+  }
+
+  _onServerMessage(msg) {
+    if (msg.t === 'snap') {
+      this.phase = msg.ph;
+      this.roundN = msg.n;
+      this.sudden = msg.sd;
+      this.diag.phase = msg.ph;
+      this.diag.roundN = msg.n;
+      if (msg.bullets && msg.bullets.length > this.diag.maxBulletsSeen) this.diag.maxBulletsSeen = msg.bullets.length;
+      for (const p of msg.players) this._applySnapPlayer(p, false);
+      this.diag.positions = Object.fromEntries((msg.players ?? []).map((p) => [p.id, [p.x, p.z]]));
+      this._renderBullets(msg.bullets ?? [], false);
+      this._updateHud(msg.tm);
+      return;
+    }
+    if (msg.t !== 'event') {
+      if (msg.t === 'pick_ack') {
+        if (msg.ok) this.diag.pickAckOk += 1;
+        else this.diag.pickAckNo += 1;
+      }
+      return;
+    }
+    switch (msg.kind) {
+      case 'join': {
+        if (!this.pstate.has(msg.id)) {
+          const m = this._newMember(msg.name);
+          m.alive = false; // placeholder until the next snapshot fills it in
+          m.spect = true;
+          this.pstate.set(msg.id, m);
+        }
+        this.diag.memberCount = this.pstate.size;
+        break;
+      }
+      case 'leave': {
+        this.pstate.delete(msg.id);
+        const actor = this._actorFor(msg.id);
+        if (actor) {
+          actor.visible = false;
+          actor.claimedBy = null;
+          actor.target = null;
+          actor.yawTarget = null;
+        }
+        this.diag.memberCount = this.pstate.size;
+        break;
+      }
+      case 'shoot': {
+        const m = this.pstate.get(msg.by);
+        if (m) this.tree.playSound('shoot', { at: [m.x, m.y + GUN_Y, m.z], volume: 0.35 });
+        break;
+      }
+      case 'die': {
+        const m = this.pstate.get(msg.victim);
+        if (m) m.alive = false;
+        const actor = this._actorFor(msg.victim);
+        if (actor) actor.visible = false;
+        this.tree.playSound('die', { volume: 0.7 });
+        if (msg.victim === this.youId) this._banner(`Eliminated (${msg.cause}) — spectating the round`);
+        break;
+      }
+      case 'sd':
+        this._banner('SUDDEN DEATH — chip damage for everyone!');
+        break;
+      case 'offer':
+        if (msg.by === this.youId) {
+          this.myOffers = msg.cards;
+          this._botPicked = false;
+          this._showDraft(msg.cards);
+        }
+        break;
+      case 'picked': {
+        const m = this.pstate.get(msg.by);
+        if (m) {
+          m.cards.push(msg.card);
+          m.stats = computeStats(m.cards);
+          this.diag.builds[msg.by] = [...m.cards];
+        }
+        if (msg.by === this.youId) this._hideDraft();
+        break;
+      }
+      case 'round_end':
+        this._banner(msg.draw ? 'Draw — no point awarded!' : `${msg.name} wins the round!`);
+        break;
+      case 'match_end':
+        this._banner(`${msg.name} WINS THE MATCH! New match starting…`);
+        break;
+      case 'match_start':
+        for (const m of this.pstate.values()) {
+          m.cards = [];
+          m.stats = computeStats([]);
+        }
+        this.diag.builds = {};
+        this._hideBanner();
+        break;
+      case 'intro':
+        this._banner(`Round ${msg.n} — get ready`);
+        break;
+      case 'round_start':
+        this._hideBanner();
+        this._hideDraft();
+        this.sudden = false;
+        this._respawnSnap = true; // snap everyone to spawns on the next snapshot, no fly-in
+        for (const b of this.pool) b.release();
+        break;
+    }
+    this._updateHud();
+  }
+
+  _applySnapPlayer(p, first) {
+    let m = this.pstate.get(p.id);
+    if (!m) {
+      m = this._newMember(p.name);
+      m.alive = false;
+      m.spect = true;
+      this.pstate.set(p.id, m);
+      this.diag.memberCount = this.pstate.size;
+    }
+    m.name = p.name;
+    m.x = p.x;
+    m.y = p.y;
+    m.z = p.z;
+    m.yaw = p.yaw;
+    m.hp = p.hp;
+    m.mhp = p.mhp;
+    m.wins = p.wins;
+    m.alive = p.alive;
+    m.spect = p.spect;
+    if (p.cards && (!m.cards || m.cards.length !== p.cards.length || m.cards.some((c, i) => c !== p.cards[i]))) {
+      m.cards = [...p.cards];
+      m.stats = computeStats(m.cards);
+      this.diag.builds[p.id] = [...m.cards];
+    }
+    if (p.id === this.youId) {
+      this.diag.spect = m.spect;
+      if (!this.diag.movedFrom) this.diag.movedFrom = [p.x, p.z];
+    }
+
+    const actor = this._actorFor(p.id);
+    const fight = p.alive && !p.spect;
+    if (!fight) {
+      actor.visible = false;
+      actor.target = null;
+      actor.yawTarget = null;
+      return;
+    }
+    actor.claimedBy = p.id;
+    const jump = first || this._respawnSnap || !actor.visible;
+    if (jump) actor.snapTo(p.x, p.y, p.z, p.yaw);
+    else {
+      actor.target = [p.x, p.y, p.z];
+      actor.yawTarget = p.yaw;
+    }
+    actor.visible = true;
+  }
+
+  _tickClient(dt) {
+    if (!this.client) return;
+    this.inputAcc += dt;
+    if (this.inputAcc < 1 / INPUT_HZ) return;
+    this.inputAcc -= 1 / INPUT_HZ;
+    const me = this.youId !== null ? this.pstate.get(this.youId) : null;
+    let move = [0, 0];
+    let aim = [0, -1];
+    let jump = false;
+    let fire = false;
+    if (me && !me.spect && this.phase === 'round') {
+      if (this._auto) {
+        const b = this._botThink(this.youId);
+        move = b.move;
+        aim = b.aim ?? aim;
+        jump = b.jump;
+        fire = b.fire;
+      } else {
+        const v = Input.getVector('left', 'right', 'back', 'forward');
+        move = this._screenToWorld(v.x, v.y);
+        aim = this._aimDir(me) ?? aim;
+        jump = Input.isActionPressed('jump');
+        fire = Input.isActionPressed('fire');
+      }
+    }
+    // the bot drafts like everyone else: first offered card, deduplicated by a fresh request id
+    if (this._auto && this.myOffers.length > 0 && !this._botPicked) {
+      this._botPicked = true;
+      this.client.send({ t: 'pick', rid: ++this.pickSeq, card: this.myOffers[0] });
+    }
+    this.client.send({
+      t: 'input', seq: ++this.inSeq,
+      move: [R2(move[0]), R2(move[1])], aim: [R2(aim[0]), R2(aim[1])], jump, fire,
+    });
+  }
+
+  /** Bot steering + aim for tests and solo practice (?auto=fight): it sends the same inputs keys do. */
+  _botThink(id) {
+    const me = this.pstate.get(id);
+    if (!me || !me.alive) return { move: [0, 0], aim: null, jump: false, fire: false };
+    // velocity estimates for every foe, sampled over a >=0.15s window (per-tick sampling oscillates
+    // between 0 and huge on snapshot-driven clients) — used to lead shots
+    const now = this.simT;
+    let foe = null;
+    let bd = Infinity;
+    for (const [fid, f] of this.pstate) {
+      if (fid === id || !f.alive || f.spect) continue;
+      const pv = this.botPrev.get(fid);
+      if (!pv) {
+        this.botPrev.set(fid, { x: f.x, z: f.z, t: now });
+        f._vx = 0;
+        f._vz = 0;
+      } else if (now - pv.t >= 0.15) {
+        f._vx = (f.x - pv.x) / (now - pv.t);
+        f._vz = (f.z - pv.z) / (now - pv.t);
+        this.botPrev.set(fid, { x: f.x, z: f.z, t: now });
+      }
+      const d = Math.hypot(f.x - me.x, f.z - me.z);
+      if (d < bd) {
+        bd = d;
+        foe = f;
+      }
+    }
+    if (!foe) return { move: [0, 0], aim: null, jump: false, fire: false };
+    const dx = foe.x - me.x;
+    const dz = foe.z - me.z;
+    // stay off the edge first: never walk or fall off the island
+    if (me.y < -0.2 || !onIsland(me.x, me.z)) {
+      return { move: norm2([-me.x, -me.z]), aim: [dx / bd, dz / bd], jump: false, fire: true };
+    }
+    const want = 8;
+    const push = bd > want ? 1 : bd < want - 3 ? -1 : 0;
+    const sgn = Math.sin(this.simT * 0.9 + id) > 0 ? 1 : -1;
+    const move = norm2([
+      (dx / bd) * push + (-dz / bd) * sgn * 0.8,
+      (dz / bd) * push + (dx / bd) * sgn * 0.8,
+    ]);
+    // lead the target by its estimated velocity over the bullet's travel time; jump occasionally
+    // (time-gated: a per-tick roll would keep the bot airborne, and flat bullets can't hit it)
+    const spd = me.stats.w.speed;
+    const lead = Math.min(0.6, bd / (spd || WEAPON.speed));
+    const wantJump = me.y <= 0.001 && now > (me._jumpCd ?? 0) && Math.random() < 0.05;
+    if (wantJump) me._jumpCd = now + 2 + Math.random() * 3;
+    return {
+      move,
+      aim: norm2([foe.x + (foe._vx ?? 0) * lead * 0.9 - me.x, foe.z + (foe._vz ?? 0) * lead * 0.9 - me.z]),
+      jump: wantJump,
+      fire: true,
+    };
+  }
+
+  // ---- bullet pool rendering --------------------------------------------------------------------------------------
+
+  _renderBullets(list, snap) {
+    for (let i = 0; i < this.pool.length; i++) {
+      const node = this.pool[i];
+      const b = list[i];
+      if (!b) {
+        if (node.visible) node.release();
+        continue;
+      }
+      node.visible = true;
+      if (snap) node.snapTo(b.x, b.y, b.z, b.s);
+      else {
+        node.tgt = [b.x, b.y, b.z];
+        node.bs = b.s;
+      }
+    }
+  }
+
+  // ---- shared -------------------------------------------------------------------------------------------------------
+
+  _actorFor(id) {
+    return this.actors[((id % this.actors.length) + this.actors.length) % this.actors.length];
+  }
+
+  // ---- menu and HUD --------------------------------------------------------------------------------------------------
+
+  _wireMenu() {
+    const $ = (id) => document.getElementById(id);
+    // the engine prevents default for bound action keys on window keydown — without stopPropagation,
+    // typing a name eats Space/WASD/Q/E. Same fix as pointer-events (see coin-rally _wireMenu).
+    for (const id of ['name', 'code']) $(id).addEventListener('keydown', (e) => e.stopPropagation());
+    $('create').addEventListener('click', () => void this._startAuthority(null, $('name').value.trim()));
+    $('joinBtn').addEventListener('click', () => void this._startClient($('code').value.trim(), $('name').value.trim()));
+    $('code').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') void this._startClient($('code').value.trim(), $('name').value.trim());
+    });
+  }
+
+  _showHud() {
+    const $ = (id) => document.getElementById(id);
+    $('menu').hidden = true;
+    $('hud').hidden = false;
+    $('room').textContent = `room ${this.code}`;
+    this._updateHud();
+  }
+
+  _updateHud(timerT) {
+    if (timerT !== undefined) this.lastT = timerT;
+    const list = document.getElementById('scores');
+    if (!list) return;
+    list.textContent = '';
+    for (const [id, m] of this.pstate) {
+      const li = document.createElement('li');
+      const chips = {};
+      for (const c of m.cards ?? []) chips[c] = (chips[c] ?? 0) + 1;
+      const chipStr = Object.entries(chips).map(([k, n]) => `${cardShort(k)}${n > 1 ? `×${n}` : ''}`).join(' ');
+      const state = m.spect ? ' (spectating)' : m.alive ? '' : ' ☠';
+      li.textContent = `${m.name}${id === this.youId ? ' (you)' : ''} — ${Math.ceil(m.hp)}/${m.mhp}hp  ${'★'.repeat(m.wins)}${chipStr ? `  [${chipStr}]` : ''}${state}`;
+      list.appendChild(li);
+    }
+    const timer = document.getElementById('timer');
+    if (timer) {
+      const t = Math.ceil(this.lastT ?? 0);
+      timer.textContent =
+        this.phase === 'lobby' ? `Waiting for players — the match starts when a second player joins (${Math.ceil(this.lobbyT)}s)`
+        : this.phase === 'round' ? `⏱ ${t}${this.sudden ? ' · SUDDEN DEATH' : ''}`
+        : this.phase === 'intro' ? `Round ${this.roundN} in ${t}`
+        : this.phase === 'draft' ? `Card pick: ${t}s`
+        : this.phase === 'matchend' ? 'New match starting…'
+        : '';
+    }
+  }
+
+  _showDraft(cards) {
+    const $ = (id) => document.getElementById(id);
+    $('dtitle').textContent = 'Choose a card — it stacks for the rest of the match';
+    for (let i = 0; i < 3; i++) {
+      const btn = $(`pick${i}`);
+      const c = CARD_POOL.find((k) => k.id === cards[i]);
+      btn.textContent = c ? `${c.name} — ${c.desc}` : cards[i];
+      btn.disabled = false;
+      btn.onclick = () => {
+        for (let j = 0; j < 3; j++) $(`pick${j}`).disabled = true;
+        $('dtitle').textContent = 'Pick sent — waiting for the others…';
+        // the host applies its own pick directly; clients send a deduplicated action request
+        if (this.role === 'authority') this._applyPick(0, cards[i], false);
+        else this.client?.send({ t: 'pick', rid: ++this.pickSeq, card: cards[i] });
+      };
+    }
+    $('draft').hidden = false;
+  }
+
+  _hideDraft() {
+    const el = document.getElementById('draft');
+    if (el) el.hidden = true;
+    this.myOffers = [];
+  }
+
+  _banner(text) {
+    const el = document.getElementById('banner');
+    el.textContent = text;
+    el.hidden = false;
+  }
+
+  _hideBanner() {
+    document.getElementById('banner').hidden = true;
+  }
+}
+
+/** Short scoreboard chip for a card id (fastball → FB). */
+function cardShort(id) {
+  const map = {
+    fastball: 'FB', bigbullet: 'BB', ricochet: 'RC', targetbounce: 'TB', explosive: 'EX',
+    poison: 'PS', barrage: 'BR', heavyrounds: 'HR', extrahealth: 'HP', swiftfeet: 'SF',
+    leaping: 'LP', lifetap: 'LT',
+  };
+  return map[id] ?? id.slice(0, 2).toUpperCase();
+}

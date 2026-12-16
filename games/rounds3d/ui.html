@@ -1,0 +1,59 @@
+<style>
+  /* author display rules beat the UA's [hidden] rule; make hidden win everywhere */
+  [hidden] { display: none !important; }
+  /* the engine HUD overlay is pointer-events:none except buttons/[data-action]/.interactive —
+     form controls stay dead unless we re-enable them here */
+  input, textarea, select { pointer-events: auto; cursor: text; }
+  #menu, #hud { position: absolute; inset: 0; font: 14px system-ui, sans-serif; color: #eef3f8; }
+  #menu { display: grid; place-items: center; background: rgba(14, 15, 17, 0.72); }
+  #menu .card { background: #1c1f24; border: 1px solid #333a44; border-radius: 12px; padding: 26px 30px; display: grid; gap: 12px; min-width: 320px; }
+  #menu h1 { margin: 0; font-size: 22px; }
+  #menu input { background: #14161a; border: 1px solid #333a44; color: inherit; padding: 8px 10px; border-radius: 7px; }
+  #menu .row { display: flex; gap: 8px; }
+  #menu button { background: #d9a441; border: 0; color: #16181c; font-weight: 600; padding: 9px 14px; border-radius: 7px; cursor: pointer; }
+  #menu .note { margin: 0; color: #9aa4b2; font-size: 12px; }
+  #hud { pointer-events: none; }
+  #room { position: absolute; top: 10px; left: 12px; background: rgba(14,15,17,.6); padding: 4px 10px; border-radius: 8px; letter-spacing: 1px; }
+  #timer { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); background: rgba(14,15,17,.6); padding: 4px 12px; border-radius: 8px; font-variant-numeric: tabular-nums; }
+  #scores { position: absolute; top: 10px; right: 12px; margin: 0; padding: 8px 12px 8px 26px; list-style: none; background: rgba(14,15,17,.6); border-radius: 8px; max-width: 46vw; }
+  #scores li { margin: 2px 0; font-size: 13px; }
+  #hint { position: absolute; bottom: 12px; left: 12px; background: rgba(14,15,17,.6); padding: 4px 10px; border-radius: 8px; color: #b9c2cf; font-size: 12px; }
+  #banner { position: absolute; top: 18%; left: 50%; transform: translateX(-50%); background: rgba(217,164,65,.92); color: #16181c; font-weight: 700; padding: 10px 22px; border-radius: 10px; text-align: center; }
+  #xh { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border: 2px solid rgba(255,255,255,.85); border-radius: 50%; pointer-events: none; }
+  #draft { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(14,15,17,.45); }
+  #draft .dbox { background: #1c1f24; border: 1px solid #333a44; border-radius: 12px; padding: 18px 22px; display: grid; gap: 10px; min-width: 380px; }
+  #draft h2 { margin: 0 0 4px; font-size: 15px; color: #d9a441; }
+  #draft button { pointer-events: auto; background: #262b33; border: 1px solid #3a4250; color: #eef3f8; text-align: left; padding: 10px 12px; border-radius: 8px; cursor: pointer; font-size: 13px; }
+  #draft button:hover:not(:disabled) { background: #313845; border-color: #d9a441; }
+  #draft button:disabled { opacity: .55; cursor: default; }
+</style>
+<div id="menu">
+  <div class="card">
+    <h1>Rounds 3D</h1>
+    <input id="name" placeholder="your name" maxlength="24">
+    <button id="create">Create room</button>
+    <div class="row">
+      <input id="code" placeholder="room code" maxlength="6">
+      <button id="joinBtn">Join</button>
+    </div>
+    <p class="note">The room lives in the host player's tab — if they leave, the room ends. Share the code with friends.</p>
+    <p class="note">WASD move · Space jump · mouse aim, left-click fire · Q/E rotate camera</p>
+    <p class="note" id="note"></p>
+  </div>
+</div>
+<div id="hud" hidden>
+  <div id="room"></div>
+  <div id="timer"></div>
+  <ul id="scores"></ul>
+  <div id="hint">WASD move · Space jump · click fire · Q/E camera — losers draft cards, first to 3 rounds wins</div>
+  <div id="banner" hidden></div>
+  <div id="xh"></div>
+  <div id="draft" hidden>
+    <div class="dbox">
+      <h2 id="dtitle">Choose a card</h2>
+      <button id="pick0"></button>
+      <button id="pick1"></button>
+      <button id="pick2"></button>
+    </div>
+  </div>
+</div>
