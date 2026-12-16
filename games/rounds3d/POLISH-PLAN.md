@@ -133,9 +133,16 @@ events — no PROTO_VERSION bump, invariant 6 policy).
   the shield had NO visible form anywhere, so a missed window was just damage and silence. Every tab now
   renders a translucent shield-blue shell (breathing scale, `bl` bit feeds client tabs) for the whole
   active window — you can see your own bubble and everyone else's
-- [x] Press buffering + bank retune (same report): pressing on an empty bank now queues the intent
-  (0.6s) and fires the moment the refill charge lands; base bank 1→2, window 0.35s→0.5s; the HUD bank
-  readout says `⛨ …recharging` while empty so a dead press always has an explanation on screen
+- [~] Empty-bank behavior — AUTHOR DECISION (2026-12-16): the window is brutal ON PURPOSE and a
+  mistimed block leaves you naked as punishment. A press on an empty bank does NOTHING, full stop;
+  the 0.6s buffer that briefly shipped was rejected as "goofy" and reverted (bank 1 / t 0.35s restored).
+  The HUD `⛨ …recharging` hint stays — it explains state without acting on intent
+- [x] Instrumented finding (2026-12-16, two-tab probe): wire block transport works (client taps opened
+  9 authority-side bubbles), parry mechanics work when a round arrives inside the live window
+  (sandbox economy proof). The loop's honesty: bank 1 + 5s refill = most presses land on an empty bank;
+  a charged press covers only 0.35s — a round arriving after the shell fades hits you, by design.
+  OPEN: "shunted in the direction of the shooter" on hit does not match the code (knockback always
+  pushes along travel, away from the shooter) — needs the reporter's exact repro to chase
 - [x] Shooter dummy toggle (player ask): panel checkbox gates the practice fire without killing the target
 - [ ] Block cards proper (longer window / faster reload / +1 bank) in CARD_POOL — computeStats hooks done
       ✅ first of the family shipped: **Battery** (+1 block charge per weapon reload, `p.reloadCharge`)

@@ -21,9 +21,9 @@ test('ricochet stacks onto targetbounce', () => {
 
 test('the block bank is a reload cadence, not a cooldown', () => {
   const base = computeStats([]).p;
-  assert.equal(base.blockT, 0.5);    // a split-second window (retuned from 0.35: first human test never deflected)
+  assert.equal(base.blockT, 0.35);   // a split-second window — brutal on purpose (author-confirmed)
   assert.equal(base.blockRl, 5);     // one charge per 5s — the cooldown IS the reload
-  assert.equal(base.blockBank, 2);   // you spawn with two banked (retuned from 1: absorbs one early press)
+  assert.equal(base.blockBank, 1);   // you spawn with one banked; empty = naked punishment, no buffering
 });
 
 test('battery recharges block charges on weapon reload; block cards stay pure data', () => {
@@ -50,7 +50,7 @@ test('every card derives its documented stats', () => {
     ['vengeance', ({ p }) => near(p.parryDmg, 1.6)],
     ['bigshield', ({ p }) => near(p.blockR, 1.4)],
     ['quickcharge', ({ p }) => near(p.blockRl, 5 * 0.7)],
-    ['backupcell', ({ p }) => near(p.blockBank, 3)], // base bank 2 + this card's +1
+    ['backupcell', ({ p }) => near(p.blockBank, 2)], // base bank 1 + this card's +1
     ['longrange', ({ w }) => near(w.life, WEAPON.life * 1.6)],
     ['glass', ({ w, p }) => { near(w.dmg, WEAPON.dmg * 1.6); near(p.maxhp, HP - 30); }],
   ];
@@ -58,7 +58,7 @@ test('every card derives its documented stats', () => {
   // stacking: multipliers compound, additions accumulate (two of the same card in one build)
   near(computeStats(['immovable', 'immovable']).p.knockResist, 0.25 * 0.25);
   near(computeStats(['quickcharge', 'quickcharge']).p.blockRl, 5 * 0.7 * 0.7);
-  assert.equal(computeStats(['backupcell', 'backupcell']).p.blockBank, 4); // base 2 + two cards' +1 each
+  assert.equal(computeStats(['backupcell', 'backupcell']).p.blockBank, 3); // base 1 + two cards' +1 each
 });
 
 test('the pool is renderable: unique ids, name and desc on every card', () => {

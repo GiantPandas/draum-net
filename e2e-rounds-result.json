@@ -10,15 +10,15 @@
       true
     ],
     [
-      "Bob traveled 9.36u under authority integration",
+      "Bob traveled 12.17u under authority integration",
       true
     ],
     [
-      "authority fired bullets (bulletsFired=46)",
+      "authority fired bullets (bulletsFired=36)",
       true
     ],
     [
-      "Bob mirrors bullets in snapshots (maxBulletsSeen=6)",
+      "Bob mirrors bullets in snapshots (maxBulletsSeen=12)",
       true
     ],
     [
@@ -30,15 +30,15 @@
       true
     ],
     [
-      "the round ended in a kill/draft (kills=4)",
+      "the round ended in a kill/draft (kills=3)",
       true
     ],
     [
-      "card picks applied to builds ({\"0\":[\"extrahealth\"],\"1\":[\"swiftfeet\",\"beetle\"]})",
+      "card picks applied to builds ({\"1\":[\"explosive\",\"barrage\"]})",
       true
     ],
     [
-      "loop closed: round 4 is running after the draft",
+      "loop closed: round 3 is running after the draft",
       true
     ],
     [
@@ -110,7 +110,7 @@
       true
     ],
     [
-      "pad left stick moves and trigger fires (6.64u, bullets=4)",
+      "pad left stick moves and trigger fires (6.17u, bullets=4)",
       true
     ],
     [
@@ -166,33 +166,30 @@
       "connected": true,
       "memberCount": 3,
       "phase": "matchend",
-      "roundN": 4,
+      "roundN": 3,
       "wins": {
         "0": 3,
-        "1": 1,
+        "1": 0,
         "2": 0
       },
       "hp": {
-        "0": 75,
+        "0": 81,
         "1": 0,
         "2": 100
       },
       "builds": {
-        "0": [
-          "extrahealth"
-        ],
         "1": [
-          "swiftfeet",
-          "beetle"
+          "explosive",
+          "barrage"
         ]
       },
-      "kills": 4,
-      "bulletsFired": 46,
+      "kills": 3,
+      "bulletsFired": 36,
       "maxBulletsSeen": 0,
       "seesBaseline": 0,
       "caught": 1,
       "blocks": 1,
-      "reloads": 2,
+      "reloads": 0,
       "lastJoinPhase": "end",
       "wn": 3,
       "of": 3,
@@ -203,12 +200,12 @@
       ],
       "positions": {
         "0": [
-          -0.01,
-          -6.3
+          -0.22,
+          7.4
         ],
         "1": [
-          -6.75,
-          -2.29
+          2.35,
+          -0.14
         ],
         "2": [
           -3.25,
@@ -228,8 +225,8 @@
       "warpMax": 0,
       "interpMax": 0,
       "movedPath": {
-        "0": 81.37,
-        "1": 89.25
+        "0": 47.04,
+        "1": 46.56
       },
       "sandbox": false,
       "dummies": 0,
@@ -245,21 +242,18 @@
       "connected": true,
       "memberCount": 3,
       "phase": "matchend",
-      "roundN": 4,
+      "roundN": 3,
       "wins": {},
       "hp": {},
       "builds": {
-        "0": [
-          "extrahealth"
-        ],
         "1": [
-          "swiftfeet",
-          "beetle"
+          "explosive",
+          "barrage"
         ]
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 6,
+      "maxBulletsSeen": 12,
       "seesBaseline": 2,
       "caught": 0,
       "blocks": 0,
@@ -274,12 +268,12 @@
       ],
       "positions": {
         "0": [
-          -0.01,
-          -6.3
+          -0.22,
+          7.4
         ],
         "1": [
-          -6.75,
-          -2.29
+          2.35,
+          -0.14
         ],
         "2": [
           -3.25,
@@ -295,7 +289,7 @@
         "1": "melon:cap",
         "2": "classic:-"
       },
-      "bucks": 600,
+      "bucks": 500,
       "warpMax": 1.31,
       "interpMax": 3,
       "movedPath": {},
@@ -312,22 +306,19 @@
       "youId": 2,
       "connected": true,
       "memberCount": 3,
-      "phase": "menu",
-      "roundN": 0,
+      "phase": "end",
+      "roundN": 3,
       "wins": {},
       "hp": {},
       "builds": {
-        "0": [
-          "extrahealth"
-        ],
         "1": [
-          "swiftfeet",
-          "beetle"
+          "explosive",
+          "barrage"
         ]
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 0,
+      "maxBulletsSeen": 5,
       "seesBaseline": 3,
       "caught": 0,
       "blocks": 0,
@@ -340,7 +331,20 @@
         -3.25,
         7.85
       ],
-      "positions": null,
+      "positions": {
+        "0": [
+          -0.22,
+          7.4
+        ],
+        "1": [
+          2.35,
+          -0.14
+        ],
+        "2": [
+          -3.25,
+          7.85
+        ]
+      },
       "spect": true,
       "talkers": {},
       "cos": {

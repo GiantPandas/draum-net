@@ -744,27 +744,13 @@ export class RoundsGame extends Node3D {
         else if (this.simT >= m.blockNext) {
           m.blockCharges += 1;
           m.blockNext = m.blockCharges < bcap ? this.simT + brl : -1; // full: clock idles, no overtime
-          // buffered press fires the instant the fresh charge lands — an early tap is queued intent,
-          // not a wasted click (the first human test's "I blocked but nothing happened" was this)
-          if ((m.blockWantT ?? -1) > this.simT) {
-            m.blockWantT = -1;
-            m.blockCharges -= 1;
-            this._openBubble(id, m);
-          }
         }
-      } else {
-        m.blockNext = -1;
-        m.blockWantT = -1; // bank full again: any stale buffer intent expires
-      }
-      if (block && !m.prevBlock && this.phase === 'round') {
-        if ((m.blockCharges ?? 0) > 0) {
-          m.blockCharges -= 1;
-          this._openBubble(id, m);
-        } else {
-          // empty bank: queue the press for 0.6s — the refill above consumes it. No silence either way:
-          // the HUD shows the recharging bank and the bubble pops when the charge lands.
-          m.blockWantT = this.simT + 0.6;
-        }
+      } else m.blockNext = -1;
+      // Edge-triggered, empty-bank-strict (author-confirmed design): a press with no charge does
+      // NOTHING — the nakedness is the punishment. No buffering: mistimed defense stays mistimed.
+      if (block && !m.prevBlock && this.phase === 'round' && (m.blockCharges ?? 0) > 0) {
+        m.blockCharges -= 1;
+        this._openBubble(id, m);
       }
       m.prevBlock = block;
       // test range only: the shooter dummy aims at you and holds fire — solo block practice

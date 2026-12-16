@@ -51,15 +51,14 @@ export const HOMING_TURN = 9.0;  // rad/s at base bullet speed, scaled by speed 
 // Cooldown and reload are ONE thing: the bank refills at a reload cadence, so "cooldown" is just
 // time-to-next-reload. Cards modify t (bubble window), rl (reload seconds) and bank (capacity) via
 // stats.p — block cards read exactly like weapon cards.
-// Live-play tuning (2026-12-16, first human test reported never deflecting): a 1-charge bank with a
-// 0.35s window punishes early presses with nothing but damage and silence. Bank 2 absorbs one miss;
-// a 0.5s window matches the bubble's visible half-life; and rounds_game buffers a press made on an
-// empty bank so it fires at the refill instead of vanishing.
+// Design intent (author-confirmed): the window is BRUTAL on purpose — a mistimed block leaves you
+// naked as punishment. A press on an empty bank does nothing, full stop: no buffering, no queue.
+// The visible shell (added after playtest) exists so you can SEE the window, not to soften it.
 export const BLOCK = {
   r: 1.6,        // bubble radius around the blocker's chest, world units
-  t: 0.5,        // active window — cards extend it; visible as a shield shell for the whole window
+  t: 0.35,       // active window — cards extend it; visible as a shield shell for the whole window
   rl: 5,         // reload seconds: one fresh charge lands in the bank every this many seconds
-  bank: 2,       // charges stored; starts full and refills at cadence rl (cards raise the cap)
+  bank: 1,       // charges stored; starts full and refills at cadence rl (cards raise the cap)
   speedMul: 2.0, // parried rounds relaunch at this × weapon speed — your own round, coming back faster
 };
 
