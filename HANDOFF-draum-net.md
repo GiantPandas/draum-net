@@ -1,8 +1,9 @@
-# Handoff: upstream draum-net work (as of commit f09c19f, 2026-12-16)
+# Handoff: upstream draum-net work (as of commit d7c38fd, 2026-12-16)
 
 Written by the template session so this clone can catch up. The upstream repo is
-`github.com/GiantPandas/draum-net`; this folder shares its history. **Verified at f09c19f: one
-trivial conflict — `package.json` scripts (resolution below). Everything else merges clean.**
+`github.com/GiantPandas/draum-net`; this folder shares its history. **Verified at d7c38fd: one
+trivial conflict — `package.json` scripts (resolution below; AGENTS.md auto-merges). Everything
+else merges clean.**
 
 ## How to catch up
 
@@ -65,9 +66,23 @@ Gate: `npm run test:e2e:voice` (synthesized mics — headless Chromium has **no 
 the harness proves pairing, audio flow and PTT collapse). Note the gate runs against coin-rally,
 which this repo kept; your rounds3d adoption is proven by its own e2e tab params.
 
-## Still roadmap upstream (phase 4, now itemized in PLAN.md)
-The engine/demo audit (draum + orb-arena) folded ten findings into PLAN.md phase 4. Nearest-term:
-**stale-input expiry** (a stalled tab keeps sliding on its last input — friendslop zeroes movement
-after 250 ms; core bridge change coming), sounds + gamepad-binding doc notes, event payloads
-carrying coordinates. Reconnect tokens, chat, ping HUD, binary protocol: planned, not built —
-don't wait on them for rounds3d.
+## Landed after the voice commit (2741591, d7c38fd) — adopt freely
+
+- **Stale-input expiry (core bridge)** — `room.js` stamps `lastInputAt`; `room.freshInput(id,
+  maxAgeMs = 250)` returns an input only while fresh. Coin-rally's authority now decelerates a
+  stalled tab to rest instead of sliding it forever. Adopt by calling `this.host.room.freshInput(id)`
+  wherever you read `lastInput`. The whole abuse-bounds layer is finally unit-tested
+  (`tests/room.test.mjs`: dedup, lookahead edge, rate cap, backpressure, expiry).
+- **Coin sound pattern** — `game.js` `sounds` takes ZzFX lists; `tree.playSound(name, { at })` on
+  authority-triggered events is local-only cosmetics (invariant 5). e2e proves it via a plain
+  `diag.sounds` counter. Copy coin-rally's `_playCoin`.
+- **Gamepad support** — movement actions take stick-half bindings (`'pad:lx-'` etc., engine
+  deadzones built in); zero code change beyond the binding list (coin-rally `game.js`).
+- **Docs** — new-game.md has an "Engine extras" section; AGENTS.md gained the hot-reload-during-a-
+  live-room sharp edge (restart all tabs when testing flows; role desync is by design).
+
+## Still roadmap upstream (phase 4, itemized in PLAN.md)
+Remaining audit findings: event payloads carrying pickup coordinates (+ authority-chosen random
+respawn spots — needs coin positions in snapshots), camera pattern notes, physics-in-networked-games
+doc note, a starter `draum playtest` lane for game rules, chat (Mavon protections checklist as design
+input), reconnect tokens, ping/network HUD. None exist yet — don't wait on them for rounds3d.
