@@ -40,7 +40,22 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 ## Board
 
-*(no tickets yet — the first one starts here)*
+### REQ-001 | Coordinate helper, both directions (C-4 extension)
+- date: 2026-12-16
+- from: RaverRounds3D session (recorded here by the template session from their PLUGIN-ROADMAP C-4
+  extension, commit `502e54b` — their note says engine asks route through the roadmap/PLAN queue
+  "per established practice"; the board is that practice now, so it is transcribed)
+- type: engine-ask
+- detail: rounds3d hand-rolls the same letterbox math in two directions: UI code maps client px →
+  view units through `getBoundingClientRect()` (the reticle drift trap), and their harness's
+  `__screenOf` projects a world point → client px (camera projection + letterbox rect) so e2e can
+  put the REAL cursor on a world target — that is how the pitched-shot-from-a-deck fix got proven
+  (note #5: bullet over heads → e2e drives the genuine cursor path, dummy HP drops). One engine
+  helper covering view↔canvas AND world→screen through the live camera retires the math in UI and
+  gate code alike.
+- STATUS: triaged — accepted as an engine ask; queued in PLAN.md phase 5 (draum is a separate
+  upstream; nothing to build template-side until then, and both workarounds are documented in
+  docs/new-game.md + AGENTS.md so no game re-derives them).
 
 ---
 
@@ -60,3 +75,10 @@ Filing sessions read this to catch up without a conversation.
   vendor/engine — addons like three/addons GLTFLoader shipped missing from dist-site while dev
   worked (latent for any future addon import). Friend distribution: `npm run play` + QUICKSTART.md
   (`2658b5d`), one-file studio zip via `npm run release`. e2e now 19 checks; unit 56+.
+- 2026-12-16 — **board sync after the monorepo merge**: the repos consolidated — RaverRounds3D is
+  now a clone of draum-net.git and `games/rounds3d` lives upstream beside coin-rally. This clone
+  fast-forwarded to `502e54b`; `mp check` was red on 12 stale vendor files (their post-merge sync
+  predated the last package touches) — `npm run sync` restored green. First ticket filed: REQ-001
+  (coordinate helper, both directions — C-4 extension transcribed from their roadmap; their session
+  still routes engine asks through PLUGIN-ROADMAP/PLAN "per established practice", the board is the
+  new practice). Unit 69/69 with rounds3d's tests included.
