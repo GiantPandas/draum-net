@@ -216,7 +216,15 @@ changes and what doesn't:
   engine source moved into `engine/` and the asset tool into `skap/` (both build in-tree), so
   `vendor-engine` snapshots from `engine/dist` and the e2e gates run through the in-tree engine
   (`DRAUM_DIR` defaults to `engine/`). The old sibling checkouts are kept only as provenance.
-- **New policy when an engine-level change becomes necessary** (the ladder D8 wrote is replaced):
+- **Trigger policy (owner, 2026-12-16): build ahead for the agent option set, not on demand.**
+  `docs/BRAINSTORM.md` *is* the option space agents assemble games from, so a bigger proven toolbox
+  means better games — features get built proactively to enrich that menu, and the old "schedule it
+  only when a game actually needs it" gate is **dropped**. The one discipline that stays: **gate each
+  feature against the suite before it ships** (a quality gate, not a demand gate), so the menu never
+  grows a broken option. First build-ahead batch: bloom, the REQ-001 coordinate helper, and
+  particles-as-events (all plugin-eligible), then the engine-internal shadow-focus and input-binding
+  asks (C-1, C-5/6/7) now that `engine/` is ours to edit.
+- **How an engine-level change gets made** (the ladder D8 wrote is replaced):
   1. **Plugin/package first** — if the need can be met from game-side code + three's public API,
      ship it as `packages/features/<name>` (precedent: the sounds normalization). REQ-001's
      coordinate helper is this kind — camera projection + canvas rect is pure three math, no engine
@@ -579,17 +587,20 @@ Chromium-in-Docker on Render); soft local prediction (D4 v1); binary protocol if
 hurts; back-ports from friendslop as games demand. **Engine asks from rounds3d's experience** (their
 PLUGIN-ROADMAP §C) — per D9 these are *draum-net backlog items*, triaged through the ladder:
 shadow focus/range control for big arenas (camera-derived focus point falls off the island → far half
-loses shadows; engine-internal), an optional bloom/post-FX toggle (engine-internal), audio docs for
+loses shadows; engine-internal), an optional bloom/post-FX toggle (**plugin-eligible** — a
+`kind:'screen'` shader samples `tDiffuse` at offsets, so a cheap single-pass bloom is a shader asset,
+not engine surgery), audio docs for
 the ZzFX master-scale omission (covered template-side by the `sounds` plugin + lint), and the
 stage-transform + world→screen projection helper so HUD *and* e2e-harness code stop hand-rolling
 letterbox math (REQ-001 — **plugin-eligible**: camera projection + canvas rect is pure three math,
-no engine surgery; build it as `packages/features/<name>` when scheduled). **From rounds3d's
+no engine surgery; build it as `packages/features/<name>` — build-ahead per D9's trigger policy). **From rounds3d's
 controller pass (2026-12-16):** C-5 a `wheel:+/-` input binding (today: canvas wheel listener with
 passive:false); C-6 raw stick reads / bindable stick-vector action (today: 4 pseudo-actions through
 `Input.getVector`); C-7 engine-level DOM-overlay pad navigation tokens (today: digit bindings +
 keydown `stopPropagation` guards + URL-param entry). All three workarounds are documented in
 docs/new-game.md so template games ship without waiting; the engine-internal ones (C-5/6/7 touch
-draum's input module) follow the ladder when a game actually needs them clean.
+draum's input module) are **built ahead per D9's trigger policy** and gated against the suite, not
+deferred until a game demands them.
 
 ## 9. Risks & open questions
 

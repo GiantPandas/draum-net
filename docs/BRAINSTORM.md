@@ -39,6 +39,7 @@ Each is opt-in; a game imports only what it uses (`npm run sync` vendors them). 
 | `sounds` | normalized ZzFX sound-effect tables (no clipping) | everything — audio is free juice |
 | `cosmetics` | skins + hats locker economy; ownership enforced on equip | rig, progression/meta hooks |
 | `sandbox` | `?sandbox=1` practice range with a bounded respawn scheduler | any competitive game (warm-up) |
+| `bloom` | post-process glow — tracers, explosions, emissive materials pop instead of reading flat | `vfx`, `sounds` — any game that wants juice |
 
 **Always on (core bridge, `packages/net`):** room codes with no accounts, membership, authority
 routing, reconnect tokens, ping/RTT telemetry, stale-input expiry. You don't import these; they're
@@ -92,8 +93,8 @@ Turn these to reshape any concept above:
 - **Coop vs versus vs social** — the single biggest feel lever.
 - **Voice mode** — proximity (default, hear who's near) vs global; PTT vs open-mic.
 - **Practice emphasis** — `sandbox` on (warm-up range) or off (pure competition).
-- **Juice level** — `vfx` + `sounds` intensity; a collectathon with bursts feels different than one
-  without.
+- **Juice level** — `vfx` + `sounds` intensity, plus `bloom` to make bright VFX glow; a collectathon
+  with bursts and bloom feels different than one without.
 - **Meta progression** — `cosmetics` locker on (earn skins/hats across matches) or off (pick at menu).
 
 ## 5. Engine capabilities you get for free

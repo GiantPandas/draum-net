@@ -133,7 +133,11 @@ Landed upstream: see the dispositions block at the top (draum-net `4a44414`).
    `shadowRange: 50` per game. Better engine answers: derive the range from scene bounds, or accept a
    `shadowFocus`/`shadowRadius` override. This bit us once and will bite every arena game.
 2. **Optional bloom/post-FX toggle** — emissive materials currently read flat; tracer/explosion VFX
-   would pop much harder with a cheap bloom pass behind a scene flag.
+   would pop much harder with a cheap bloom pass behind a scene flag. **Re-triaged 2026-12-16
+   (build-ahead, D9): plugin-eligible, NOT engine-internal** — the engine's `ScreenEffect` runs a
+   `kind:'screen'` shader over the frame and injects `tDiffuse`, so a single-pass bloom (threshold +
+   offset blur + additive composite) is a shader asset; only a multi-mip UnrealBloom-style blur would
+   need an engine pass. Build as a feature/shader preset, gated.
 3. **Audio docs: master-scale omission** — document (or expose) that `play()` gain is the only scale
    applied; ZzFX volume params land raw. One line in the guide prevents a whole clipping session.
 4. **HUD coordinate helper** — expose the stage transform (`game.view` ↔ canvas rect mapping) so UI
