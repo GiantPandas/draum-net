@@ -22,6 +22,7 @@ chat plugin, respawn coordinates, pure-rules test lane, 8-tab load gate (PLAN.md
 | `README.md` | Commands, URL params, deployment shape. |
 | `PLAN.md` | Full architecture, decisions D1–D6, risks, phase results (§8). Deep background. |
 | `docs/new-game.md` | This file: how to start a game on the template. |
+| `docs/BRAINSTORM.md` | **The game menu** — no idea what to build? Mix proven plugins into concrete "ship this week" concepts here. |
 | `games/coin-rally/` | The reference game — copy its shape, don't reinvent it. |
 
 ## Environment requirements (this machine)

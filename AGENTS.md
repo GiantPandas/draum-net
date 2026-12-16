@@ -15,6 +15,10 @@ there are zero npm dependencies. Setup is three steps:
    `docs/new-game.md`. After every change re-run `npm run play` (rebuilds + serves) and have them
    refresh the browser tab; static sites don't hot-reload.
 
+**No game in mind yet?** `docs/BRAINSTORM.md` is the menu — a catalog of proven plugins, game shapes
+and combination recipes. Use it to propose 2–4 concrete concepts ("three games you could ship this
+week") instead of asking the human what they want.
+
 Your job while building: keep the invariants below true (they are what makes multiplayer honest),
 run `npm test` + `npm run check` after changes, and never promise what the caveats section of
 QUICKSTART.md rules out (host tab closes → room ends; mic needs localhost/HTTPS).
