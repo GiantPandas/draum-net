@@ -53,6 +53,7 @@ resolved relatively inside vendor (`../net/index.js` after sync).
 | `vfx` | pooled sparks/rings/world-numbers with drop-don't-grow pools and cached canvas text; imports bare `three`/`draum` (import-map resolved in vendor) so gates prove it in-browser only | landed — lifted from rounds3d, e2e asserts the burst call |
 | `sounds` | ZzFX table normalization: the engine builds samples at gain 1 while upstream applies a 0.3 master scale as playback gain — author tables through `normalizedSounds()`, lint with `soundTableProblems()`; pure math, no browser imports | landed — unit-tested ×7 incl. a gate on coin-rally's real table |
 | `cosmetics` | sanitized looks + local locker economy: `sanitizeCosmetics`/`attachCosmetics` (authority stamps claims, rejects are counted no-ops), `createLocker` with injected storage (equip enforces ownership, tampered blobs re-sanitized AND re-owned); locker UI stays an html recipe per game | landed — unit-tested ×4, no browser imports |
+| `sandbox` | test-range plumbing: `?sandbox=1` detection, bounded dt-driven respawn scheduler (one fire per schedule, overflow dropped+counted), dummy marking; dummy *semantics* stay game rules | landed — unit-tested ×4, pure dt math |
 
 Reconnect tokens, ping/RTT and stale-input expiry are **core bridge** behavior (packages/net), not
 plugins — safety applies to every game. Remaining ideas: particles-as-events on authority coordinates,
