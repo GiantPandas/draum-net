@@ -28,7 +28,8 @@ const readDiag = () => {
     scores: d.scores, movedFrom: d.movedFrom, positions: d.positions ?? null,
     coinsCollected: d.coinsCollected, seesBaseline: d.seesBaseline, sounds: d.sounds ?? 0,
     bursts: d.bursts ?? 0, ping: d.ping ?? null, chats: d.chats ?? 0, respawns: d.respawns ?? 0,
-    interpMax: d.interpMax ?? 0, errors: d.errors,
+    interpMax: d.interpMax ?? 0, rigsBuilt: d.rigsBuilt ?? 0, rigsFailed: d.rigsFailed ?? 0,
+    rigsLastError: d.rigsLastError ?? null, errors: d.errors,
   };
 };
 
@@ -98,6 +99,7 @@ try {
     [`Bob played the pickup sound locally (sounds=${b.sounds})`, b.sounds >= 1],
     [`Bob burst particles at the pickup spot (${b.bursts})`, b.bursts >= 1],
     [`Bob interpolates remote snapshots (${b.interpMax} buffered)`, b.interpMax >= 2],
+    [`rigged avatars built on the tabs (built=${a.rigsBuilt}, failed=${a.rigsFailed}${a.rigsLastError ? `, ${a.rigsLastError}` : ''})`, a.rigsBuilt >= 1 && a.rigsFailed === 0],
     [`Bob measures the round trip (${b.ping} ms)`, typeof b.ping === 'number' && b.ping >= 0],
     [`authority routed Bob's chat and echoed it locally`, a.chats >= 1],
     [`Cleo received the chat backlog on join (${c.chats} lines)`, c.chats >= 1],

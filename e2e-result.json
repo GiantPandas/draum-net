@@ -11,11 +11,11 @@
       true
     ],
     [
-      "Bob moved 9.61u from his spawn under authority integration",
+      "Bob moved 9.16u from his spawn under authority integration",
       true
     ],
     [
-      "authority decided a coin pickup (scores: {\"0\":0,\"1\":11,\"2\":0})",
+      "authority decided a coin pickup (scores: {\"0\":0,\"1\":12,\"2\":0})",
       true
     ],
     [
@@ -35,7 +35,11 @@
       true
     ],
     [
-      "Bob measures the round trip (33 ms)",
+      "rigged avatars built on the tabs (built=8, failed=0)",
+      true
+    ],
+    [
+      "Bob measures the round trip (50 ms)",
       true
     ],
     [
@@ -47,7 +51,7 @@
       true
     ],
     [
-      "authority respawned collected coins at chosen spots (6)",
+      "authority respawned collected coins at chosen spots (7)",
       true
     ],
     [
@@ -84,7 +88,7 @@
       "memberCount": 3,
       "scores": {
         "0": 0,
-        "1": 11,
+        "1": 12,
         "2": 0
       },
       "movedFrom": [
@@ -97,18 +101,25 @@
           -8
         ],
         "1": [
-          -12.124266903527186,
-          6.812853048720481
+          -14.053113866095739,
+          1.118940354332888
+        ],
+        "2": [
+          -6.303596850006087,
+          -5.136950366980634
         ]
       },
-      "coinsCollected": 11,
+      "coinsCollected": 12,
       "seesBaseline": 0,
-      "sounds": 11,
-      "bursts": 11,
+      "sounds": 12,
+      "bursts": 12,
       "ping": null,
       "chats": 1,
-      "respawns": 6,
+      "respawns": 7,
       "interpMax": 0,
+      "rigsBuilt": 8,
+      "rigsFailed": 0,
+      "rigsLastError": null,
       "errors": []
     },
     "bob": {
@@ -130,10 +141,13 @@
       "seesBaseline": 2,
       "sounds": 7,
       "bursts": 7,
-      "ping": 33,
+      "ping": 50,
       "chats": 0,
-      "respawns": 2,
+      "respawns": 1,
       "interpMax": 3,
+      "rigsBuilt": 8,
+      "rigsFailed": 0,
+      "rigsLastError": null,
       "errors": []
     },
     "bobAfterRefresh": {
@@ -145,7 +159,7 @@
       "scores": {
         "0": 0,
         "1": 0,
-        "2": 0
+        "2": 1
       },
       "movedFrom": [
         6,
@@ -160,6 +174,9 @@
       "chats": 1,
       "respawns": 0,
       "interpMax": 1,
+      "rigsBuilt": 8,
+      "rigsFailed": 0,
+      "rigsLastError": null,
       "errors": []
     },
     "cleo": {
@@ -170,7 +187,7 @@
       "memberCount": 3,
       "scores": {
         "0": 0,
-        "1": 11,
+        "1": 12,
         "2": 0
       },
       "movedFrom": [
@@ -178,14 +195,17 @@
         -6
       ],
       "positions": null,
-      "coinsCollected": 0,
+      "coinsCollected": 1,
       "seesBaseline": 3,
-      "sounds": 0,
-      "bursts": 0,
+      "sounds": 1,
+      "bursts": 1,
       "ping": null,
       "chats": 1,
-      "respawns": 0,
-      "interpMax": 1,
+      "respawns": 1,
+      "interpMax": 3,
+      "rigsBuilt": 8,
+      "rigsFailed": 0,
+      "rigsLastError": null,
       "errors": []
     }
   },

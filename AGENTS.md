@@ -3,10 +3,39 @@
 Read this fully before changing code. The invariants below are the point of the whole template;
 everything else is style. Starting a **new game** on this template? `docs/new-game.md` first.
 
-> **Upstream update (2026-12-16):** the template gained a plugin system (`packages/features/`),
-> a controller plugin, an opt-in proximity-voice plugin (green e2e), authority hardening, and new
-> pair APIs — read **`HANDOFF-draum-net.md`** in this folder's root before pulling or building on
-> the bridge. One known merge conflict: `package.json` scripts (resolution documented there).
+## If you are an agent helping a friend make games (no git knowledge required)
+
+This folder is a complete studio: the engine runtime is vendored, plugins vendor into each game, and
+there are zero npm dependencies. Setup is three steps:
+
+1. **Verify Node** — `node --version` (any recent LTS). Never run `npm install`; nothing to install.
+2. **Show the human the quickstart** — `QUICKSTART.md` has the whole loop in plain language:
+   `npm run play`, open the printed URL, share the room code.
+3. **Make their game** — copy `games/coin-rally/` to `games/<their-game>/` and reshape it per
+   `docs/new-game.md`. After every change re-run `npm run play` (rebuilds + serves) and have them
+   refresh the browser tab; static sites don't hot-reload.
+
+Your job while building: keep the invariants below true (they are what makes multiplayer honest),
+run `npm test` + `npm run check` after changes, and never promise what the caveats section of
+QUICKSTART.md rules out (host tab closes → room ends; mic needs localhost/HTTPS).
+
+## Incoming requests & bug tickets (sessions on this machine)
+
+Other sessions (game projects, engine work) deliver **feature/plugin requests and bug reports to this
+repo through `INTAKE.md`** — not through conversation alone. Protocol:
+
+- **Filing:** any session appends a ticket (`REQ-nnn` / `BUG-nnn`) at the bottom of INTAKE.md using
+  its template. Tickets are append-only; nobody edits another session's ticket except its STATUS.
+- **Triage:** the draum-net maintenance session reads INTAKE.md at session start, sets STATUS
+  (`triaged` → `in-progress` → `landed <commit>` / `declined <reason>`), and records what moved in
+  the Session log section of the same file — that log is the progress handoff back to filing sessions.
+- **Bugs need a reproducing test before a fix** (unit lane for decision code, e2e for wiring); the
+  ticket's STATUS only becomes `landed` when the gate proves it.
+
+> **Studio update landed here 2026-12-16:** upstream re-scoped draum-net as a game studio and lifted
+> plugin batches (rig, sandbox, cosmetics, sounds) out of Rounds 3D — merged at `origin/main`.
+> **`HANDOFF-draum-net.md`** in this folder's root documents the bridge adoption rules; its known
+> merge conflicts (`package.json` scripts, README identity) were resolved in that merge.
 
 ## The invariants (authority is truth)
 

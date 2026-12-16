@@ -1,12 +1,20 @@
 # RaverRounds3D — Rounds 3D on the draum-net template
 
-This is the standalone home of **Rounds 3D**: an isometric, card-building arena shooter for 2–8 browser
-players, spun off the `draum-net` template (room codes, no accounts, the host player's tab is the
-authority, static GitHub Pages deploy). The design doc it was built from lives in `Rounds2d.md`.
+This repo is a **multiplayer game studio** for browser web games: games authored the draum way (plain-JS
+node scenes, skap assets), networked by a friendslop-style bridge — room codes, no accounts, and an
+authority that runs either in one Node process or in the host player's own browser tab, so a static
+site is playable from a shared link. The repo is self-contained: the engine runtime is vendored, so
+with only Node.js you can build, play and make games — no git knowledge, no installs.
+
+Its flagship game is **Rounds 3D** (`games/rounds3d/`): an isometric, card-building arena shooter for
+2–8 browser players, spun off the template; the design doc it was built from lives in `Rounds2d.md`.
 `games/coin-rally/` stays as the template's reference game and e2e fixture.
 
-Read `PLAN.md` for the bridge's full architecture and phase gates. Read `AGENTS.md` before changing
-anything: it lists the multiplayer invariants that keep authority honest.
+**New here? → [QUICKSTART.md](QUICKSTART.md)** — the whole friend loop: `npm run play`, open the
+printed URL, play the demo, then hand the folder to your AI agent and make a game of your own.
+
+Maintainers: read `PLAN.md` for the bridge's full architecture and phase gates, and `AGENTS.md` before
+changing anything — it lists the multiplayer invariants that keep authority honest.
 
 ## Layout
 
@@ -26,14 +34,27 @@ anything: it lists the multiplayer invariants that keep authority honest.
 
 ## Requires
 
-- Node 20.19+ / 22.12+ and a **draum checkout** (`DRAUM_DIR`, default `../draum`) — the engine, its
-  playwright/chromium install, and its tsx. Draum is npm-linked globally on this machine; the e2e
-  harness uses the sibling checkout's binaries.
-- Internet for the PeerJS cloud broker (signaling only). Game data never touches it.
+Two tiers, because the repo serves two audiences:
+
+**Play / make games locally (QUICKSTART.md audience):** Node.js 20.19+ and nothing else. The engine
+runtime is vendored in `vendor/engine` (commit-stamped), the bridge and plugins are vendored into each
+game, and there are zero npm dependencies — `npm run play` builds `dist-site/` and serves it with the
+bundled no-dependency static server (`scripts/serve.mjs`).
+
+**Maintain the template (this repo's gates):** additionally a **draum checkout** (`DRAUM_DIR`, default
+`../draum`) — the engine source, its playwright/chromium install and tsx. The e2e harnesses borrow
+those binaries; unit tests and `mp check` stay plain Node. Draum is npm-linked globally on this
+machine.
+
+Internet is needed for the PeerJS cloud broker (signaling only) — game data never touches it.
 
 ## Commands
 
 ```bash
+npm run play          # BUILD + SERVE locally: the friend loop (QUICKSTART.md)
+npm run serve         # serve an already-built dist-site/ (PORT=<n> to change port)
+npm run build:site    # assemble the static site from games/<name> (GAME=<folder>)
+npm run release       # bundle the downloadable studio zip into releases/ (the friend handoff)
 npm run sync          # refresh each game's vendor/ from packages/net
 npm run dev           # sync + draum studio for rounds3d (open a second tab to play as player 2)
 npm test              # protocol unit tests
@@ -43,7 +64,6 @@ npm run test:e2e:rounds # headless three-tab run against rounds3d: bots fight, d
 npm run test:e2e:voice # two-tab voice gate (synth mics): pair connect, audio flow, PTT, talk relay
 npm run test:load     # eight-tab soak at full table size (LOAD_SOAK_MS=600000 = 10-minute acceptance)
 npm run vendor-engine # copy the draum runtime into vendor/engine (pinned to the checkout's commit)
-npm run build:site    # assemble the static Pages site into dist-site/ (GAME=rounds3d via the workflow)
 ```
 
 Playing by hand: `npm run dev`, open the printed URL, type a name, **Create room**, share the code.
@@ -78,7 +98,23 @@ The Node-authority mode arrives later (phase 5 options).
 
 ## Credits
 
-- Player character rig (`games/rounds3d/assets/common-worker.glb`) and its driven-bone port:
-  "common worker" from **friendslop-base** — MIT License, Copyright (c) 2026 Friendslop Base contributors.
-- Cosmetic catalogue (skins/hats) and hat geometry: **BassSpace Brawl** (`src/shared/cosmetics.ts`,
-  `scene.ts makeHat`) — MIT licensed.
+draum-net stands on the shoulders of three projects, none of them modified where credit is due:
+
+- **[draum](../draum)** (Apache-2.0) — the game engine this studio is built on: the authoring model
+  (plain-JS node scenes, skap assets), the agent-first CLI and studio discipline, and the vendored
+  runtime every build ships (`vendor/engine`, commit-stamped). Multiplayer is additive; the engine
+  source is never forked (PLAN.md D8).
+- **[friendslop-base](../friendslop-base)** (MIT © 2026 Friendslop Base contributors) — the netcode
+  lineage: room codes with no accounts, browser-hosted authority, the reconnect-ticket and
+  input/snapshot protocol shape, voice pair-lifecycle design, and the common-worker GLB avatar rig.
+- **MavonEngine** — the pattern source for declare-once synced state (`$typeName` + `toJSON()`),
+  scenes-as-content, and the particles-as-events idea now proven through coin-rally's respawns.
+- **BassSpace Brawl** (MIT) — Rounds 3D's cosmetic catalogue (skins/hats) and hat geometry
+  (`src/shared/cosmetics.ts`, `scene.ts makeHat`); also the player rig port in
+  `games/rounds3d/assets/common-worker.glb`.
+
+Plus **RaverRounds3D**, the sibling game whose real-world rigs (snapshot interpolation, pooled VFX,
+the e2e harness lib) were lifted upstream after proving in two games — and whose sessions file
+future requests through `INTAKE.md`.
+
+Full per-item provenance: [`docs/THIRD_PARTY.md`](docs/THIRD_PARTY.md).
