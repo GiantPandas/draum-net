@@ -23,12 +23,12 @@ const ROCK = { map: 'textures/rock.png', repeat: [3, 2], roughness: 1, flatShadi
 export default node(Node3D, { name: 'Main' }, [
   // fog gives the cloud ring depth and softens the horizon; near=70 keeps the whole arena crisp
   node(WorldEnvironment, { background: ['#8ec5f0', '#e8f2fa'], ambientEnergy: 0.6, fog: { color: '#d9e9f8', near: 70, far: 220 } }),
-  // One sun. shadowRange covers the WHOLE arena from the light's focus point: the engine centers the
-  // shadow box on cameraPos + forward×12 (~17u up, near the island's front edge for our isometric vantage)
-  // and follows it as the camera orbits — the default 20 left the far half of the island (pillars, south
-  // satellite) with no shadows at all, drifting with Q/E. 50 covers every orbit angle; ~49mm per texel
-  // on the engine's fixed 2048 map, fine for these stylized shapes.
-  node(DirectionalLight3D, { energy: 2.6, shadowRange: 50 }),
+  // One sun. shadowAutoRange measures the scene's own bounds and sizes + centers the shadow box on them, so the
+  // whole arena stays shadowed from every camera angle. The old camera-focus box (cameraPos + forward×12, ±20)
+  // drifted off the island as the camera orbited and the far half (pillars, south satellite) lost all shadows;
+  // the hand-guessed shadowRange 50 covered it but wasted the map. Fitting the bounds (~31u, all six levels are
+  // concentric) is tighter, so these stylized shapes get sharper shadows on the engine's fixed 2048 map.
+  node(DirectionalLight3D, { name: 'Sun', energy: 2.6, shadowAutoRange: true }),
 
   // Arena variants: EVERY level exists in the scene once, hidden except the active one. The game
   // swaps visibility off the snapshot's `lv` scalar and calls setActiveLevel — same data in every

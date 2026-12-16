@@ -1,5 +1,5 @@
 {
-  "ok": true,
+  "ok": false,
   "checks": [
     [
       "authority hosts and claims the code",
@@ -10,11 +10,11 @@
       true
     ],
     [
-      "Bob traveled 11.47u under authority integration",
+      "Bob traveled 6.04u under authority integration",
       true
     ],
     [
-      "authority fired bullets (bulletsFired=24)",
+      "authority fired bullets (bulletsFired=43)",
       true
     ],
     [
@@ -22,23 +22,23 @@
       true
     ],
     [
-      "block bubbles pop authority-side over the wire (blocks=1)",
-      true
+      "block bubbles pop authority-side over the wire (blocks=0)",
+      false
     ],
     [
       "magazines drain and auto-reload in sustained combat (reloads=1)",
       true
     ],
     [
-      "the round ended in a kill/draft (kills=3)",
+      "the round ended in a kill/draft (kills=6)",
       true
     ],
     [
-      "card picks applied to builds ({\"1\":[\"immovable\",\"ricochet\"]})",
+      "card picks applied to builds ({\"0\":[\"deadeye\"],\"1\":[\"bigshield\"]})",
       true
     ],
     [
-      "loop closed: round 3 is running after the draft",
+      "loop closed: round 2 is running after the draft",
       true
     ],
     [
@@ -126,7 +126,7 @@
       true
     ],
     [
-      "pad left stick moves and trigger fires (0.93u, bullets=6)",
+      "pad left stick moves and trigger fires (0.80u, bullets=6)",
       true
     ],
     [
@@ -181,30 +181,32 @@
       "youId": null,
       "connected": true,
       "memberCount": 3,
-      "phase": "matchend",
+      "phase": "round",
       "roundN": 3,
       "wins": {
-        "0": 3,
-        "1": 0,
+        "0": 1,
+        "1": 1,
         "2": 0
       },
       "hp": {
-        "0": 15,
+        "0": 100,
         "1": 0,
         "2": 100
       },
       "builds": {
+        "0": [
+          "deadeye"
+        ],
         "1": [
-          "immovable",
-          "ricochet"
+          "bigshield"
         ]
       },
-      "kills": 3,
-      "bulletsFired": 24,
+      "kills": 6,
+      "bulletsFired": 43,
       "maxBulletsSeen": 0,
       "seesBaseline": 0,
       "caught": 0,
-      "blocks": 1,
+      "blocks": 0,
       "reloads": 0,
       "lastJoinPhase": "end",
       "wn": 3,
@@ -216,13 +218,13 @@
       ],
       "positions": {
         "0": [
-          0.32,
-          1.51,
+          12.58,
+          8.53,
           0
         ],
         "1": [
-          7.51,
-          5.02,
+          9.01,
+          15.43,
           0
         ],
         "2": [
@@ -240,12 +242,12 @@
         "1": "melon:cap",
         "2": "classic:-"
       },
-      "bucks": 550,
+      "bucks": 650,
       "warpMax": 0,
       "interpMax": 0,
       "movedPath": {
-        "0": 36.49,
-        "1": 36.02
+        "0": 70.16,
+        "1": 64.24
       },
       "sandbox": false,
       "dummies": 0,
@@ -260,14 +262,16 @@
       "youId": 1,
       "connected": true,
       "memberCount": 3,
-      "phase": "matchend",
+      "phase": "round",
       "roundN": 3,
       "wins": {},
       "hp": {},
       "builds": {
+        "0": [
+          "deadeye"
+        ],
         "1": [
-          "immovable",
-          "ricochet"
+          "bigshield"
         ]
       },
       "kills": 0,
@@ -287,12 +291,12 @@
       ],
       "positions": {
         "0": [
-          0.32,
-          1.51
+          11.87,
+          8.16
         ],
         "1": [
-          7.51,
-          5.02
+          9.01,
+          15.43
         ],
         "2": [
           -4.88,
@@ -308,7 +312,7 @@
         "1": "melon:cap",
         "2": "classic:-"
       },
-      "bucks": 500,
+      "bucks": 600,
       "warpMax": 1.31,
       "interpMax": 3,
       "movedPath": {},
@@ -326,13 +330,12 @@
       "connected": true,
       "memberCount": 3,
       "phase": "end",
-      "roundN": 3,
+      "roundN": 2,
       "wins": {},
       "hp": {},
       "builds": {
         "1": [
-          "immovable",
-          "ricochet"
+          "bigshield"
         ]
       },
       "kills": 0,
@@ -352,12 +355,12 @@
       ],
       "positions": {
         "0": [
-          0.32,
-          1.51
+          14.92,
+          10.24
         ],
         "1": [
-          7.51,
-          5.02
+          9.12,
+          15.6
         ],
         "2": [
           -4.88,

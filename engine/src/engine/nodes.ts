@@ -327,6 +327,9 @@ const AIM_KEYS = ["target", "direction"] as const;
 
 const _pos = new THREE.Vector3();
 const _dir = new THREE.Vector3();
+/** Scratch for shadowAutoRange's per-frame bounds measure (see shadowBounds). */
+const _bounds = new THREE.Box3();
+const _sphere = new THREE.Sphere();
 
 /**
  * `v` as an aim, checked: [x, y, z], { x, y, z } or a THREE.Vector3 of finite numbers, or null. { x, y, z } becomes the
@@ -406,16 +409,51 @@ function cameraFocus(cam: THREE.Camera | null, out: THREE.Vector3) {
 }
 
 /**
+ * The bounds of what actually lands in a shadow map: the visible meshes that cast or receive shadows. Hidden props
+ * (pooled bullets parked below the map, inactive arena levels) and scenery that casts nothing (cloud drifts) are left
+ * out — invisible subtrees are skipped whole — so the box fits the play space instead of every object in the scene.
+ * Measuring everything would let one stray parked mesh or a distant cloud ring inflate the frustum and cost the
+ * arena its shadow resolution. World space; `out` is filled and returned.
+ */
+function shadowBounds(scene: THREE.Object3D, out: THREE.Box3): THREE.Box3 {
+  out.makeEmpty();
+  const b = new THREE.Box3();
+  scene.updateWorldMatrix(true, true);
+  const visit = (o: THREE.Object3D) => {
+    if (!o.visible) return; // an invisible node takes its whole subtree with it
+    const mesh = o as THREE.Mesh;
+    if (mesh.isMesh && mesh.geometry && (mesh.castShadow || mesh.receiveShadow)) {
+      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+      if (mesh.geometry.boundingBox) {
+        b.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
+        out.union(b);
+      }
+    }
+    for (const c of o.children) visit(c);
+  };
+  visit(scene);
+  return out;
+}
+
+/**
  * Sunlight from the node's −Z (rotate the node to aim it), or toward `target` (a world point, seen from the node's
  * position), or along `direction` (a world direction). It casts shadows unless `shadows: false`; they cover
- * `shadowRange` metres around what the camera looks at, and follow it. Each shadow-casting light draws the scene
- * again into its shadow map, so a fill light usually wants `shadows: false`.
+ * `shadowRange` metres around what the camera looks at, and follow it — or, with `shadowAutoRange`, cover the
+ * whole scene. Each shadow-casting light draws the scene again into its shadow map, so a fill light usually wants
+ * `shadows: false`.
  */
 export class DirectionalLight3D extends Node3D {
   color = "#ffffff";
   energy = 2.5;
   shadows = true;
   shadowRange = 20;
+  /**
+   * Size and centre the shadow box on the scene's own bounds instead of a fixed `shadowRange` around the camera's
+   * focus. The camera-focus box (the default) drifts off a big arena as the camera orbits, so its far half loses
+   * shadows; this fits the box to what is actually in the scene, so the whole of it stays shadowed from any angle.
+   * One flag instead of a hand-guessed range. Recomputed when nodes enter or leave, not every frame.
+   */
+  shadowAutoRange = false;
   /** A world point to shine at, from the node's position ([x, y, z], { x, y, z } or a Vector3). It wins over `direction`. */
   declare target: Aim;
   /** A world direction to shine along ([x, y, z], { x, y, z } or a Vector3). */
@@ -463,13 +501,39 @@ export class DirectionalLight3D extends Node3D {
     l.color.set(this.color);
     l.intensity = this.energy;
     l.castShadow = this.shadows;
-    // the three.js target stays on what the camera looks at, so the shadows follow it; the aim sets the direction
+    // the aim sets the direction; the target stays on whatever the shadows should cover — the camera's focus (the
+    // default) or the middle of the scene (shadowAutoRange)
     const dir = shineDirection(this, _dir);
-    // the camera the game draws from: tree.camera, else a raw one in the scene, as the engine found it for this frame
+    const cam = l.shadow.camera;
+    if (this.shadowAutoRange) {
+      // measure what actually lands in the shadow map — the visible meshes that cast or receive shadows, so parked
+      // props and non-casting scenery don't inflate it — and fit the box to that, centred on it, so the whole play
+      // space stays shadowed wherever the camera looks. The shadow-map render dwarfs this CPU measure, so doing it
+      // per frame is free and stays right across level-visibility swaps.
+      const s = shadowBounds(this.tree!.scene, _bounds).getBoundingSphere(_sphere);
+      if (Number.isFinite(s.radius) && s.radius > 0) {
+        const r = s.radius * 1.1 + 2; // lateral half-extent: the sphere's radius plus a margin
+        const back = s.radius + 60; // the light sits this far behind the bounds centre, along the aim
+        l.target.position.copy(s.center);
+        l.position.copy(s.center).addScaledVector(dir, -back);
+        if (cam.right !== r) {
+          cam.left = -r;
+          cam.right = r;
+          cam.top = r;
+          cam.bottom = -r;
+          cam.near = 1;
+          cam.far = 2 * s.radius + 150; // the sphere's far edge sits at back + radius = 2·radius + 60, inside this
+          cam.updateProjectionMatrix();
+        }
+        l.target.updateMatrixWorld();
+        return;
+      }
+      // empty or degenerate scene: fall through to the camera-focus default
+    }
+    // the three.js target stays on what the camera looks at, so the shadows follow it
     const focus = cameraFocus(gameCameras.get(this.tree!) ?? null, new THREE.Vector3());
     l.target.position.copy(focus);
     l.position.copy(focus).addScaledVector(dir, -60);
-    const cam = l.shadow.camera;
     const r = this.shadowRange;
     if (cam.right !== r) {
       cam.left = -r;

@@ -127,11 +127,13 @@ Landed upstream: see the dispositions block at the top (draum-net `4a44414`).
 
 ## C. Feature requests for draum engine dev
 
-1. **Shadow focus control for big arenas** — the light shadow box follows `cameraPos + forward×12`
-   with default `shadowRange 20`; an isometric arena camera put that focus point *off the island*, and
-   the far half lost all shadows (gap swung around with Q/E orbit). rounds3d patched with
-   `shadowRange: 50` per game. Better engine answers: derive the range from scene bounds, or accept a
-   `shadowFocus`/`shadowRadius` override. This bit us once and will bite every arena game.
+1. **Shadow focus control for big arenas** — **landed 2026-12-16 as `shadowAutoRange`** (engine, in-tree per C1).
+   A flag on `DirectionalLight3D`: the engine measures the scene's shadow-relevant bounds (the visible meshes that
+   cast or receive shadows — parked props and non-casting scenery left out) and fits + centres the shadow box on
+   them, so the whole play space stays shadowed from any camera angle with no hand-guessed range. rounds3d adopts it
+   (replacing its `shadowRange: 50`); gated by its `playtests/shadows.test.js`. The original pain: the box followed
+   `cameraPos + forward×12` with default `shadowRange 20`, so an isometric arena camera put the focus point *off the
+   island* and the far half lost all shadows (gap swung around with Q/E orbit).
 2. **Optional bloom/post-FX toggle** — emissive materials currently read flat; tracer/explosion VFX
    would pop much harder with a cheap bloom pass behind a scene flag. **Re-triaged 2026-12-16
    (build-ahead, D9): plugin-eligible, NOT engine-internal** — the engine's `ScreenEffect` runs a
@@ -173,7 +175,7 @@ Landed upstream: see the dispositions block at the top (draum-net `4a44414`).
 | Unconsumed phase flag | `round_start` set a "snap once" flag nothing cleared → every client snapshot hard-snapped actors at 20Hz for the whole round. Consume one-shot flags where they fire. |
 | High-water masks regression | a diag max filled during the lobby passed a gate that should have proven combat behavior — count high-waters only in the phase under test. |
 | Index-keyed pooled views | matching pooled visuals by list index warps them map-wide on any reorder; key by id, snap-on-assign, smooth-tracked. |
-| Camera-focus shadow drift | engine centers shadow boxes on a camera-derived point; big arenas need explicit range/focus (see C-1). |
+| Camera-focus shadow drift | engine centers shadow boxes on a camera-derived point; big arenas need explicit range/focus. **Fixed by `shadowAutoRange` (C-1, 2026-12-16)** — fit the box to the scene's shadow-relevant bounds. |
 | Material array invisibility | assigning `mesh.material = [m]` without geometry groups silently deletes the mesh (three.js trap). |
 | HUD key/pointer traps | engine re-enables pointer events only on buttons/`.interactive`, and preventDefaults action keys — inputs need both fixes or they're click-dead/typing-eaten. |
 | Letterbox HUD units | client px ≠ view units under stage scaling; map through the canvas rect. |
