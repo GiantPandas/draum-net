@@ -49,8 +49,9 @@ export const sounds = {
   die: [0.35, , 480, 0.006, 0, 0.17, , 1, -1.5, , -240, 0.02, , , , , , 0.55, , 2000],
   // explosive detonation: low weight thump without the old 460ms swell
   boom: [0.45, , 200, 0.004, 0, 0.16, , 1, -3, , -120, 0.02, , 0.03, , , , 0.5, , 1800],
-  // block catch: a tight metallic tok — the round stuck
-  catch: [0.42, , 950, 0.002, 0.015, 0.05, 1, 1.2, , , -120, 0.004, , , , , , 0.6, , 4500],
+  // block catch: the reward clang — a metallic ring (was a 67ms tok; author 2026-12-16 asked for
+  // "a clang sound for a successful block"). Sits in the sting band on purpose: it is the payoff.
+  catch: [0.5, , 1350, 0.002, 0.04, 0.14, 1, 1.1, , , -70, 0.004, , 0.03, , , , 0.65, , 5200],
   // bubble activation: a pressurised pop falling into place
   block: [0.45, , 600, 0.002, 0, 0.08, , 1, -4, , -350, 0.008, , 0.02, , , , 0.65, , 3000],
   // stings: musical, unchanged — they sit just above combat sounds by design
@@ -59,4 +60,7 @@ export const sounds = {
   pick: [0.5, , 660, , 0.02, 0.12, 1, 1.5, , , 880, 0.04],
   // magazine refill: a dry mechanical clack
   reload: [0.42, , 380, 0.002, 0.01, 0.05, , 1, -2, , -140, 0.006, , 0.02, , , , 0.6, , 2200],
+  // round striking a wall/pillar: a quiet 26ms click (author 2026-12-16: impacts were silent).
+  // Deliberately the softest sound in the game — ricochets fire it per bounce under autofire.
+  tick: [0.25, , 800, 0.001, 0, 0.025, , 1, , , -250, 0.003, , 0.06, , , , 0.35, , 5000],
 };

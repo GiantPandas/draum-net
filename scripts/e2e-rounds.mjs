@@ -293,8 +293,9 @@ try {
   });
   const padStart = await pad.page.evaluate(() => window.__rounds3d.positions?.[0]);
   // left stick right (lx+) + fire trigger (rt) held ~0.3s: movement integrates and the magazine
-  // drains, but the run stays well inside the island — spawns sit on a ring at r=8.5 of a r=12
-  // island, so a 0.3s hold (~2.4u worst case outward) cannot walk off the rim into a ring-out
+  // drains, but the run stays well inside the island — spawns sit on a ring at r≈12.75 of an r≈18
+  // island (since the ×1.5 arena scale-up), so a 0.3s hold (~2.4u worst case outward) cannot walk
+  // off the rim into a ring-out
   // death (a dead player freezes aim0 → both aim reads identical → a phantom swing failure).
   await pad.page.evaluate(() => { window.__gpad.axes[0] = 1; window.__gpad.buttons[7].value = 1; });
   await new Promise((r) => setTimeout(r, 300));

@@ -10,15 +10,15 @@
       true
     ],
     [
-      "Bob traveled 12.86u under authority integration",
+      "Bob traveled 12.50u under authority integration",
       true
     ],
     [
-      "authority fired bullets (bulletsFired=28)",
+      "authority fired bullets (bulletsFired=34)",
       true
     ],
     [
-      "Bob mirrors bullets in snapshots (maxBulletsSeen=6)",
+      "Bob mirrors bullets in snapshots (maxBulletsSeen=7)",
       true
     ],
     [
@@ -34,7 +34,7 @@
       true
     ],
     [
-      "card picks applied to builds ({\"1\":[\"moonboots\",\"vengeance\"]})",
+      "card picks applied to builds ({\"1\":[\"moonboots\",\"extrahealth\"]})",
       true
     ],
     [
@@ -118,7 +118,7 @@
       true
     ],
     [
-      "pad left stick moves and trigger fires (2.00u, bullets=4)",
+      "pad left stick moves and trigger fires (0.93u, bullets=4)",
       true
     ],
     [
@@ -188,11 +188,11 @@
       "builds": {
         "1": [
           "moonboots",
-          "vengeance"
+          "extrahealth"
         ]
       },
       "kills": 3,
-      "bulletsFired": 28,
+      "bulletsFired": 34,
       "maxBulletsSeen": 0,
       "seesBaseline": 0,
       "caught": 0,
@@ -203,21 +203,21 @@
       "of": 3,
       "lv": "ring",
       "movedFrom": [
-        7.85,
-        3.25
+        11.78,
+        4.88
       ],
       "positions": {
         "0": [
-          10.18,
-          6.33
+          8.72,
+          7.63
         ],
         "1": [
-          5.39,
-          10.47
+          10.13,
+          15.01
         ],
         "2": [
-          -3.25,
-          7.85
+          -4.88,
+          11.78
         ]
       },
       "spect": null,
@@ -233,8 +233,8 @@
       "warpMax": 0,
       "interpMax": 0,
       "movedPath": {
-        "0": 44.87,
-        "1": 43.45
+        "0": 55.02,
+        "1": 53.29
       },
       "sandbox": false,
       "dummies": 0,
@@ -256,12 +256,12 @@
       "builds": {
         "1": [
           "moonboots",
-          "vengeance"
+          "extrahealth"
         ]
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 6,
+      "maxBulletsSeen": 7,
       "seesBaseline": 2,
       "caught": 0,
       "blocks": 0,
@@ -271,21 +271,21 @@
       "of": 3,
       "lv": "ring",
       "movedFrom": [
-        3.25,
-        7.85
+        4.88,
+        11.78
       ],
       "positions": {
         "0": [
-          10.18,
-          6.33
+          8.72,
+          7.63
         ],
         "1": [
-          5.39,
-          10.47
+          10.13,
+          15.01
         ],
         "2": [
-          -3.25,
-          7.85
+          -4.88,
+          11.78
         ]
       },
       "spect": false,
@@ -314,19 +314,19 @@
       "youId": 2,
       "connected": true,
       "memberCount": 3,
-      "phase": "end",
-      "roundN": 3,
+      "phase": "menu",
+      "roundN": 0,
       "wins": {},
       "hp": {},
       "builds": {
         "1": [
           "moonboots",
-          "vengeance"
+          "extrahealth"
         ]
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 3,
+      "maxBulletsSeen": 0,
       "seesBaseline": 3,
       "caught": 0,
       "blocks": 0,
@@ -336,23 +336,10 @@
       "of": 3,
       "lv": "ring",
       "movedFrom": [
-        -3.25,
-        7.85
+        -4.88,
+        11.78
       ],
-      "positions": {
-        "0": [
-          10.18,
-          6.33
-        ],
-        "1": [
-          5.39,
-          10.47
-        ],
-        "2": [
-          -3.25,
-          7.85
-        ]
-      },
+      "positions": null,
       "spect": true,
       "talkers": {},
       "cos": {

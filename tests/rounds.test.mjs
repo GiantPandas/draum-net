@@ -191,7 +191,7 @@ test('sound table stays normalized and bloom-free', async () => {
   const { soundTableProblems } = await import('../games/rounds3d/vendor/features/sounds/index.js');
   // warnAbove 0.6: param0 above that at the game's play volumes (~0.5) is unnormalized territory
   assert.deepEqual(soundTableProblems(sounds, 0.6), []);
-  const combat = ['shoot', 'hit', 'die', 'boom', 'block', 'catch', 'reload'];
+  const combat = ['shoot', 'hit', 'die', 'boom', 'block', 'catch', 'reload', 'tick'];
   for (const name of combat) {
     const p = sounds[name];
     // slide (param 8) must never be positive: that is the rising chirp that read as "bloomy"
@@ -199,8 +199,11 @@ test('sound table stays normalized and bloom-free', async () => {
     // deltaSlide (param 9) likewise
     assert.ok(!(p[9] > 0), `sounds.${name} has a positive deltaSlide (${p[9]}) — accelerating chirp`);
   }
-  // die stays deliberately quieter than every other sound's buffer volume (it also plays at a
-  // lower call volume; both layers normalize together)
-  assert.ok(sounds.die[0] < Math.min(...combat.filter((n) => n !== 'die').map((n) => sounds[n][0])),
-    'sounds.die must stay the quietest combat sound');
+  // die stays deliberately quieter than every loud combat sound (it also plays at a lower call
+  // volume; both layers normalize together) — except tick, the deliberate wall-click floor below it
+  const loud = combat.filter((n) => n !== 'die' && n !== 'tick');
+  assert.ok(sounds.die[0] < Math.min(...loud.map((n) => sounds[n][0])),
+    'sounds.die must stay the quietest loud combat sound');
+  // and the impact click stays quieter still: ricochets fire it per bounce under autofire
+  assert.ok(sounds.tick[0] < sounds.die[0], 'sounds.tick must sit below die — it is per-bounce');
 });

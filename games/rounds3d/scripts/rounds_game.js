@@ -954,7 +954,7 @@ export class RoundsGame extends Node3D {
     b.th = R2(b.dmg / WEAPON.dmg);           // …and the look follows: a vengeance return reads heavier mid-air
     b.pr = true;                      // kind bit 16: hot-gold tracer — "that is MY round, coming back"
     this.diag.caught += 1;
-    this.tree.playSound('catch', { at: [px, py, pz], volume: 0.45 });
+    this.tree.playSound('catch', { at: [px, py, pz], volume: 0.6 }); // the clang is the reward — sting band on purpose
     this.vfx?.impact(px, py, pz, '#9fd8ff', 4); // shield-blue catch sparks at the stop point
     const actor = this._actorFor(id);
     if (actor) actor.recoil(); // every tab sees where it stuck and which way it flew: sparks + tok at the catch, pop of the relaunch
@@ -970,6 +970,7 @@ export class RoundsGame extends Node3D {
     const col = (kb & 16) ? PARRY_COLOR : kindColor(kb & 7);
     const n = big ? Math.round(5 * (b.th ?? 1)) + 3 : 2;
     this.vfx.impact(b.x, b.y, b.z, col, n);
+    this.tree.playSound('tick', { at: [b.x, b.y, b.z], volume: 0.5 }); // impacts were silent — every chip clicks
     this.diag.chips = (this.diag.chips ?? 0) + 1; // QA hook: harnesses prove the pops fire
     // client tabs never simulate bullets — the chip rides as an authoritative fact (additive event
     // kind, invariant 6: old peers ignore it) so every tab renders the identical pop
@@ -1057,7 +1058,7 @@ export class RoundsGame extends Node3D {
       }
       b.life -= dt;
       // cull bullets that left the arena: tracers drifting over the void read as debris
-      if (b.x * b.x + b.z * b.z > 900 || b.life <= 0) b.dead = true;
+      if (b.x * b.x + b.z * b.z > 1296 || b.life <= 0) b.dead = true; // world bound 36u: every arena's farthest satellite sits inside it (fortress ~30.5u since the ×1.5 scale-up)
     }
     if (this.bullets.some((b) => b.dead)) this.bullets = this.bullets.filter((b) => !b.dead);
   }
@@ -1550,8 +1551,12 @@ export class RoundsGame extends Node3D {
         break;
       }
       case 'chip': {
-        // pillar ricochet/death pop — color + count computed authority-side, rendered verbatim everywhere
-        if (typeof msg.x === 'number') this.vfx?.impact(msg.x, msg.y ?? 0, msg.z, msg.col, msg.n);
+        // pillar ricochet/death pop — color + count computed authority-side, rendered verbatim everywhere;
+        // the click travels with it so client tabs hear impacts too (clients never simulate bullets)
+        if (typeof msg.x === 'number') {
+          this.vfx?.impact(msg.x, msg.y ?? 0, msg.z, msg.col, msg.n);
+          this.tree.playSound('tick', { at: [msg.x, msg.y ?? 0, msg.z], volume: 0.5 });
+        }
         break;
       }
       case 'block': {
@@ -1567,7 +1572,7 @@ export class RoundsGame extends Node3D {
         // along the relaunch direction, recoil on the parrier — all from authoritative coords
         if (typeof msg.x === 'number') {
           this.vfx?.impact(msg.x, msg.y ?? 0, msg.z, '#9fd8ff', 4);
-          this.tree.playSound('catch', { at: [msg.x, msg.y ?? 0, msg.z], volume: 0.4 });
+          this.tree.playSound('catch', { at: [msg.x, msg.y ?? 0, msg.z], volume: 0.55 });
           const dx = Number.isFinite(msg.dx) ? msg.dx : Math.sin((this.pstate.get(msg.by)?.yaw ?? 0));
           const dz = Number.isFinite(msg.dz) ? msg.dz : Math.cos((this.pstate.get(msg.by)?.yaw ?? 0));
           this.vfx?.muzzle(msg.x + dx * 0.3, msg.y ?? 0, msg.z + dz * 0.3, dx, dz, '#fff3c4');

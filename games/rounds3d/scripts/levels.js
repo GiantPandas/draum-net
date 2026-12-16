@@ -108,6 +108,35 @@ export const LEVELS = [
   },
 ];
 
+// Author ask 2026-12-16: "scale the arenas up about 50% — a little more room to run around and dodge."
+// One normalization pass at module load scales the runnable space ×1.5: island radius, pillar
+// positions AND sizes (uniform keeps every clearance proportional — spawn-slot-to-wall margins,
+// lane widths, cover distances), and spawn-ring radii. Satellites are the exception: the edge gap
+// must stay inside one jump (MAX_JUMP_GAP), so their centers scale in direction but any gap wider
+// than SAT_GAP_MAX is clamped back in — a uniformly scaled satellite ring becomes unreachable
+// scenery. Sizes never change; only the floor plan grows.
+const ARENA_SCALE = 1.5;
+const SAT_GAP_MAX = 4.0; // unit grammar allows MAX_JUMP_GAP (4.5); keep margin under it
+{
+  const r2 = (v) => Math.round(v * 100) / 100;
+  for (const lv of LEVELS) {
+    lv.island.r = r2(lv.island.r * ARENA_SCALE);
+    for (const p of lv.pillars) {
+      p.x = r2(p.x * ARENA_SCALE); p.z = r2(p.z * ARENA_SCALE);
+      p.hw = r2(p.hw * ARENA_SCALE); p.hd = r2(p.hd * ARENA_SCALE);
+    }
+    for (const s of lv.sats) {
+      s.x = r2(s.x * ARENA_SCALE); s.z = r2(s.z * ARENA_SCALE);
+      const d = Math.hypot(s.x - lv.island.x, s.z - lv.island.z);
+      if (d - s.r - lv.island.r > SAT_GAP_MAX) {
+        const nd = lv.island.r + s.r + SAT_GAP_MAX; // pull toward the island, direction kept
+        s.x = r2(lv.island.x + ((s.x - lv.island.x) / d) * nd);
+        s.z = r2(lv.island.z + ((s.z - lv.island.z) / d) * nd);
+      }
+    }
+  }
+}
+
 /** Even ring of n spawn points at radius r (same generator the original SPAWNS approximated). */
 export function spawnRing(r, n = 8) {
   const out = [];
@@ -120,9 +149,10 @@ export function spawnRing(r, n = 8) {
 
 const SPAWN_RADII = { ring: 8.5, crossfire: 7.5, maze: 8.5, highlands: 5.2, fortress: 9.5, quarry: 5.5 };
 
-/** Fill in each level's spawn ring once at module load (data stays declarative above). */
+/** Fill in each level's spawn ring once at module load (data stays declarative above; radii scale
+ *  with ARENA_SCALE so slots keep their proportional distance from the rim). */
 for (const lv of LEVELS) {
-  if (lv.spawns === null) lv.spawns = spawnRing(SPAWN_RADII[lv.id] ?? 8);
+  if (lv.spawns === null) lv.spawns = spawnRing((SPAWN_RADII[lv.id] ?? 8) * ARENA_SCALE);
 }
 
 export const levelById = (id) => LEVELS.find((l) => l.id === id) ?? LEVELS[0];

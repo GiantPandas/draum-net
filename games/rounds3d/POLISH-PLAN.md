@@ -50,6 +50,12 @@ pillars, spawn ring per level; `level.js` exposes the live footprint as bindings
       clients adopt `lv` with the same clamp-on-receipt discipline as match settings
 - [x] e2e: sandbox boots on `?level=quarry` (non-default proves the swap end-to-end), authority and
       client mirror the same `lv` value
+- [x] ×1.5 arena scale-up (author ask 2026-12-16: "more room to run around and dodge"): one
+      normalization pass in levels.js scales island/pillars/spawn radii uniformly — clearances stay
+      proportional — while satellite centers clamp their edge gap back under one jump (uniform scaling
+      would make them unreachable scenery). The bullet world bound went 30u → 36u with it (Fortress's
+      farthest sat sits ~30.5u out). Unit grammar tests (jump gaps, pillars on-island, slot overlap)
+      validate every level after the pass; probe-proven live on The Ring
 - [x] Test-range arena picker (author ask 2026-12-16): panel select swaps the practice ground live —
       geometry + physics bindings flip via `_swapSandboxLevel`, every member re-seats on the new spawn
       ring (`_home` follows so dummy respawns stay on-island), stale airborne state and bullets clear,
@@ -283,6 +289,12 @@ Spawned per tab from authoritative facts; nothing FX-related ever rides client�
       swell. Combat eff peaks ~0.20-0.21, stings unchanged above them. A unit test now pins the
       discipline: no positive slide/deltaSlide on combat sounds, nothing unnormalized (param0 > 0.6),
       die stays the quietest buffer in the set
+- [x] Wall-impact click + block clang (author 2026-12-16: "bullet impacts were silent… a clang for a
+      successful block"): new `tick` — a quiet 26ms click the authority plays on every pillar chip
+      and ricochet, and client tabs hear it riding the same additive `chip` event (they never
+      simulate bullets); deliberately the softest sound in the game since ricochets fire it per
+      bounce under autofire. `catch` grew from a 67ms tok into a 182ms metallic ring at sting-band
+      loudness (call volumes 0.45→0.6 / 0.4→0.55) — the parry payoff now announces itself
 - [x] New `boom` sound for explosions (normalized, positional on client tabs via event coords)
 - [ ] Poison tick: very soft wet blip, throttled to 1/s per victim (both tabs infer from HP drops)
 
