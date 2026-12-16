@@ -26,6 +26,9 @@ Rules (same invariants as the core, AGENTS.md):
    authority-first validation as game messages (versioned via the core protocol helpers).
 4. **Plain diagnostics** — `diag` must be serializable; harnesses read it through `page.evaluate`.
 5. **Dispose cleanly** — closing connections/timers so a room teardown leaks nothing.
+6. **Callbacks live on both sides** — opts may override, but the documented default is the game
+   object (`game.onStatus`, …): a callback that never fires is invisible unless a gate asserts it
+   (PLAN.md phase-3 bug 4: voice status sat silently dead until the talk-relay gate caught it).
 
 ## Using one in a game
 
@@ -43,6 +46,10 @@ resolved relatively inside vendor (`../net/index.js` after sync).
 
 | Feature | What it adds | Status |
 | --- | --- | --- |
-| `voice` | push-to-talk proximity voice: pair lifecycle, mic gating, gain by distance | in progress (friendslop port) |
-| `controller` | accelerated movement model (accel/friction/max-speed) for authority integration | planned |
-| reconnect tickets, rate limits/queue caps, chat | phase 4 hardening + extras | planned |
+| `voice` | push-to-talk proximity voice over native WebRTC: pair lifecycle, mic gating, PTT/mute, RMS speaking edges, HRTF gain by distance | landed — gate green (`test:e2e:voice`) |
+| `controller` | friendslop motor model (exponential velocity approach, tiers, gravity/jump) for authority integration; pure math | landed — unit-tested |
+| `chat` | sanitized, rate-limited, sender-stamped room chat with a bounded join backlog (`AuthorityChat`, not an attach function — the game owns the wire) | landed — gate green (`test:e2e`) |
+
+Reconnect tokens, ping/RTT and stale-input expiry are **core bridge** behavior (packages/net), not
+plugins — safety applies to every game. Remaining ideas: particles-as-events on authority coordinates,
+HUD store pattern (Mavon ports that earn their place).

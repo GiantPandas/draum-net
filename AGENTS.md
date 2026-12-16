@@ -43,11 +43,13 @@ Code under `packages/net` must stay browser-safe (no node APIs): it runs inside 
 
 ```bash
 npm run sync && npm test && npm run check   # after any change to the package or a game
-npm run test:e2e                            # the real proof: tabs join, move, collect, resync
+npm run test:e2e                            # the real proof: tabs join, move, collect, resync, reconnect
+npm run test:e2e:voice                      # mic synth, pair connect, audio flow, PTT gate, talk relay
+npm run test:load                           # 8-tab soak; LOAD_SOAK_MS=600000 for the 10-minute acceptance
 ```
 
-`test:e2e` launches headless Chromium through the draum checkout (`DRAUM_DIR`, default `../draum`).
-It is the acceptance gate for phases 1–3; treat a red e2e as a stopped release.
+`test:e2e*` and `test:load` launch headless Chromium through the draum checkout (`DRAUM_DIR`,
+default `../draum`). They are the acceptance gates; treat a red gate as a stopped release.
 
 ## Sharp edges
 

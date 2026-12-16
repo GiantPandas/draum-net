@@ -370,10 +370,19 @@ live Pages deploy.
 
 ### Phase 4 — hardening + tooling polish
 
-Rate limits and queue caps everywhere (msg-rate cap, seq dedup/lookahead and the send gate landed
-with the plugin work; remaining: reconnect tokens, ticket auth); protocol versioning test matrix;
-bot load test (8 bots, tick-cost report); cross-peer traces in `mp playtest`; Mavon-pattern ports
-that earn their place (particles-as-events, HUD store).
+Landed 2026-12-16: **reconnect tokens** (seat reservation + welcome token, session storage keeps a
+refresh in the same seat; score continuity is game-side), **ping/RTT telemetry** (bridge-owned
+ping/pong, `client.rtt()`, HUD readout), **chat plugin** (sanitize, per-sender token bucket,
+authority-stamped relay, bounded backlog), **coin respawn coordinates** (audit 4), **pure rules
+module + unit lane** (audit 8, substituted for a draum-playtest fixture — plain-node tests beat
+browser fixtures for decision code), **ping HUD** (audit 10), **talk-indicator relay**, and the
+**8-tab load gate** (`npm run test:load`; default 15 s soak, `LOAD_SOAK_MS` for the 10-minute
+acceptance).
+
+Remaining: the 10-minute soak result (running); ticket auth for hello (tokens guard seats only —
+names are still unauthenticated claims); protocol versioning test matrix; tick-cost report inside
+the load gate; cross-peer traces in `mp playtest`; Mavon-pattern ports that earn their place
+(particles-as-events on the respawn coordinates, HUD store).
 
 **Accept:** 8-bot soak run stable for 10 minutes; `mp playtest` output readable enough for an agent
 to debug a gameplay bug without a browser.
@@ -415,12 +424,13 @@ Explicitly skipped: node deploy mode (contradicts the no-server identity), synce
 (violates invariant 5 — bursts must be triggered by authority events and stay local), client-side
 physics as truth (invariant 2).
 
-Status 2026-12-16: items **1, 2, 3, 5, 6 and 7 landed** — stale-input expiry in the bridge (`freshInput`,
-stalled tabs decelerate to rest; room hardening finally unit-tested), coin sound in coin-rally with
-an e2e assertion on the local playSound call, pad bindings + doc notes (new-game.md "Engine extras"
-now also covers camera patterns), physics-authority sharp edge in AGENTS.md, hot-reload edge in
-AGENTS.md. Remaining: 4 (event coordinates + random respawn — needs coin positions in snapshots),
-8 (starter playtest lane), 9–10 (chat design input, ping HUD).
+Status 2026-12-16: **all ten items landed or substituted** — 1 stale-input expiry (bridge, unit-tested),
+2 coin sound + e2e assertion, 3 pad bindings + doc notes, 4 respawn coordinates (authority-chosen
+spots, `{kind:'respawn', coin, x, z}` + coin positions in snapshots), 5 camera patterns (doc note),
+6 physics-authority edge (AGENTS.md), 7 hot-reload edge (AGENTS.md), 8 pure rules module with a
+plain-node unit lane (`tests/rules.test.mjs` — substituted for the draum-playtest fixture because
+decision code should not need a browser), 9 chat plugin beyond the checklist (rate buckets, backlog,
+sender stamping), 10 ping HUD + talk-indicator relay.
 
 ### Phase 5 — options (decide with real games in hand)
 Node deploy mode (draum core in Node, or Chromium-in-Docker on Render); soft local prediction (D4 v1);
