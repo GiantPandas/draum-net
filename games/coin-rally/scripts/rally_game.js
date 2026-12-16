@@ -194,7 +194,9 @@ export class RallyGame extends Node3D {
     this._integrate(this._actorFor(0), [sv.x, sv.y], dt);
     for (const id of this.members.keys()) {
       if (id === 0) continue;
-      const input = this.host.room.members.get(id)?.lastInput;
+      // a stalled tab goes null → move [0,0]: it decelerates to rest instead of sliding on its
+      // last input forever (friendslop expires movement at 250 ms)
+      const input = this.host.room.freshInput(id);
       this._integrate(this._actorFor(id), moveVector(input?.move), dt);
     }
 

@@ -10,7 +10,7 @@
       true
     ],
     [
-      "Bob moved 9.40u from his spawn under authority integration",
+      "Bob moved 9.63u from his spawn under authority integration",
       true
     ],
     [
@@ -64,8 +64,8 @@
           -8
         ],
         "1": [
-          -1.1891283406454276,
-          5.370771532491295
+          0.9061779170326718,
+          5.24727681159351
         ]
       },
       "coinsCollected": 10,

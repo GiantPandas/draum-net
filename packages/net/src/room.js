@@ -27,7 +27,7 @@ export class AuthorityRoom {
   _accept(conn) {
     const entry = {
       id: this.nextId++, name: null, peerId: conn.peer, conn,
-      lastInput: null, lastSeq: -1, rateN: 0, rateT: Date.now(),
+      lastInput: null, lastSeq: -1, lastInputAt: 0, rateN: 0, rateT: Date.now(),
     };
     const attach = () => {
       this.members.set(entry.id, entry);
@@ -55,6 +55,7 @@ export class AuthorityRoom {
             entry.lastSeq = seq;
           }
           entry.lastInput = msg;
+          entry.lastInputAt = Date.now();
           return;
         }
         this.onMessage?.(entry.id, msg);
@@ -79,6 +80,14 @@ export class AuthorityRoom {
     const out = new Map();
     for (const m of this.members.values()) out.set(m.id, m.peerId);
     return out;
+  }
+
+  /** The latest input only if it arrived within maxAgeMs — a stalled tab must not slide on its
+   *  last input forever (friendslop expires movement at 250 ms). Null when missing or stale. */
+  freshInput(id, maxAgeMs = 250) {
+    const entry = this.members.get(id);
+    if (!entry?.lastInput) return null;
+    return Date.now() - entry.lastInputAt <= maxAgeMs ? entry.lastInput : null;
   }
 
   _send(member, text) {
