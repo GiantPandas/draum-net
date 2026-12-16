@@ -1,88 +1,89 @@
-# Handoff: upstream draum-net work (as of commit d7c38fd, 2026-12-16)
+# Handoff: upstream draum-net work (as of commit 1e1d2d6, 2026-12-16)
 
 Written by the template session so this clone can catch up. The upstream repo is
-`github.com/GiantPandas/draum-net`; this folder shares its history. **Verified at d7c38fd: one
-trivial conflict — `package.json` scripts (resolution below; AGENTS.md auto-merges). Everything
-else merges clean.**
+`github.com/GiantPandas/draum-net`; this folder shares its history. **Verified at 1e1d2d6: two
+trivial conflicts — `package.json` scripts and `README.md` (resolutions below). Everything else
+auto-merges.** Upstream gates at this commit: 32/32 unit, mp check clean, coin-rally e2e 16/16,
+voice e2e 9/9, 8-tab load gate green (default soak; the 10-minute acceptance run was in flight when
+this was written — results land in `load-result.json` upstream).
 
 ## How to catch up
 
 ```bash
-git pull origin main     # conflicts in package.json only; then:
+git pull origin main     # two conflicts; resolve as below, then:
 npm run sync             # refresh games/*/vendor from the updated packages/
 npm test && npm run check
 ```
 
 **package.json conflict resolution** — both sides edited `scripts`. Keep ALL of these:
 - `"dev"`: keep **yours** (`draum dev games/rounds3d`) — that's this repo's game.
-- add upstream's `"test:e2e:voice": "node ../draum/node_modules/tsx/dist/cli.mjs scripts/e2e-voice.mjs"`.
+- add upstream's `"test:e2e:voice"` and `"test:load"` scripts (both borrow `../draum`'s tsx).
 - everything else is identical; don't drop your `test:e2e:rounds`.
 
-## What landed upstream (all green: 11/11 unit tests, mp check clean, coin-rally e2e 10/10)
+**README.md conflict resolution** — keep **your** rewrite entirely (it's this repo's identity); then
+re-apply three upstream additions to it:
+1. layout table: add a row `packages/features/` — "opt-in plugins: `voice`, `controller`, `chat` — games import only what they use".
+2. commands block: add `npm run test:e2e:voice # two-tab voice gate (synth mics)` and `npm run test:load # eight-tab soak (LOAD_SOAK_MS=600000 = 10-minute acceptance)`.
+3. URL-params paragraph: append "Voice testing adds `&voice=1` (auto-enable) and `&talk=1` (force the PTT gate open)."
 
-### 1. Plugin system — `packages/features/`
-Optional capabilities as opt-in modules; core stays minimal. `npm run sync` copies every feature
-folder into each game's `vendor/features/<name>/`; `mp check` verifies byte-freshness. The contract
-(games import only what they use) is in `packages/features/README.md`. Import path from a feature:
-`../../net/index.js` (resolved inside `vendor/`).
+## What landed upstream since d7c38fd (adopt in any order)
 
-### 2. Controller plugin — `packages/features/controller/`
-Friendslop's `motor()` movement model, ported as pure math (`createBody`, `stepBody`, unit-tested):
-- exponential approach toward the input target (`approach: 18`/s — no separate accel/friction),
-- diagonals normalized (two keys never faster), speed tiers walk/sprint/crouch,
-- optional camera-relative input (`yawRelative: true` + `input.yaw`), optional gravity + edge-triggered jump.
-Coin Rally adopted it: see `games/coin-rally/scripts/rally_game.js` `_integrate` and the `MOVE`
-tuning in `level.js`. **For rounds3d:** swap your authority integration to `stepBody` (gravity 0 for
-flat arenas); projectile physics is untouched by this — it only models player locomotion.
+### 1. Reconnect tokens — core bridge (`packages/net/src/{room,index}.js`)
+Disconnected seats are **reserved for 30 s**; the welcome message carries a fresh per-connection
+token, `joinGame` saves it in sessionStorage and offers it with the next hello — a refresh reclaims
+the **same member id** (e2e-proven: Bob reloads mid-room and comes back as member 1). Two adoption
+rules for rounds3d's glue:
+- the authority's welcome must carry `token: member.token` — the bridge cannot stamp game-built messages;
+- `_onPeerJoin(member, { resumed })` should restore what the game tracks per seat. Coin-rally
+  restores score via a departed-seat memory (`leftMembers`, cleared on round reset); position resets
+  to spawn — honest for a tab that was gone. Wrong/missing tokens join fresh; never hijack.
 
-### 3. Authority hardening — `packages/net/src/room.js`
-Friendslop's abuse checklist, ported: 160 msg/s per-connection rate cap (drops excess, never closes),
-input seq dedup + bounded lookahead (+240), backpressure send gate (skips sends when a channel is
->128 KB behind). No game changes needed.
+### 2. Ping/RTT telemetry — core bridge
+Sessions ping once a second automatically; the authority answers pongs inside `room.js`; telemetry
+never surfaces as game messages. Clients read `client.rtt()` (ms, null until first pong) — coin-rally
+refreshes a HUD readout once per second in `_tickClient`. Free to adopt, zero glue.
 
-### 4. New core API — `packages/net/src/{index,transport}.js`
-- `hostGame()` returns `peers()` (member id → broker peer id) and `connect(peerId)` (direct data
-  connection to a member). `joinGame()` returns `connect(peerId)` too; its `close()` destroys the peer.
-- `netConfig()` exposes the active ICE overrides (site `config.json`) for anything building its own
-  `RTCPeerConnection` — the voice plugin uses this.
+### 3. Chat plugin — `packages/features/chat/`
+The friendslop protections checklist as a module: `sanitizeChat` (control/zero-width glyphs, length
+cap), `AuthorityChat({ broadcast })` with a per-sender token bucket (burst 5, ~50/min sustained,
+silent drops) that **stamps the sender** from the routing member id, plus a bounded backlog. Game
+glue: route `{t:'chat'}` through `chat.route(id, name, text)`; send `{t:'chatBacklog', messages}`
+after each welcome; render via `chatLine()` + textContent only (coin-rally `_renderChat`/`_sendChat`).
+Unit-tested; e2e proves relay-to-authority and the join backlog.
 
-### 5. Voice plugin — `packages/features/voice/` — LANDED AND GREEN (commit c159aaa)
-Push-to-talk proximity voice, ready to adopt. Architecture (PLAN.md D7): **native WebRTC audio** —
-the browser does Opus/jitter/playout; no codec workers, no packet relay. Signaling rides the
-existing room channel: `{t:'voice', to, data}` with the authority stamping `from` (never dial new
-PeerJS connections for signaling — inbound conns from a room peer would be accepted as new members).
+### 4. Talk indicators — voice plugin addition
+`onSpeaking(speaking)` fires on RMS-gate **edges** only; coin-rally relays them through the authority
+like chat (`{t:'talk'}`, stamped, echo suppressed to the speaker) and marks 🎤 in the score list.
+Also fixed: plugin callbacks now resolve from the game object when not given in opts — `onStatus`/
+`onSpeaking` passed on the game argument were silently dead before (PLAN.md phase-3 bug 4; every
+passed callback needs a gate that proves it fired).
 
-What you get from `attachVoice(game, opts)`: pair lifecycle on range (hysteresis), PTT `V` / mute `M`
-gating at the media layer (`track.enabled`), blur releases PTT, RMS speaking detection with hangover,
-HRTF proximity panner fed from snapshot positions, plain-serializable `diag` for harnesses.
+### 5. Respawn coordinates + pure rules — audit items 4 and 8
+Taken coins return after 5 s at an **authority-chosen spot** (`pickRespawnSpot`: uniform in-field,
+≥2.5u clear of live players and other coins), announced as `{t:'event', kind:'respawn', coin, x, z}`;
+coin snapshots carry coordinates so late joiners see the current layout. Decision code lives in
+`games/coin-rally/scripts/rules.js` — no engine/DOM/net — under `tests/rules.test.mjs`. **Pattern to
+copy for rounds3d:** pickups/hits/targeting belong in a pure module with seeded-rng unit tests; the
+e2e then proves wiring, not arithmetic.
 
-**Adoption for rounds3d — copy coin-rally's glue exactly** (`games/coin-rally/scripts/rally_game.js`):
-- `_attachVoice()`: implements the game contract (`sendVoice`, `getRoster`, `getMyId`,
-  `getPositions`, `onStatus`) + HUD enable button; test params `?voice=1&talk=1`.
-- `_onMessage` (authority side): stamp `from: 0` on your own voice sends, and deliver `to === 0`
-  straight into `this.voice.handle(id, msg.data)` — the host is member 0 and has no room channel.
-- `_onServerMessage` (client side): route `{t:'voice'}` messages into `this.voice.handle(msg.from, msg.data)`.
-Gate: `npm run test:e2e:voice` (synthesized mics — headless Chromium has **no getUserMedia at all**;
-the harness proves pairing, audio flow and PTT collapse). Note the gate runs against coin-rally,
-which this repo kept; your rounds3d adoption is proven by its own e2e tab params.
+### 6. Load gate — `npm run test:load`
+`scripts/e2e-load.mjs`: authority + 7 staggered bot clients, soaks the full table (default 15 s,
+`LOAD_SOAK_MS=600000` for phase 4's 10-minute acceptance) and proves roster convergence, continued
+pickup decisions, live RTT everywhere, zero page errors. Borrow it for rounds3d by pointing it at
+your game folder, or keep coin-rally's as the shared reference.
 
-## Landed after the voice commit (2741591, d7c38fd) — adopt freely
+## Still before this repo (upstream roadmap, PLAN.md phase 4/5)
 
-- **Stale-input expiry (core bridge)** — `room.js` stamps `lastInputAt`; `room.freshInput(id,
-  maxAgeMs = 250)` returns an input only while fresh. Coin-rally's authority now decelerates a
-  stalled tab to rest instead of sliding it forever. Adopt by calling `this.host.room.freshInput(id)`
-  wherever you read `lastInput`. The whole abuse-bounds layer is finally unit-tested
-  (`tests/room.test.mjs`: dedup, lookahead edge, rate cap, backpressure, expiry).
-- **Coin sound pattern** — `game.js` `sounds` takes ZzFX lists; `tree.playSound(name, { at })` on
-  authority-triggered events is local-only cosmetics (invariant 5). e2e proves it via a plain
-  `diag.sounds` counter. Copy coin-rally's `_playCoin`.
-- **Gamepad support** — movement actions take stick-half bindings (`'pad:lx-'` etc., engine
-  deadzones built in); zero code change beyond the binding list (coin-rally `game.js`).
-- **Docs** — new-game.md has an "Engine extras" section; AGENTS.md gained the hot-reload-during-a-
-  live-room sharp edge (restart all tabs when testing flows; role desync is by design).
+Ticket auth for hello (tokens guard seats only — names are unauthenticated claims), protocol
+versioning test matrix, tick-cost report inside the load gate, `mp playtest` cross-peer traces,
+particles-as-events on authority coordinates (Mavon port that now has its enabler: respawn/coin
+coordinates exist). Don't wait on these for rounds3d.
 
-## Still roadmap upstream (phase 4, itemized in PLAN.md)
-Remaining audit findings: event payloads carrying pickup coordinates (+ authority-chosen random
-respawn spots — needs coin positions in snapshots), camera pattern notes, physics-in-networked-games
-doc note, a starter `draum playtest` lane for game rules, chat (Mavon protections checklist as design
-input), reconnect tokens, ping/network HUD. None exist yet — don't wait on them for rounds3d.
+## Earlier features (context — already covered by previous handoff revisions)
+
+Plugin system (`packages/features/`, vendor-synced), controller plugin (`stepBody` — swap your
+authority integration to it; gravity 0 for flat arenas; projectiles untouched), authority hardening
+(rates/dedup/backpressure/expiry, unit-tested), voice plugin (native WebRTC proximity PTT — copy
+coin-rally's `_attachVoice` glue exactly: stamp `from: 0`, deliver `to === 0` into `voice.handle`),
+coin sound pattern, gamepad bindings, engine-extras docs. See `docs/new-game.md` upstream for the
+current full picture and `PLAN.md` §8 for the gate-found-bug history.
