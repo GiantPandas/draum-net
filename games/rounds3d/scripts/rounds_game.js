@@ -330,8 +330,10 @@ export class RoundsGame extends Node3D {
   }
 
   /** World aim direction from my cursor: ray through the pointer onto the aim plane — or onto a deck
-   *  top when one is under the cursor (nearer hit wins), recording that 3D point in this._aimP so the
-   *  shot pitches to it instead of flying flat over an elevated target (author report 2026-12-16). */
+   *  top when one is under the cursor (nearer hit wins). EVERY cursor hit records a 3D point in
+   *  this._aimP so the shot pitches to where the cursor actually points: author note #5 (2026-12-16)
+   *  caught the gap — aiming at a GROUNDED player from a deck still fired flat (muzzle 1.95u over a
+   *  1.6u capsule = over the head), because only deck-hover set a point. */
   _aimDir(me) {
     const last = me?.aim ?? null;
     if (!this.canvas || !this.tree.camera || !me) return last;
@@ -354,7 +356,11 @@ export class RoundsGame extends Node3D {
       const pz = o.z + d.z * td;
       if (Math.abs(px - dk.x) <= dk.hw && Math.abs(pz - dk.z) <= dk.hd) { deckT = td; deckY = dk.h; }
     }
-    if (deckT < t) this._aimP = [o.x + d.x * deckT, deckY, o.z + d.z * deckT];
+    // the plane hit ALWAYS pitches: from height it drops the shot to the cursor's ground point
+    // (ground-vs-ground it is a near-flat few-centimetre droop — the plane sits at chest height)
+    this._aimP = (deckT < t)
+      ? [o.x + d.x * deckT, deckY, o.z + d.z * deckT]
+      : [o.x + d.x * t, AIM_PLANE_Y, o.z + d.z * t];
     return norm2([o.x + d.x * t - me.x, o.z + d.z * t - me.z]);
   }
 
@@ -466,6 +472,14 @@ export class RoundsGame extends Node3D {
       if (!m || !m.alive) return false;
       m.x = x; m.z = z; m.y = y; m.vy = 0; m.kb = [0, 0];
       return true;
+    };
+    // aim/QA hook: project a world point to client pixels so a harness can put the REAL cursor on a
+    // target and drive the genuine cursor-aim path (note #5 proof: pitched shots hit from height)
+    window.__screenOf = (x, y, z) => {
+      if (!this.canvas || !this.tree.camera) return null;
+      const r = this.canvas.getBoundingClientRect();
+      const v = new THREE.Vector3(x, y, z).project(this.tree.camera);
+      return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height];
     };
     this.diag.memberCount = this.pstate.size; // dummies count as members for HUD/scoreboard
     this._showHud();
@@ -722,12 +736,12 @@ export class RoundsGame extends Node3D {
       // gather this player's inputs (self from keys/bot, others from what their channel sent)
       let move = [0, 0];
       let aim = null;
-      let aimPt = null; // additive: the world point under my cursor when it hovers a deck top — _shoot pitches down/up to it
+      let aimPt = null; // additive: the world point my cursor points at — _shoot pitches to it (note #5)
       let jump = false;
       let fire = false;
       let block = false;
       if (id === 0) {
-        this._aimP = null; // cursor aim refills this every tick it hits a deck face; anything else stays flat
+        this._aimP = null; // cursor aim refills this every valid tick; stick aim synthesizes below
         if (this._auto) {
           const b = this._botThink(0);
           move = b.move; aim = b.aim; jump = b.jump; fire = b.fire; aimPt = b.aimP ?? null;
@@ -735,7 +749,9 @@ export class RoundsGame extends Node3D {
           const v = Input.getVector('left', 'right', 'back', 'forward');
           move = this._screenToWorld(v.x, v.y);
           aim = this._padAim() ?? this._aimDir(m); // right stick takes over when deflected
-          aimPt = this._aimP; // set only by the cursor path (deck hit); stick aim stays flat
+          // cursor carries its own 3D point; a stick's 2D vector synthesizes one 8u ahead at chest
+          // height — from a deck that pitches the shot down instead of sailing flat over everyone
+          aimPt = this._aimP ?? (aim ? [m.x + aim[0] * 8, AIM_PLANE_Y, m.z + aim[1] * 8] : null);
           jump = Input.isActionPressed('jump');
           fire = Input.isActionPressed('fire');
           block = Input.isActionPressed('block');
@@ -1839,9 +1855,10 @@ export class RoundsGame extends Node3D {
       } else {
         const v = Input.getVector('left', 'right', 'back', 'forward');
         move = this._screenToWorld(v.x, v.y);
-        this._aimP = null; // refilled only when the cursor ray hits a deck face
+        this._aimP = null; // refilled by every valid cursor ray
         aim = this._padAim() ?? (this._aimDir(me) ?? aim); // right stick takes over when deflected
-        aimP = this._aimP;
+        // same synthesis as the authority side: stick aim gets a chest-height point 8u ahead
+        aimP = this._aimP ?? (aim ? [me.x + aim[0] * 8, AIM_PLANE_Y, me.z + aim[1] * 8] : null);
         jump = Input.isActionPressed('jump');
         fire = Input.isActionPressed('fire');
         block = Input.isActionPressed('block');

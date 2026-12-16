@@ -38,7 +38,18 @@ Design decisions (author-confirmed shapes, physics constants untouched):
       smooth toward the authoritative curve and their tails derive from rendered motion — pitched
       tracers read correctly in every tab with zero view changes
 - [x] Unit lane: snapGround one-way semantics + pad contact/apex math (69 tests green)
-- [ ] e2e verticality leg — landing exactly at deck height + pad fire on the ring pad page (running)
+- [x] e2e verticality leg — landing exactly at deck height + pad fire on the ring pad page
+- [x] NOTE #5 CLOSED (author, 2026-12-16, studio recording on fortress): "standing on this platform
+      and firing at yellow — bullet passes over head". The first pitch pass only armed when the
+      cursor hovered a DECK TOP, so aiming at a GROUNDED player from a deck still fired flat
+      (muzzle 2.45u over a 1.6u capsule). Fix: EVERY valid cursor hit records a 3D point — the
+      plane hit pitches the shot down to the cursor's ground point (ground-vs-ground it is a
+      near-flat droop; the plane sits at chest height). Stick aim synthesizes a chest-height point
+      8u ahead instead of staying flat. `__screenOf` QA hook + e2e leg: real cursor on a grounded
+      dummy from the upper deck must drop its HP. Gate lesson (probe-caught): the FIRST pitch leg
+      failed picking the nearest dummy — it sat behind the SE pillar and the round legitimately
+      died on cover (`chips 0→1`). A leg that aims at the nearest target must check line-of-fire
+      against cover geometry, or it proves the pillar, not the mechanic
 - [ ] Feel knobs after live playtest: PAD_V, PAD_CD, deck heights are all one-line data changes
 
 ## M. Controller support — [x] gameplay complete, UI partial

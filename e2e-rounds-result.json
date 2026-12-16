@@ -10,15 +10,15 @@
       true
     ],
     [
-      "Bob traveled 8.99u under authority integration",
+      "Bob traveled 12.13u under authority integration",
       true
     ],
     [
-      "authority fired bullets (bulletsFired=24)",
+      "authority fired bullets (bulletsFired=35)",
       true
     ],
     [
-      "Bob mirrors bullets in snapshots (maxBulletsSeen=5)",
+      "Bob mirrors bullets in snapshots (maxBulletsSeen=9)",
       true
     ],
     [
@@ -30,11 +30,11 @@
       true
     ],
     [
-      "the round ended in a kill/draft (kills=3)",
+      "the round ended in a kill/draft (kills=4)",
       true
     ],
     [
-      "card picks applied to builds ({\"1\":[\"swiftfeet\",\"extrahealth\"]})",
+      "card picks applied to builds ({\"0\":[\"barrage\"],\"1\":[\"immovable\",\"killer\"]})",
       true
     ],
     [
@@ -122,7 +122,11 @@
       true
     ],
     [
-      "pad left stick moves and trigger fires (2.00u, bullets=7)",
+      "pitched shots hit grounded targets from a deck (note #5, target 5 hp 100→hit=true)",
+      true
+    ],
+    [
+      "pad left stick moves and trigger fires (0.80u, bullets=7)",
       true
     ],
     [
@@ -177,29 +181,32 @@
       "youId": null,
       "connected": true,
       "memberCount": 3,
-      "phase": "matchend",
-      "roundN": 3,
+      "phase": "round",
+      "roundN": 4,
       "wins": {
-        "0": 3,
-        "1": 0,
+        "0": 2,
+        "1": 1,
         "2": 0
       },
       "hp": {
         "0": 50,
         "1": 0,
-        "2": 100
+        "2": 73
       },
       "builds": {
+        "0": [
+          "barrage"
+        ],
         "1": [
-          "swiftfeet",
-          "extrahealth"
+          "immovable",
+          "killer"
         ]
       },
-      "kills": 3,
-      "bulletsFired": 24,
+      "kills": 4,
+      "bulletsFired": 35,
       "maxBulletsSeen": 0,
       "seesBaseline": 0,
-      "caught": 0,
+      "caught": 1,
       "blocks": 1,
       "reloads": 0,
       "lastJoinPhase": "end",
@@ -212,18 +219,18 @@
       ],
       "positions": {
         "0": [
-          -1.87,
-          2.08,
+          -0.56,
+          6.48,
           0
         ],
         "1": [
-          5.97,
-          1.61,
+          11.67,
+          9.91,
           0
         ],
         "2": [
-          -4.88,
-          11.78,
+          -5.83,
+          12.39,
           0
         ]
       },
@@ -236,12 +243,13 @@
         "1": "melon:cap",
         "2": "classic:-"
       },
-      "bucks": 550,
+      "bucks": 200,
       "warpMax": 0,
       "interpMax": 0,
       "movedPath": {
-        "0": 38.34,
-        "1": 40.71
+        "0": 47.44,
+        "1": 38.16,
+        "2": 1.13
       },
       "sandbox": false,
       "dummies": 0,
@@ -256,19 +264,22 @@
       "youId": 1,
       "connected": true,
       "memberCount": 3,
-      "phase": "matchend",
-      "roundN": 3,
+      "phase": "round",
+      "roundN": 4,
       "wins": {},
       "hp": {},
       "builds": {
+        "0": [
+          "barrage"
+        ],
         "1": [
-          "swiftfeet",
-          "extrahealth"
+          "immovable",
+          "killer"
         ]
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 5,
+      "maxBulletsSeen": 9,
       "seesBaseline": 2,
       "caught": 0,
       "blocks": 0,
@@ -283,16 +294,16 @@
       ],
       "positions": {
         "0": [
-          -1.87,
-          2.08
+          -0.56,
+          6.48
         ],
         "1": [
-          5.97,
-          1.61
+          11.67,
+          9.91
         ],
         "2": [
-          -4.88,
-          11.78
+          -5.83,
+          12.39
         ]
       },
       "spect": false,
@@ -304,7 +315,7 @@
         "1": "melon:cap",
         "2": "classic:-"
       },
-      "bucks": 500,
+      "bucks": 600,
       "warpMax": 1.31,
       "interpMax": 3,
       "movedPath": {},
@@ -327,13 +338,13 @@
       "hp": {},
       "builds": {
         "1": [
-          "swiftfeet",
-          "extrahealth"
+          "immovable",
+          "killer"
         ]
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 4,
+      "maxBulletsSeen": 3,
       "seesBaseline": 3,
       "caught": 0,
       "blocks": 0,
@@ -348,12 +359,12 @@
       ],
       "positions": {
         "0": [
-          -1.87,
-          2.08
+          4.41,
+          0.87
         ],
         "1": [
-          5.97,
-          1.61
+          5.21,
+          8.59
         ],
         "2": [
           -4.88,

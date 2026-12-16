@@ -542,7 +542,9 @@ binary protocol if JSON bandwidth hurts; upstream PRs to draum and back-ports fr
 games demand. **Engine asks queued from rounds3d's experience** (their PLUGIN-ROADMAP §C): shadow
 focus/range control for big arenas (camera-derived focus point falls off the island → far half loses
 shadows), an optional bloom/post-FX toggle, audio docs for the ZzFX master-scale omission (or a
-normalized-table helper), and a stage-transform helper so HUD code stops hand-rolling letterbox math.
+normalized-table helper), and a stage-transform + world→screen projection helper so HUD *and*
+e2e-harness code stop hand-rolling letterbox math (rounds3d's `__screenOf` QA hook hand-rolls the
+world→client-px direction to put the real cursor on a world target — note #5 proof, 2026-12-16).
 **Added from rounds3d's controller pass (2026-12-16, wishlist update):** C-5 a `wheel:+/-` input
 binding (today: canvas wheel listener with passive:false); C-6 raw stick reads / bindable stick-vector
 action (today: 4 pseudo-actions through `Input.getVector`); C-7 engine-level DOM-overlay pad

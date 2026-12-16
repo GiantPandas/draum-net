@@ -28,10 +28,18 @@ no shadown
 
 > reply: Same fix as note 1: pillars and everything near the south satellite cast shadows at every orbit angle now.
 
-## #4 · open · "Main/Arena_ring" · 2026-12-16 16:11
+## #4 · done · "Main/Arena_ring" · 2026-12-16 16:11
 
 At 8.58 s (tick 515), point (-14.44, 2.95, 10.35). Screenshot: .draum/feedback/note-4.png Recording: .draum/feedback/note-4.json
 
 This column on ring map needs to scoot in so it's not clipping into the wall.
 
-> reply: Scooted in — the pillar moved ~1u toward center on both axes (post-scale corner now 16.9u vs the curb's 17.55u limit), and a new grammar test pins every pillar corner clear of the rim curb so this can't regress on any arena.
+> reply: Scooted in: pillar moved ~1u toward center (post-scale corner 16.9u vs curb limit 17.55u); a grammar test now pins every arena's pillar corners clear of the rim curb
+
+## #5 · done · "Main/Arena_fortress" · 2026-12-16 17:03
+
+At 29.35 s (tick 1761), point (2.22, 2.51, -2.7). Screenshot: .draum/feedback/note-5.png Recording: .draum/feedback/note-5.json
+
+Standing on this platform and firing at yellow. Bulelt passes over head. Same thing happened when I fired at red, but I'm not fast enough to click fire and the note button in time to catch it for a screenshot. You can see the bullet over and slightly behind yellows head in this shot though.
+
+> reply: Fixed — the first pitch pass only armed when the cursor hovered a deck top, so shooting at a GROUNDED player from a deck still fired flat over their head. Now every cursor hit carries a 3D aim point and shots pitch to it; the e2e gate proves it with a real cursor on a grounded dummy from the upper deck (HP drops).

@@ -129,7 +129,12 @@ Landed upstream: see the dispositions block at the top (draum-net `4a44414`).
 3. **Audio docs: master-scale omission** — document (or expose) that `play()` gain is the only scale
    applied; ZzFX volume params land raw. One line in the guide prevents a whole clipping session.
 4. **HUD coordinate helper** — expose the stage transform (`game.view` ↔ canvas rect mapping) so UI
-   code stops hand-rolling letterbox math for reticles/cursor overlays.
+   code stops hand-rolling letterbox math for reticles/cursor overlays. **Extended 2026-12-16
+   (rounds3d note #5):** the same hand-rolled math appears in *harness* code in the inverse
+   direction — `__screenOf` (world point → client px via `Vector3.project` +
+   `getBoundingClientRect`) lets e2e put the REAL cursor on a world target, proving pitched shots
+   hit from height. One engine helper covering both directions (view↔canvas AND world→screen
+   through the live camera) would retire the math in UI and gate code alike.
 5. **Wheel binding token (2026-12-16, rounds3d zoom)** — the input map knows keys/mouse buttons/pad,
    not the wheel; rounds3d hand-rolls a canvas `wheel` listener (passive:false + preventDefault) for
    camera zoom. A `wheel:+/-` (or axis-threshold) binding would let every game zoom/FOV-scroll without

@@ -289,6 +289,48 @@ try {
   await pad.page.waitForFunction((n) => (window.__rounds3d?.padFires ?? 0) > n, padFiresBefore, { timeout: 8000 });
   await sleep(400); // mid-flight check: rising off the pad is unambiguous at this point of the arc
   const vert = await pad.page.evaluate(() => ({ hops: window.__rounds3d.deckHops ?? 0, fires: window.__rounds3d.padFires ?? 0 }));
+  // pitch leg (author note #5, 2026-12-16): standing on the UPPER deck (muzzle at h+1.05 = 2.45u)
+  // a cursor on a grounded dummy must LAND the shot — a flat round cleared the 1.6u capsule by a
+  // head, the exact report. __screenOf projects the target to real client pixels and a real mouse
+  // move+click drives the genuine cursor-aim path — no stubbed aim, no mocks.
+  await pad.page.evaluate(([x, z]) => window.__testPlace(x, z, 3), [ringLv.decks[1].x, ringLv.decks[1].z]);
+  await pad.page.waitForFunction((h) => Math.abs((window.__rounds3d?.positions?.['0'] ?? [])[2] - h) < 0.06, ringLv.decks[1].h, { timeout: 8000 });
+  // pick the NEAREST grounded dummy with a clear line of fire — the nearest one overall may sit
+  // behind a pillar (the probe caught exactly that: the shot died on cover, chips=1, hp flat)
+  const pos0 = await pad.page.evaluate(() => window.__rounds3d.positions ?? {});
+  const tgt = (() => {
+    const me = pos0['0'];
+    let best = null;
+    for (const [k, p] of Object.entries(pos0)) {
+      if (k === '0' || (p[2] ?? 0) > 0.5) continue; // grounded targets only — that's the note's case
+      const d = Math.hypot(p[0] - me[0], p[1] - me[1]);
+      if (best && d >= best.d) continue;
+      let clear = true; // segment-vs-pillar-box test with bullet-radius slack
+      for (let s = 0.25; s < d && clear; s += 0.25) {
+        const sx = me[0] + ((p[0] - me[0]) * s) / d;
+        const sz = me[1] + ((p[1] - me[1]) * s) / d;
+        for (const q of ringLv.pillars) {
+          if (Math.abs(sx - q.x) <= q.hw + 0.3 && Math.abs(sz - q.z) <= q.hd + 0.3) { clear = false; break; }
+        }
+      }
+      if (clear) best = { k, d };
+    }
+    return best;
+  })();
+  if (tgt) tgt.px = await pad.page.evaluate(([x, z]) => window.__screenOf(x, 1.0, z),
+    [pos0[tgt.k][0], pos0[tgt.k][1]]);
+  const hpBefore = tgt ? await pad.page.evaluate((k) => window.__rounds3d.hp?.[k] ?? 999, tgt.k) : 999;
+  let pitchHit = false;
+  if (tgt?.px) {
+    await pad.page.mouse.move(tgt.px[0], tgt.px[1]);
+    await pad.page.mouse.down();
+    try {
+      await pad.page.waitForFunction((a) => (window.__rounds3d.hp?.[a.k] ?? 999) < a.hp, { k: tgt.k, hp: hpBefore }, { timeout: 6000 });
+      pitchHit = true;
+    } catch { /* assert below */ }
+    await pad.page.mouse.up();
+  }
+  await pad.page.evaluate(([x, z]) => window.__testPlace(x, z, 0), ringLv.spawns[0]); // reseat for the gamepad leg's rim math
   await pad.page.evaluate(() => { // shooter defaults OFF now (author call) — the parry proof opts in
     const el = document.getElementById('sShooter');
     if (el) { el.checked = true; el.dispatchEvent(new Event('change')); }
@@ -393,6 +435,9 @@ try {
     // authority-simulated gravity, not mocks (author ask 2026-12-16)
     [`decks catch falls and launch pads fire (deckHops=${vert.hops}, landY=${landY} of h=${ringLv.decks[0].h}, padFires=${padFiresBefore}→${vert.fires})`,
       vert.hops >= 1 && Math.abs(landY - ringLv.decks[0].h) < 0.06 && vert.fires > padFiresBefore],
+    // note #5 (author, 2026-12-16): from the upper deck a cursor on a GROUNDED target must land —
+    // the flat round cleared the 1.6u capsule by a head; the real cursor drives the real aim ray
+    [`pitched shots hit grounded targets from a deck (note #5, target ${tgt?.k} hp ${hpBefore}→hit=${pitchHit})`, pitchHit === true],
     // gamepad: fake-hardware stub drives the real input path — bindings, twin-stick aim mapping, voice shim
     [`pad left stick moves and trigger fires (${padMoved.toFixed(2)}u, bullets=${p.bulletsFired})`, padMoved > 0.5 && p.bulletsFired >= 1],
     [`right stick swings the authority aim vector (dot=${aimDot})`, aimDot !== null && aimDot < 0],
