@@ -54,6 +54,18 @@ export default node(Node3D, { name: 'Main' }, [
       node(MeshInstance3D, { mesh: { shape: 'box', size: [p.hw * 2 + 0.34, 0.3, p.hd * 2 + 0.34] }, position: [p.x, p.h - 0.15, p.z], material: { color: '#b9c1cd', roughness: 0.7 } }),
       node(MeshInstance3D, { mesh: { shape: 'box', size: [p.hw * 2 + 0.34, 0.36, p.hd * 2 + 0.34] }, position: [p.x, 0.18, p.z], material: { color: '#7d8695', roughness: 0.8 } }),
     ])),
+    // decks: one-way platforms — same light-stone cap pillars wear, so "landable" reads instantly;
+    // the grass top blended into the island and nobody could see it (probe feedback)
+    ...(lv.decks ?? []).map((d) => node(Node3D, {}, [
+      node(MeshInstance3D, { mesh: { shape: 'box', size: [d.hw * 2 - 0.1, d.h - 0.16, d.hd * 2 - 0.1] }, position: [d.x, (d.h - 0.16) / 2, d.z], material: { map: 'textures/stone.png', repeat: [1, 1], roughness: 0.8 } }),
+      node(MeshInstance3D, { mesh: { shape: 'box', size: [d.hw * 2 + 0.16, 0.18, d.hd * 2 + 0.16] }, position: [d.x, d.h - 0.09, d.z], material: { color: '#b9c1cd', roughness: 0.7 } }),
+    ])),
+    // launch pads: amber disc with a pale core and a raised rim — distinct from the flat spawn circles
+    ...(lv.pads ?? []).map((p) => node(Node3D, {}, [
+      node(MeshInstance3D, { mesh: { shape: 'cylinder', radius: p.r, height: 0.1 }, position: [p.x, 0.05, p.z], material: { color: '#ffb02e', emissive: '#7a4a00', roughness: 0.5 } }),
+      node(MeshInstance3D, { mesh: { shape: 'torus', radius: p.r - 0.12, tube: 0.12, segments: 32 }, position: [p.x, 0.1, p.z], material: { color: '#fff3d6', roughness: 0.6 } }),
+      node(MeshInstance3D, { mesh: { shape: 'cylinder', radius: p.r * 0.45, height: 0.13 }, position: [p.x, 0.065, p.z], material: { color: '#ffe9b8', roughness: 0.5 } }),
+    ])),
   ])),
 
   // Ambient drift below the island + pooled combat VFX (both purely local cosmetics — never synced)

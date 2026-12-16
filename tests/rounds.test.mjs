@@ -156,10 +156,46 @@ test('every arena is spawnable and traversable', () => {
       assert.ok(gap <= MAX_JUMP_GAP, `${lv.id}: satellite edge gap ${gap.toFixed(2)}u exceeds a jump`);
     }
     // pillars stand on solid ground: center inside the island (a box floating past the rim is cover
-    // nobody can use). Slight cap/edge overhang is allowed — rim cover is a design choice.
+    // nobody can use). Slight cap/edge overhang is allowed — rim cover is a design choice — but the
+    // CAP must not chew through the rim curb torus itself (author note #4, 2026-12-16: the Ring's
+    // old corner sat at 18.3u on an r=18 island and visibly clipped the ring wall)
     for (const p of lv.pillars) {
       assert.ok(Math.hypot(p.x - lv.island.x, p.z - lv.island.z) <= lv.island.r,
         `${lv.id}: pillar at (${p.x},${p.z}) floats off the island`);
+      const corner = Math.hypot(Math.abs(p.x - lv.island.x) + p.hw + 0.17, Math.abs(p.z - lv.island.z) + p.hd + 0.17);
+      assert.ok(corner <= lv.island.r - 0.45,
+        `${lv.id}: pillar corner ${corner.toFixed(2)} clips the rim curb (limit ${(lv.island.r - 0.45).toFixed(2)})`);
+    }
+    // decks (one-way platforms): stand on solid ground, never intersect a pillar box, stay jumpable
+    // from the floor (apex ~1.8u — heights must NOT ride the ×1.5 arena scale), and spawns keep clear
+    for (const d of lv.decks ?? []) {
+      assert.ok(Math.hypot(d.x - lv.island.x, d.z - lv.island.z) <= lv.island.r,
+        `${lv.id}: deck at (${d.x},${d.z}) floats off the island`);
+      assert.ok(d.h <= 1.6, `${lv.id}: deck h=${d.h} exceeds jump reach (apex ~1.8u)`);
+      for (const p of lv.pillars) {
+        const ox = Math.abs(d.x - p.x) < d.hw + p.hw; // both axes overlap = boxes intersect
+        const oz = Math.abs(d.z - p.z) < d.hd + p.hd;
+        assert.ok(!(ox && oz), `${lv.id}: deck intersects the pillar at (${p.x},${p.z})`);
+      }
+      for (const [sx, sz] of lv.spawns) {
+        const dx = Math.max(Math.abs(sx - d.x) - d.hw, 0);
+        const dz = Math.max(Math.abs(sz - d.z) - d.hd, 0);
+        assert.ok(Math.hypot(dx, dz) > PLAYER_R + 0.1, `${lv.id}: spawn (${sx},${sz}) sits on a deck`);
+      }
+    }
+    // pads: inside the island, clear of cover and decks (a pad you can't step onto is decoration),
+    // and far from every spawn slot — nobody launches at round start
+    for (const p of lv.pads ?? []) {
+      assert.ok(Math.hypot(p.x - lv.island.x, p.z - lv.island.z) <= lv.island.r - 1,
+        `${lv.id}: pad at (${p.x},${p.z}) hangs off the island`);
+      for (const box of [...lv.pillars.map((q) => ({ x: q.x, z: q.z, hw: q.hw, hd: q.hd })), ...(lv.decks ?? []).map((d) => ({ x: d.x, z: d.z, hw: d.hw, hd: d.hd }))]) {
+        const dx = Math.max(Math.abs(p.x - box.x) - box.hw, 0);
+        const dz = Math.max(Math.abs(p.z - box.z) - box.hd, 0);
+        assert.ok(Math.hypot(dx, dz) >= p.r + 0.8, `${lv.id}: pad overlaps cover at (${box.x},${box.z})`);
+      }
+      for (const [sx, sz] of lv.spawns) {
+        assert.ok(Math.hypot(sx - p.x, sz - p.z) >= p.r + 2, `${lv.id}: pad (${p.x},${p.z}) sits on spawn slot (${sx},${sz})`);
+      }
     }
   }
 });
@@ -206,4 +242,38 @@ test('sound table stays normalized and bloom-free', async () => {
     'sounds.die must stay the quietest loud combat sound');
   // and the impact click stays quieter still: ricochets fire it per bounce under autofire
   assert.ok(sounds.tick[0] < sounds.die[0], 'sounds.tick must sit below die — it is per-bounce');
+});
+
+// Verticality lane: deck landings are one-way physics — jump up through, catch when falling from
+// above, walk the seam, drop off the edge. Pads launch a grounded player straight up. The authority
+// runs this per tick; the sim itself is browser-bound, so these pin the pure resolution functions.
+test('deck landings are one-way and pads fire on contact', async () => {
+  const L = await import('../games/rounds3d/scripts/level.js');
+  const { LEVELS } = await import('../games/rounds3d/scripts/levels.js');
+  const lv = LEVELS[0]; // ring — level.js starts on it and nothing in the suite swaps it
+  const dA = lv.decks[0]; // lower step of the east stair-up (h 0.7)
+  const pad = lv.pads[0];
+
+  // falling from above onto the deck: caught at its top
+  assert.equal(L.snapGround(dA.x, dA.z, 2.0, 0.5), dA.h, 'falling onto a deck lands on its top');
+  // rising through it: passes freely (one-way)
+  assert.equal(L.snapGround(dA.x, dA.z, 0.1, 0.9), null, 'jumping up through a deck must not catch');
+  // walking the seam: standing height re-snaps every tick
+  assert.equal(L.snapGround(dA.x, dA.z, dA.h, dA.h - 0.4), dA.h, 'standing on a deck keeps footing');
+  // stepping off the edge over solid ground: airborne (island plane only catches y <= 0)
+  const offX = dA.x + dA.hw + L.PLAYER_R + 1;
+  assert.ok(L.onIsland(offX, dA.z), 'test point must stay on the island');
+  assert.equal(L.snapGround(offX, dA.z, dA.h, 0.5), null, 'walking off a deck is a fall, not a snap');
+  // the island plane still works underneath everything
+  assert.equal(L.snapGround(offX, dA.z, 1.0, -0.2), 0, 'the ground plane catches normal falls');
+
+  // pads: contact on their surface plane fires; wrong height does not (you fly over your own pad)
+  assert.ok(L.padAt(pad.x, pad.z, 0) === pad, 'grounded contact triggers the pad');
+  assert.equal(L.padAt(pad.x, pad.z, 3), null, 'airborne over a pad does not trigger it');
+  assert.ok(L.PAD_V > L.JUMP_V, 'a pad must launch higher than a jump');
+  // apex math: v²/2g clears every deck in the game with room to steer
+  const apex = (L.PAD_V * L.PAD_V) / (2 * Math.abs(L.GRAV));
+  for (const l of LEVELS) for (const d of l.decks ?? []) {
+    assert.ok(apex > d.h + 1, `${l.id}: pad apex ${apex.toFixed(1)} cannot reach deck h=${d.h}`);
+  }
 });

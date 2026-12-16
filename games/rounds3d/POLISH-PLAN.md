@@ -5,6 +5,42 @@ Rules that shape every item here: VFX are **local cosmetics** (never synced stat
 position an FX needs on a client comes from an authoritative snapshot row or broadcast event, and the
 gates (`npm run check`, `npm run test:e2e:rounds`) stay green per commit.
 
+## N. Arena verticality + height-aware aiming — [~] in review
+
+Author asks 2026-12-16: "things low enough to jump onto. Maybe stairs? … jump pads too", then the
+follow-up that motivated this batch: bullets flew FLAT over a jumped player ("the bullet also goes
+over the player… instead of shooting at an angle to hit").
+
+Design decisions (author-confirmed shapes, physics constants untouched):
+- **Decks = one-way platforms.** Jump up through them from below; land falling from above. Pure
+  resolution fn `snapGround(x,z,prevY,y)` in level.js (island plane keeps y≤0 semantics). No side
+  collision — decks never trap or block movement; bullets fly through them too (one-way applies to
+  feet only, with the exception that pitched rounds DOWN pop on the top surface they cross).
+- **Heights do NOT ride the ×1.5 arena scale.** Jump apex (~1.8u) is physics; a scaled deck becomes
+  unjumpable scenery. Positions/footprints scale, heights stay put (the scaling pass knows decks/pads).
+- **Stairs** are just adjacent jumpable tiers (Δh ≤ ~0.7 each; apex margin is wide).
+- **Pads**: PAD_V 15 (apex ≈4.5u — clears every deck in the game), PAD_CD 0.6s per player so
+  standing doesn't machine-gun launches, trigger only when grounded, rising whoosh sound riding an
+  additive `pad` event to client tabs.
+
+- [x] Deck/pad data in all six arenas (levels.js), grammar-tested: on-island, pillar-disjoint,
+      spawn-clear, h ≤ 1.55, pads clear of spawns/cover
+- [x] Sim: height-aware ground snap, deck-hop + pad-fire diag counters, `__testPlace` QA hook,
+      respawn resets footing/cooldown; positions diag gained its additive third slot (feet y)
+- [x] Scene: decks wear the pillars' light-stone cap (grass tops blended into the island and read as
+      nothing — probe-caught), pads get amber disc + rim torus so they don't read as spawn circles
+- [x] Aiming: cursor ray now tests deck faces under the aim-plane hit; a nearer deck hit records an
+      additive `aimP` world point (input field + validation), and `_shoot` pitches vy to it with the
+      slope clamped at ±0.85 so total speed stays w.speed. Bots aim at chest height, the sandbox
+      shooter dummy too, and parry relaunches pitch in 3D (the catcher may be on a deck)
+- [x] Pitched rounds integrate vy authority-side and pop on deck tops / island plane crossings.
+      Nothing new needed on the wire for the arc: snapshot rows already carry x/y/z, client views
+      smooth toward the authoritative curve and their tails derive from rendered motion — pitched
+      tracers read correctly in every tab with zero view changes
+- [x] Unit lane: snapGround one-way semantics + pad contact/apex math (69 tests green)
+- [ ] e2e verticality leg — landing exactly at deck height + pad fire on the ring pad page (running)
+- [ ] Feel knobs after live playtest: PAD_V, PAD_CD, deck heights are all one-line data changes
+
 ## M. Controller support — [x] gameplay complete, UI partial
 
 Player ask: "full controller support audit". The engine's action API covers keyboard/mouse/pad with

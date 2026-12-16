@@ -27,3 +27,11 @@ At 258.53 s (tick 15512), point (5.41, 0, -6.71). Screenshot: .draum/feedback/no
 no shadown
 
 > reply: Same fix as note 1: pillars and everything near the south satellite cast shadows at every orbit angle now.
+
+## #4 · open · "Main/Arena_ring" · 2026-12-16 16:11
+
+At 8.58 s (tick 515), point (-14.44, 2.95, 10.35). Screenshot: .draum/feedback/note-4.png Recording: .draum/feedback/note-4.json
+
+This column on ring map needs to scoot in so it's not clipping into the wall.
+
+> reply: Scooted in — the pillar moved ~1u toward center on both axes (post-scale corner now 16.9u vs the curb's 17.55u limit), and a new grammar test pins every pillar corner clear of the rim curb so this can't regress on any arena.

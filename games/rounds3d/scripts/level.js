@@ -83,6 +83,8 @@ let active = LEVELS[0];
 export let ISLAND = active.island; // main walkable circle
 export let SATS = active.sats;     // jump-only satellites
 export let PILLARS = active.pillars; // solid boxes: bullets bounce, players push out (below h)
+export let DECKS = active.decks ?? [];   // ONE-WAY platforms: jump up through them, land on top when falling from above (stairs are stacked decks). No side collision, no bullet blocking — cover stays pillars' job.
+export let PADS = active.pads ?? [];     // launch circles on the ground: a grounded player touching one fires straight up
 export let SPAWNS = active.spawns;   // ring slots; ids map modulo the list length
 
 /** Swap the live arena bindings to level `id` (unknown ids fall back to the first level). */
@@ -91,8 +93,44 @@ export function setActiveLevel(id) {
   ISLAND = active.island;
   SATS = active.sats;
   PILLARS = active.pillars;
+  DECKS = active.decks ?? [];
+  PADS = active.pads ?? [];
   SPAWNS = active.spawns;
   return active;
+}
+
+// ---- verticality resolution (pure: the authority simulates, unit tests pin every case) ----
+
+export const PAD_V = 15;      // launch velocity when a pad fires; apex ≈ 4.5u — clears any deck top with room to steer
+export const PAD_CD = 0.6;    // seconds before the same player can trigger a pad again (no standing-bounce loops)
+
+/** Is the player circle over this deck's footprint? */
+export function overDeck(x, z, d, rad = PLAYER_R) {
+  return Math.abs(x - d.x) <= d.hw + rad && Math.abs(z - d.z) <= d.hd + rad;
+}
+
+/**
+ * Highest surface to land on this tick, or null (airborne / over the void). One-way semantics:
+ * a deck only catches a player whose FEET STARTED at or above its top (prevY >= h — jumping up
+ * through it passes freely) and whose new y has reached that top. The island plane keeps the
+ * classic `y <= 0` rule. Stairs are just decks with graded heights: walking across the seam
+ * re-snaps every tick because prevY === h still satisfies the crossing test.
+ */
+export function snapGround(x, z, prevY, y) {
+  let g = null;
+  if (onIsland(x, z) && y <= 1e-9) g = 0;
+  for (const d of DECKS) {
+    if (prevY >= d.h - 1e-3 && y <= d.h + 1e-9 && d.h > (g ?? -Infinity) && overDeck(x, z, d)) g = d.h;
+  }
+  return g;
+}
+
+/** The pad whose circle contains this point on its surface plane (optional `y`, default ground), or null. */
+export function padAt(x, z, y = 0) {
+  for (const p of PADS) {
+    if (Math.abs(y - (p.y ?? 0)) < 0.5 && Math.hypot(x - p.x, z - p.z) <= p.r) return p;
+  }
+  return null;
 }
 
 // Slot colors — the scene paints rigs and spawn pads with these; scripts tint VFX (death bursts)

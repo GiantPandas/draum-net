@@ -10,15 +10,15 @@
       true
     ],
     [
-      "Bob traveled 12.50u under authority integration",
+      "Bob traveled 8.99u under authority integration",
       true
     ],
     [
-      "authority fired bullets (bulletsFired=34)",
+      "authority fired bullets (bulletsFired=24)",
       true
     ],
     [
-      "Bob mirrors bullets in snapshots (maxBulletsSeen=7)",
+      "Bob mirrors bullets in snapshots (maxBulletsSeen=5)",
       true
     ],
     [
@@ -34,7 +34,7 @@
       true
     ],
     [
-      "card picks applied to builds ({\"1\":[\"moonboots\",\"extrahealth\"]})",
+      "card picks applied to builds ({\"1\":[\"swiftfeet\",\"extrahealth\"]})",
       true
     ],
     [
@@ -118,7 +118,11 @@
       true
     ],
     [
-      "pad left stick moves and trigger fires (0.93u, bullets=4)",
+      "decks catch falls and launch pads fire (deckHops=1, landY=0.7 of h=0.7, padFires=0→1)",
+      true
+    ],
+    [
+      "pad left stick moves and trigger fires (2.00u, bullets=7)",
       true
     ],
     [
@@ -187,12 +191,12 @@
       },
       "builds": {
         "1": [
-          "moonboots",
+          "swiftfeet",
           "extrahealth"
         ]
       },
       "kills": 3,
-      "bulletsFired": 34,
+      "bulletsFired": 24,
       "maxBulletsSeen": 0,
       "seesBaseline": 0,
       "caught": 0,
@@ -208,16 +212,19 @@
       ],
       "positions": {
         "0": [
-          8.72,
-          7.63
+          -1.87,
+          2.08,
+          0
         ],
         "1": [
-          10.13,
-          15.01
+          5.97,
+          1.61,
+          0
         ],
         "2": [
           -4.88,
-          11.78
+          11.78,
+          0
         ]
       },
       "spect": null,
@@ -233,8 +240,8 @@
       "warpMax": 0,
       "interpMax": 0,
       "movedPath": {
-        "0": 55.02,
-        "1": 53.29
+        "0": 38.34,
+        "1": 40.71
       },
       "sandbox": false,
       "dummies": 0,
@@ -255,13 +262,13 @@
       "hp": {},
       "builds": {
         "1": [
-          "moonboots",
+          "swiftfeet",
           "extrahealth"
         ]
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 7,
+      "maxBulletsSeen": 5,
       "seesBaseline": 2,
       "caught": 0,
       "blocks": 0,
@@ -276,12 +283,12 @@
       ],
       "positions": {
         "0": [
-          8.72,
-          7.63
+          -1.87,
+          2.08
         ],
         "1": [
-          10.13,
-          15.01
+          5.97,
+          1.61
         ],
         "2": [
           -4.88,
@@ -314,19 +321,19 @@
       "youId": 2,
       "connected": true,
       "memberCount": 3,
-      "phase": "menu",
-      "roundN": 0,
+      "phase": "end",
+      "roundN": 3,
       "wins": {},
       "hp": {},
       "builds": {
         "1": [
-          "moonboots",
+          "swiftfeet",
           "extrahealth"
         ]
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 0,
+      "maxBulletsSeen": 4,
       "seesBaseline": 3,
       "caught": 0,
       "blocks": 0,
@@ -339,7 +346,20 @@
         -4.88,
         11.78
       ],
-      "positions": null,
+      "positions": {
+        "0": [
+          -1.87,
+          2.08
+        ],
+        "1": [
+          5.97,
+          1.61
+        ],
+        "2": [
+          -4.88,
+          11.78
+        ]
+      },
       "spect": true,
       "talkers": {},
       "cos": {

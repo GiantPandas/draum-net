@@ -63,4 +63,7 @@ export const sounds = {
   // round striking a wall/pillar: a quiet 26ms click (author 2026-12-16: impacts were silent).
   // Deliberately the softest sound in the game — ricochets fire it per bounce under autofire.
   tick: [0.25, , 800, 0.001, 0, 0.025, , 1, , , -250, 0.003, , 0.06, , , , 0.35, , 5000],
+  // launch pad firing: a rising whoosh (rising is the POINT — not in the combat no-chirp set),
+  // every tab hears it riding the additive `pad` event
+  pad: [0.42, , 380, 0.004, 0.01, 0.08, , 1.1, 10, , 500, 0.02, , 0.03, , , , 0.55, , 3600],
 };

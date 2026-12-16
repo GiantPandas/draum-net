@@ -10,7 +10,7 @@
 export const LEVELS = [
   {
     id: 'ring', name: 'The Ring',
-    desc: 'the original island — three jump-only satellites, two ricochet pillars',
+    desc: 'the original island — three jump-only satellites, two ricochet pillars, an east stair-up and a launch pad',
     island: { x: 0, z: 0, r: 12 },
     sats: [
       { x: 16.9, z: 9.75, r: 3.5 },
@@ -19,8 +19,14 @@ export const LEVELS = [
     ],
     pillars: [
       { x: 7.5, z: -6, hw: 0.9, hd: 0.9, h: 4.5 },
-      { x: -9, z: 6, hw: 0.9, hd: 0.9, h: 4.5 },
+      { x: -8.2, z: 5.47, hw: 0.9, hd: 0.9, h: 4.5 }, // scooted in: the old (-9,6) corner clipped through the rim curb (author note #4, 2026-12-16)
     ],
+    // east stair-up: two jumpable tiers with a small gap between them (walk the seam, hop the rise)
+    decks: [
+      { x: 8.4, z: -1.0, hw: 1.2, hd: 1.2, h: 0.7 },
+      { x: 10.95, z: -2.6, hw: 1.2, hd: 1.2, h: 1.4 },
+    ],
+    pads: [{ x: 3.4, z: -5.4, r: 1.1 }],
     spawns: null, // spawnRing(8.5) — filled by normalizeLevels below
   },
   {
@@ -39,6 +45,12 @@ export const LEVELS = [
       { x: 5, z: -5, hw: 0.8, hd: 0.8, h: 4.5 },
       { x: -5, z: -5, hw: 0.8, hd: 0.8, h: 4.5 },
     ],
+    // the middle climb: two tiers stepping north from the open south approach — a lookout over the compass
+    decks: [
+      { x: 0, z: 2.9, hw: 1.6, hd: 1.6, h: 0.7 },
+      { x: 0, z: 6.2, hw: 1.4, hd: 1.4, h: 1.3 },
+    ],
+    pads: [{ x: -2.8, z: -2.8, r: 1.1 }],
     spawns: null, // spawnRing(7.5)
   },
   {
@@ -54,6 +66,12 @@ export const LEVELS = [
       { x: 0, z: -7, hw: 0.7, hd: 3.0, h: 4.5 },
       { x: 0, z: 0, hw: 1.2, hd: 1.2, h: 4.5 },
     ],
+    // two flank galleries on the diagonal lanes (jump up, fire along them) + a pad between center and the south bar
+    decks: [
+      { x: 4.6, z: -4.6, hw: 1.0, hd: 1.0, h: 0.9 },
+      { x: -4.6, z: 4.6, hw: 1.0, hd: 1.0, h: 0.9 },
+    ],
+    pads: [{ x: 0, z: -2.6, r: 1.1 }],
     spawns: null, // spawnRing(8.5)
   },
   {
@@ -69,6 +87,11 @@ export const LEVELS = [
     pillars: [
       { x: 0, z: 0, hw: 1.0, hd: 1.0, h: 4.5 },
     ],
+    // a west viewing deck for the throne fight + an east pad: launch off it and steer the long way to the far platforms
+    decks: [
+      { x: -6.8, z: 1.6, hw: 1.2, hd: 1.2, h: 0.8 },
+    ],
+    pads: [{ x: 3.9, z: 0, r: 1.1 }],
     spawns: null, // spawnRing(5.2)
   },
   {
@@ -86,6 +109,12 @@ export const LEVELS = [
       { x: -7.5, z: -7.5, hw: 1.6, hd: 1.6, h: 5 },
       { x: 0, z: 0, hw: 1.8, hd: 1.8, h: 5 },
     ],
+    // bastion flanks beside two corners (jump up for the high angle) + a center pad over the keep floor
+    decks: [
+      { x: 10.6, z: 3.4, hw: 1.0, hd: 1.0, h: 0.9 },
+      { x: -10.6, z: -3.4, hw: 1.0, hd: 1.0, h: 0.9 },
+    ],
+    pads: [{ x: 0, z: -6, r: 1.1 }],
     spawns: null, // spawnRing(9.5)
   },
   {
@@ -104,6 +133,11 @@ export const LEVELS = [
       { x: 0, z: -9, hw: 0.7, hd: 0.7, h: 4.5 },
       { x: 6.36, z: -6.36, hw: 0.7, hd: 0.7, h: 4.5 },
     ],
+    // the middle mesa: one jumpable slab in the open floor — duels get a vertical lane now — plus a south pad back to center speed
+    decks: [
+      { x: 0, z: 0, hw: 1.8, hd: 1.8, h: 1.2 },
+    ],
+    pads: [{ x: 0, z: -6.6, r: 1.1 }],
     spawns: null, // spawnRing(5.5)
   },
 ];
@@ -124,6 +158,15 @@ const SAT_GAP_MAX = 4.0; // unit grammar allows MAX_JUMP_GAP (4.5); keep margin 
     for (const p of lv.pillars) {
       p.x = r2(p.x * ARENA_SCALE); p.z = r2(p.z * ARENA_SCALE);
       p.hw = r2(p.hw * ARENA_SCALE); p.hd = r2(p.hd * ARENA_SCALE);
+    }
+    // decks: footprint scales with the floor, HEIGHTS DO NOT — jump apex (≈1.8u) is a physics constant;
+    // a scaled-up 1.4u deck would become unjumpable. Pads: position scales, size and launch stay put.
+    for (const d of lv.decks ?? []) {
+      d.x = r2(d.x * ARENA_SCALE); d.z = r2(d.z * ARENA_SCALE);
+      d.hw = r2(d.hw * ARENA_SCALE); d.hd = r2(d.hd * ARENA_SCALE);
+    }
+    for (const p of lv.pads ?? []) {
+      p.x = r2(p.x * ARENA_SCALE); p.z = r2(p.z * ARENA_SCALE);
     }
     for (const s of lv.sats) {
       s.x = r2(s.x * ARENA_SCALE); s.z = r2(s.z * ARENA_SCALE);

@@ -29,6 +29,8 @@ const { startServer } = await import(pathToFileURL(path.join(draumDir, 'src', 'n
 const baseUrl = process.env.E2E_BASE ?? null;
 const server = baseUrl ? null : await startServer({ root: path.join(root, 'games', 'rounds3d') });
 const origin = baseUrl ?? server.url;
+// arena data straight from the source — the verticality leg places on real deck/pad coordinates
+const { levelById } = await import(pathToFileURL(path.join(root, 'games', 'rounds3d', 'scripts', 'levels.js')).href);
 
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -272,6 +274,21 @@ try {
   // game behavior); a global floor would read that suicide as "the bubble bit the catcher".
   const pad = await open('sandbox=1&level=ring&name=Padder'); // ring pinned: the rim math below assumes it, and the sandbox leg's panel swap persists cfg.level for later boots
   await pad.page.waitForFunction(() => window.__rounds3d?.phase === 'round' && (window.__rounds3d?.dummies ?? 0) >= 4, { timeout: 25000 });
+  // verticality leg: one-way decks catch falls from above and launch pads fire a grounded player
+  // straight up. __testPlace drops my fighter with zero velocity so real gravity resolves the
+  // landing/pad contact — no mocks. This page is human-input: nobody walks off geometry mid-proof.
+  const ringLv = levelById('ring');
+  await pad.page.evaluate(([x, z]) => window.__testPlace(x, z, 3), [ringLv.decks[0].x, ringLv.decks[0].z]);
+  // wait on BOTH signals: deckHops is the sim fact, the positions row is the broadcast fact —
+  // a one-shot read between the two races a stale mid-fall height in
+  await pad.page.waitForFunction((h) => (window.__rounds3d?.deckHops ?? 0) >= 1
+    && Math.abs((window.__rounds3d?.positions?.['0'] ?? [])[2] - h) < 0.06, ringLv.decks[0].h, { timeout: 8000 });
+  const landY = await pad.page.evaluate(() => window.__rounds3d.positions?.['0']?.[2] ?? -99);
+  const padFiresBefore = await pad.page.evaluate(() => window.__rounds3d.padFires ?? 0);
+  await pad.page.evaluate(([x, z]) => window.__testPlace(x, z, 0), [ringLv.pads[0].x, ringLv.pads[0].z]);
+  await pad.page.waitForFunction((n) => (window.__rounds3d?.padFires ?? 0) > n, padFiresBefore, { timeout: 8000 });
+  await sleep(400); // mid-flight check: rising off the pad is unambiguous at this point of the arc
+  const vert = await pad.page.evaluate(() => ({ hops: window.__rounds3d.deckHops ?? 0, fires: window.__rounds3d.padFires ?? 0 }));
   await pad.page.evaluate(() => { // shooter defaults OFF now (author call) — the parry proof opts in
     const el = document.getElementById('sShooter');
     if (el) { el.checked = true; el.dispatchEvent(new Event('change')); }
@@ -372,6 +389,10 @@ try {
     // _hitPlayer, so any value here means a relaunched round bit its own owner (the 2026-12-16
     // owner-swap bug) or a duty gap leaked a volley through
     [`a live bubble never bites its own catcher (hp=${padHp.hp}, player minHp=${padHp.minHp})`, padHp.minHp === null],
+    // verticality: decks catch a fall at their top surface, pads relaunch a grounded fighter —
+    // authority-simulated gravity, not mocks (author ask 2026-12-16)
+    [`decks catch falls and launch pads fire (deckHops=${vert.hops}, landY=${landY} of h=${ringLv.decks[0].h}, padFires=${padFiresBefore}→${vert.fires})`,
+      vert.hops >= 1 && Math.abs(landY - ringLv.decks[0].h) < 0.06 && vert.fires > padFiresBefore],
     // gamepad: fake-hardware stub drives the real input path — bindings, twin-stick aim mapping, voice shim
     [`pad left stick moves and trigger fires (${padMoved.toFixed(2)}u, bullets=${p.bulletsFired})`, padMoved > 0.5 && p.bulletsFired >= 1],
     [`right stick swings the authority aim vector (dot=${aimDot})`, aimDot !== null && aimDot < 0],

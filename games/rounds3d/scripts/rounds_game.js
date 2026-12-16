@@ -8,6 +8,7 @@ import {
   ROUND_TIME, WINS_NEEDED, OFFERS_DEFAULT, INTRO_TIME, END_TIME, DRAFT_TIME, MATCH_RESET, SUDDEN_DPS, SOLO_WAIT,
   POISON_DPS, POISON_TIME, EXPLODE_R, HOMING_TIME, HOMING_TURN, BLOCK, angleDelta,
   SNAP_HZ, INPUT_HZ, MAX_BULLETS, CAM_DIST, CAM_HEIGHT, CAM_SPEED, SPAWNS, slotColor, onIsland, resolvePillars, pillarNormal, setActiveLevel,
+  snapGround, padAt, PAD_V, PAD_CD, DECKS,
 } from './level.js';
 import { LEVELS, levelById } from './levels.js';
 import { CARD_POOL, computeStats } from './cards.js';
@@ -328,7 +329,9 @@ export class RoundsGame extends Node3D {
     return norm2(this._screenToWorld(v.x, -v.y));
   }
 
-  /** World aim direction from my cursor: ray through the pointer onto the aim plane. */
+  /** World aim direction from my cursor: ray through the pointer onto the aim plane — or onto a deck
+   *  top when one is under the cursor (nearer hit wins), recording that 3D point in this._aimP so the
+   *  shot pitches to it instead of flying flat over an elevated target (author report 2026-12-16). */
   _aimDir(me) {
     const last = me?.aim ?? null;
     if (!this.canvas || !this.tree.camera || !me) return last;
@@ -341,6 +344,17 @@ export class RoundsGame extends Node3D {
     if (d.y >= -0.02) return last; // cursor above the horizon: keep the last aim
     const t = (AIM_PLANE_Y - o.y) / d.y;
     if (!Number.isFinite(t) || t < 0) return last;
+    // deck faces first: a nearer deck-top hit under the cursor pitches the shot down to it
+    let deckT = Infinity;
+    let deckY = 0;
+    for (const dk of DECKS) {
+      const td = (dk.h - o.y) / d.y;
+      if (!Number.isFinite(td) || td < 0 || td >= deckT || td > t) continue;
+      const px = o.x + d.x * td;
+      const pz = o.z + d.z * td;
+      if (Math.abs(px - dk.x) <= dk.hw && Math.abs(pz - dk.z) <= dk.hd) { deckT = td; deckY = dk.h; }
+    }
+    if (deckT < t) this._aimP = [o.x + d.x * deckT, deckY, o.z + d.z * deckT];
     return norm2([o.x + d.x * t - me.x, o.z + d.z * t - me.z]);
   }
 
@@ -353,7 +367,7 @@ export class RoundsGame extends Node3D {
       ammo: stats.w.mag, reloadUntil: -1, // magazine state: authority-owned (clients mirror via snapshots)
       cos: { ...DEFAULT_COSMETICS }, // cosmetics: render-only state, authority-sanitised
       alive: true, spect: false, x: 0, y: 0, z: 0, yaw: Math.PI, aim: [0, -1],
-      vy: 0, kb: [0, 0], fireCd: 0, poisonUntil: -1, prevJump: false,
+      vy: 0, kb: [0, 0], fireCd: 0, poisonUntil: -1, prevJump: false, floorY: 0, padCd: 0,
       // block bubble state (authority-owned; clients mirror charges/bl via snapshots) — the bank
       // starts full and refills at the reload cadence; blockNext is when the next charge lands (-1 idle)
       blockCharges: stats.p.blockBank, blockUntil: -1, blockNext: -1, prevBlock: false,
@@ -445,6 +459,14 @@ export class RoundsGame extends Node3D {
     // art/QA hook (same shape as __forceBlock): render the real draft overlay with chosen faces
     // so card art is reviewable without waiting for a live draft
     window.__testDraft = (cards) => this._showDraft(cards);
+    // vert/QA hook: place my fighter somewhere with zero velocity — gravity resolves landing off
+    // the real sim (deck tops, pads, ring-outs), so harnesses prove verticality end-to-end
+    window.__testPlace = (x, z, y) => {
+      const m = this.pstate.get(0);
+      if (!m || !m.alive) return false;
+      m.x = x; m.z = z; m.y = y; m.vy = 0; m.kb = [0, 0];
+      return true;
+    };
     this.diag.memberCount = this.pstate.size; // dummies count as members for HUD/scoreboard
     this._showHud();
     this._renderSandbox();
@@ -700,17 +722,20 @@ export class RoundsGame extends Node3D {
       // gather this player's inputs (self from keys/bot, others from what their channel sent)
       let move = [0, 0];
       let aim = null;
+      let aimPt = null; // additive: the world point under my cursor when it hovers a deck top — _shoot pitches down/up to it
       let jump = false;
       let fire = false;
       let block = false;
       if (id === 0) {
+        this._aimP = null; // cursor aim refills this every tick it hits a deck face; anything else stays flat
         if (this._auto) {
           const b = this._botThink(0);
-          move = b.move; aim = b.aim; jump = b.jump; fire = b.fire;
+          move = b.move; aim = b.aim; jump = b.jump; fire = b.fire; aimPt = b.aimP ?? null;
         } else {
           const v = Input.getVector('left', 'right', 'back', 'forward');
           move = this._screenToWorld(v.x, v.y);
           aim = this._padAim() ?? this._aimDir(m); // right stick takes over when deflected
+          aimPt = this._aimP; // set only by the cursor path (deck hit); stick aim stays flat
           jump = Input.isActionPressed('jump');
           fire = Input.isActionPressed('fire');
           block = Input.isActionPressed('block');
@@ -727,6 +752,10 @@ export class RoundsGame extends Node3D {
           const a = moveVector(li.aim);
           if (a[0] !== 0 || a[1] !== 0) aim = norm2(a);
         }
+        // additive aim point (deck-hover pitch): finite, bounded, else ignored — flat like an old client
+        const ap = li?.aimP;
+        if (Array.isArray(ap) && ap.length === 3 && ap.every((v) => Number.isFinite(v))
+          && Math.abs(ap[0]) <= 45 && Math.abs(ap[2]) <= 45 && ap[1] >= -12 && ap[1] <= 40) aimPt = [ap[0], ap[1], ap[2]];
         jump = li?.jump === true;
         fire = li?.fire === true;
         block = li?.block === true; // additive input field: unknown to old clients, harmless here
@@ -759,6 +788,7 @@ export class RoundsGame extends Node3D {
         const tgt = this.pstate.get(0);
         if (tgt?.alive && !tgt.spect) {
           aim = norm2([tgt.x - m.x, tgt.z - m.z]);
+          aimPt = [tgt.x, tgt.y + 1.0, tgt.z]; // pitch to the player's chest — volleys land whether you're grounded or on a deck
           fire = true;
         } else {
           fire = false;
@@ -786,20 +816,41 @@ export class RoundsGame extends Node3D {
       m.x = nx;
       m.z = nz;
 
-      // vertical: gravity always; ground clamps to y=0 inside the island footprint
+      // vertical: gravity always; the ground is now height-aware — the island plane at y=0 or any
+      // deck top the feet can land on (one-way: jump up through, catch when falling from above)
+      const prevY = m.y;
       m.vy += GRAV * (m.stats.p.gravMul ?? 1) * dt; // Moon Boots: lighter gravity, floatier jumps
       m.y += m.vy * dt;
-      if (onIsland(m.x, m.z) && m.y <= 0) {
-        m.y = 0;
+      const g = snapGround(m.x, m.z, prevY, m.y);
+      if (g !== null) {
+        if (g > 0 && m.vy < 0 && prevY > g + 1e-3) this.diag.deckHops = (this.diag.deckHops ?? 0) + 1; // landed on a deck from above
+        m.y = g;
         m.vy = 0;
+        m.floorY = g; // the surface we're standing on; -999 while airborne (jump/pad grounding reads this)
+      } else {
+        m.floorY = -999;
       }
       if (m.y < KILL_Y) {
         this._kill(id, 'fall', null);
         continue;
       }
 
-      // jump on the rising edge, grounded only
-      if (jump && !m.prevJump && m.y <= 0.001 && this.phase === 'round') {
+      // launch pad: a grounded player standing on one fires straight up (per-player cooldown stops
+      // the standing-bounce loop; chains pad-to-pad still work after the cooldown). Every tab hears it.
+      if (m.floorY > -900 && this.simT >= (m.padCd ?? 0)) {
+        const p = padAt(m.x, m.z, m.y);
+        if (p) {
+          m.vy = p.v ?? PAD_V;
+          m.floorY = -999;
+          m.padCd = this.simT + PAD_CD;
+          this.diag.padFires = (this.diag.padFires ?? 0) + 1;
+          this.tree.playSound('pad', { at: [m.x, m.y, m.z], volume: 0.5 });
+          this.host.broadcast({ t: 'event', kind: 'pad', x: R2(m.x), y: R2(m.y), z: R2(m.z) });
+        }
+      }
+
+      // jump on the rising edge, grounded only (any surface counts — decks included)
+      if (jump && !m.prevJump && m.floorY > -900 && this.phase === 'round') {
         m.vy = JUMP_V * m.stats.p.jumpMul;
       }
       m.prevJump = jump;
@@ -836,7 +887,7 @@ export class RoundsGame extends Node3D {
       // fire: magazine gates the trigger — reloads are dead time, parries belong to the bubble alone
       m.fireCd -= dt;
       if (fire && m.reloadUntil <= 0 && this.phase === 'round' && m.fireCd <= 0) {
-        this._shoot(id, m.aim ?? [Math.sin(m.yaw), Math.cos(m.yaw)]);
+        this._shoot(id, m.aim ?? [Math.sin(m.yaw), Math.cos(m.yaw)], aimPt);
       }
 
       // Beetle: slow regeneration while hurt (never above the pool)
@@ -867,7 +918,7 @@ export class RoundsGame extends Node3D {
     this._simBullets(dt);
   }
 
-  _shoot(id, aim) {
+  _shoot(id, aim, aimPt) {
     const m = this.pstate.get(id);
     const w = m.stats.w;
     m.fireCd = w.interval;
@@ -881,10 +932,29 @@ export class RoundsGame extends Node3D {
       const off = w.count > 1 ? w.spread * (i / (w.count - 1) - 0.5) * 2 : 0;
       const ang = base + off;
       const dir = [Math.sin(ang), Math.cos(ang)];
+      const ox = m.x + dir[0] * 0.6;
+      const oy = m.y + GUN_Y;
+      const oz = m.z + dir[1] * 0.6;
+      // pitch: an aim point under the cursor fires AT it (author report — flat rounds sailed over
+      // elevated targets). Total speed stays w.speed; slope clamped so shots never go vertical.
+      let vy = 0;
+      if (aimPt) {
+        const dx = aimPt[0] - ox;
+        const dz = aimPt[2] - oz;
+        const hd = Math.hypot(dx, dz);
+        const dy = Math.min(0.85 * hd, Math.max(-0.85 * hd, aimPt[1] - oy));
+        const len = Math.hypot(hd, dy) || 1;
+        vy = w.speed * (dy / len);
+        // horizontal velocity rescales so the total stays w.speed — 2D `aim` still carries yaw/spread
+        if (hd > 0.001) {
+          const k = hd / len;
+          dir[0] *= k; dir[1] *= k;
+        }
+      }
       this.bullets.push({
         id: this.nextBid++, o: id,
-        x: m.x + dir[0] * 0.6, y: m.y + GUN_Y, z: m.z + dir[1] * 0.6,
-        vx: dir[0] * w.speed, vz: dir[1] * w.speed,
+        x: ox, y: oy, z: oz,
+        vx: dir[0] * w.speed, vy, vz: dir[1] * w.speed,
         dmg, r: w.radius, b: w.bounces, kp: w.bounceKeep, kn: w.knock,
         ex: !!w.explosive, hom: !!w.homing, poi: !!w.poison, homT: 0,
         life: w.life, s: w.radius / WEAPON.radius,
@@ -936,18 +1006,27 @@ export class RoundsGame extends Node3D {
     const pz = b.z;
     const w = blocker.stats.w;
     // same speed coming and going — the catch re-aims and re-owns, it never re-stats (no more ×2)
-    const spd = Math.hypot(b.vx, b.vz);
+    const spd = Math.hypot(b.vx, b.vy ?? 0, b.vz);
     b.id = this.nextBid++;
     // The catcher owns it: the pstate MAP KEY is the id — member records carry no `.id` field.
     // Reading one here silently set `o` to undefined, which defeated both the shooter skip below
     // and the owner lookup in _hitPlayer: the relaunch landed 0.6u ahead (a collider's width away),
     // hit its own catcher on the next substep, and shoved them toward the shooter mid-block.
     b.o = id;
-    b.x = blocker.x + dir[0] * 0.6;
+    // 3D relaunch: aim at the attacker's chest, pitched when they stand above/below the catch point
+    const tx = (foe && foe.alive && !foe.spect) ? foe.x - b.x : dir[0];
+    const tz = (foe && foe.alive && !foe.spect) ? foe.z - b.z : dir[1];
+    const ty = (foe && foe.alive && !foe.spect) ? (foe.y + GUN_Y * 0.8) - (blocker.y + GUN_Y) : -(b.vy ?? 0);
+    const thd = Math.hypot(tx, tz);
+    const tdy = Math.min(0.85 * thd, Math.max(-0.85 * thd, ty));
+    const tlen = Math.hypot(thd, tdy) || 1;
+    b.x = blocker.x + (thd > 0.001 ? (tx / thd) * 0.6 : 0);
     b.y = blocker.y + GUN_Y;
-    b.z = blocker.z + dir[1] * 0.6;
-    b.vx = dir[0] * spd;
-    b.vz = dir[1] * spd;
+    b.z = blocker.z + (thd > 0.001 ? (tz / thd) * 0.6 : 0);
+    const hk = spd * (thd / tlen);
+    b.vx = (thd > 0.001 ? (tx / thd) * hk : dir[0] * spd);
+    b.vy = spd * (tdy / tlen);
+    b.vz = (thd > 0.001 ? (tz / thd) * hk : dir[1] * spd);
     b.homT = b.hom ? HOMING_TIME : 0; // bounced-parry rounds re-home like any Target Bounce round
     b.life = w.life;                  // a fresh lease: rallies can run long
     b.dmg *= (blocker.stats.p.parryDmg ?? 1); // Vengeance: your round comes back harder than it left
@@ -984,8 +1063,10 @@ export class RoundsGame extends Node3D {
       const steps = Math.max(1, Math.ceil((spd * dt) / 0.35));
       const h = dt / steps;
       for (let s = 0; s < steps && !b.dead; s++) {
+        const py = b.y; // deck/ground crossing test needs the pre-step height
         b.x += b.vx * h;
         b.z += b.vz * h;
+        b.y += (b.vy ?? 0) * h;
 
         // homing guidance after a bounce (Target Bounce): steer at the foe nearest the bullet.
         // Speed is re-read per substep (a stale pre-bounce speed would undo the damping) and the
@@ -1026,6 +1107,23 @@ export class RoundsGame extends Node3D {
             this._bulletChips(b, true); // no bounce left: pop where the round dies instead of vanishing into the pillar
             b.dead = true;
             break;
+          }
+        }
+
+        // surface collision for pitched rounds: the deck top it crosses downward, or the island/satellite
+        // floor below it — pop like any other impact (flat rounds never reach y=0, so this only arms
+        // when aiming down from a deck; decks are one-way, rising rounds pass through)
+        if ((b.vy ?? 0) < 0) {
+          for (const dk of DECKS) {
+            if (py >= dk.h && b.y <= dk.h && Math.abs(b.x - dk.x) <= dk.hw + b.r && Math.abs(b.z - dk.z) <= dk.hd + b.r) {
+              this._bulletChips(b, true);
+              b.dead = true;
+              break;
+            }
+          }
+          if (!b.dead && onIsland(b.x, b.z) && py >= 0 && b.y <= 0) {
+            this._bulletChips(b, true);
+            b.dead = true;
           }
         }
 
@@ -1075,6 +1173,8 @@ export class RoundsGame extends Node3D {
     m.poisonUntil = -1;
     m.fireCd = 0;
     m.prevJump = false;
+    m.floorY = 0; // respawn lands on the ground plane; the pad cooldown resets too (no instant relaunch)
+    m.padCd = 0;
     m._respawnT = 0;
     m.blockCharges = m.stats.p.blockBank ?? BLOCK.bank; // bank resets full; refill clock stops
     m.blockUntil = -1;
@@ -1382,7 +1482,7 @@ export class RoundsGame extends Node3D {
 
   _snap() {
     const players = this._playerList();
-    this.diag.positions = Object.fromEntries(players.map((p) => [p.id, [p.x, p.z]]));
+    this.diag.positions = Object.fromEntries(players.map((p) => [p.id, [p.x, p.z, R2(p.y)]])); // additive third slot: feet height (harnesses prove deck landings with it)
     for (const p of players) this.diag.hp[p.id] = p.hp;
     const bullets = this.bullets.slice(0, MAX_BULLETS).map((b) => ({
       i: b.id, o: b.o, x: R2(b.x), y: R2(b.y), z: R2(b.z),
@@ -1548,6 +1648,12 @@ export class RoundsGame extends Node3D {
           this.vfx?.explosion(msg.x, msg.y ?? 0, msg.z);
           this.tree.playSound('boom', { at: [msg.x, msg.y ?? 0, msg.z], volume: 0.5 });
         }
+        break;
+      }
+      case 'pad': {
+        // a launch pad fired somewhere — every tab hears the whoosh at the pad (the arc itself is
+        // authority-simulated and rides snapshots)
+        if (typeof msg.x === 'number') this.tree.playSound('pad', { at: [msg.x, msg.y ?? 0, msg.z], volume: 0.5 });
         break;
       }
       case 'chip': {
@@ -1717,6 +1823,7 @@ export class RoundsGame extends Node3D {
     const me = this.youId !== null ? this.pstate.get(this.youId) : null;
     let move = [0, 0];
     let aim = [0, -1];
+    let aimP = null; // additive: world point under my cursor on a deck top — the authority pitches to it
     let jump = false;
     let fire = false;
     let block = false;
@@ -1725,13 +1832,16 @@ export class RoundsGame extends Node3D {
         const b = this._botThink(this.youId);
         move = b.move;
         aim = b.aim ?? aim;
+        aimP = b.aimP ?? null;
         jump = b.jump;
         fire = b.fire;
         block = !!b.block; // bots don't block by default — the gate forces it via __forceBlock below
       } else {
         const v = Input.getVector('left', 'right', 'back', 'forward');
         move = this._screenToWorld(v.x, v.y);
+        this._aimP = null; // refilled only when the cursor ray hits a deck face
         aim = this._padAim() ?? (this._aimDir(me) ?? aim); // right stick takes over when deflected
+        aimP = this._aimP;
         jump = Input.isActionPressed('jump');
         fire = Input.isActionPressed('fire');
         block = Input.isActionPressed('block');
@@ -1748,6 +1858,9 @@ export class RoundsGame extends Node3D {
     this.client.send({
       t: 'input', seq: ++this.inSeq,
       move: [R2(move[0]), R2(move[1])], aim: [R2(aim[0]), R2(aim[1])], jump, fire, block,
+      // additive aim point: only sent when the cursor (or bot) is actually aiming at a height —
+      // flat shots keep the exact wire shape old peers validated
+      ...(aimP ? { aimP: [R2(aimP[0]), R2(aimP[1]), R2(aimP[2])] } : {}),
     });
   }
 
@@ -1793,7 +1906,8 @@ export class RoundsGame extends Node3D {
       (dz / bd) * push + (dx / bd) * sgn * 0.8,
     ]);
     // lead the target by its estimated velocity over the bullet's travel time; jump occasionally
-    // (time-gated: a per-tick roll would keep the bot airborne, and flat bullets can't hit it)
+    // (time-gated: a per-tick roll would keep the bot airborne). Aim now pitches to the chest, so
+    // even an airborne foe gets shot at — the gate exists purely for bot sanity.
     const spd = me.stats.w.speed;
     const lead = Math.min(0.6, bd / (spd || WEAPON.speed));
     const wantJump = me.y <= 0.001 && now > (me._jumpCd ?? 0) && Math.random() < 0.05;
@@ -1801,6 +1915,8 @@ export class RoundsGame extends Node3D {
     return {
       move,
       aim: norm2([foe.x + (foe._vx ?? 0) * lead * 0.9 - me.x, foe.z + (foe._vz ?? 0) * lead * 0.9 - me.z]),
+      // pitch to the foe's chest: the bot lands shots on decks too (author report motivated this)
+      aimP: [foe.x, (foe.y ?? 0) + GUN_Y * 0.8, foe.z],
       jump: wantJump,
       fire: true,
     };
