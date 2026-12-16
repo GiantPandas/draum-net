@@ -1,5 +1,6 @@
 {
   "ok": true,
+  "name": "VOICE",
   "checks": [
     [
       "mic captured on Ada",
@@ -14,7 +15,7 @@
       true
     ],
     [
-      "audio flowed B→A (+10125 bytes in 2.5s)",
+      "audio flowed B→A (+10044 bytes in 2.5s)",
       true
     ],
     [
@@ -30,7 +31,7 @@
       true
     ],
     [
-      "PTT gate collapses transmission (369 B muted vs 10125 B talking)",
+      "PTT gate collapses transmission (378 B muted vs 10044 B talking)",
       true
     ],
     [

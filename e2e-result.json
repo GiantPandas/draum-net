@@ -1,5 +1,6 @@
 {
   "ok": true,
+  "name": "E2E",
   "checks": [
     [
       "authority hosts and claims the code",
@@ -10,7 +11,7 @@
       true
     ],
     [
-      "Bob moved 9.55u from his spawn under authority integration",
+      "Bob moved 9.61u from his spawn under authority integration",
       true
     ],
     [
@@ -23,6 +24,14 @@
     ],
     [
       "Bob played the pickup sound locally (sounds=7)",
+      true
+    ],
+    [
+      "Bob burst particles at the pickup spot (7)",
+      true
+    ],
+    [
+      "Bob interpolates remote snapshots (3 buffered)",
       true
     ],
     [
@@ -88,20 +97,18 @@
           -8
         ],
         "1": [
-          -2.148553890826453,
-          5.441898120890814
-        ],
-        "2": [
-          -6,
-          -6
+          -12.124266903527186,
+          6.812853048720481
         ]
       },
       "coinsCollected": 11,
       "seesBaseline": 0,
       "sounds": 11,
+      "bursts": 11,
       "ping": null,
       "chats": 1,
       "respawns": 6,
+      "interpMax": 0,
       "errors": []
     },
     "bob": {
@@ -122,9 +129,11 @@
       "coinsCollected": 7,
       "seesBaseline": 2,
       "sounds": 7,
+      "bursts": 7,
       "ping": 33,
       "chats": 0,
       "respawns": 2,
+      "interpMax": 3,
       "errors": []
     },
     "bobAfterRefresh": {
@@ -136,7 +145,7 @@
       "scores": {
         "0": 0,
         "1": 0,
-        "2": 2
+        "2": 0
       },
       "movedFrom": [
         6,
@@ -146,9 +155,11 @@
       "coinsCollected": 0,
       "seesBaseline": 3,
       "sounds": 0,
+      "bursts": 0,
       "ping": null,
       "chats": 1,
       "respawns": 0,
+      "interpMax": 1,
       "errors": []
     },
     "cleo": {
@@ -170,9 +181,11 @@
       "coinsCollected": 0,
       "seesBaseline": 3,
       "sounds": 0,
+      "bursts": 0,
       "ping": null,
       "chats": 1,
       "respawns": 0,
+      "interpMax": 1,
       "errors": []
     }
   },

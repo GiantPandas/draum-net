@@ -6,53 +6,19 @@
  *   tab C  ?join=E2E001&name=Cleo&auto=coin joins mid-run: must get the welcome baseline
  *
  * Proves: join + welcome baseline, inputs up / authority integrates (movement), coin collection
- * decided by the authority and mirrored to clients, a third peer resyncing onto a running room.
- * Runs through the draum checkout (DRAUM_DIR, default ../draum) for its server + playwright.
+ * decided by the authority and mirrored to clients (sound + particles fired locally), chat relayed
+ * and backlogged, respawns at authority-chosen spots, interpolated remote rendering, ping telemetry,
+ * a refresh reclaiming the seat, and a third peer resyncing onto a running room. Shared plumbing
+ * lives in e2e-lib.mjs; E2E_BASE=<url> runs the gate against an already-served site.
  */
-import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { openHarness, repoRoot, sleep, stamp, realErrors, report } from './e2e-lib.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const root = path.join(here, '..');
-const draumDir = process.env.DRAUM_DIR ?? path.join(root, '..', 'draum');
 const ROOM = 'E2E001';
-const NOISE = /THREE\.WebGLRenderer|GPU stall|GroupMarkerNotSet|Automatic fallback to software WebGL|\[\.WebGL-|^Failed to load resource: /;
+const log = (...a) => console.log(stamp(), ...a);
 
-// Windows absolute paths are not importable as-is: every dynamic import needs a file:// URL
-const { chromium } = await import(pathToFileURL(path.join(draumDir, 'node_modules', 'playwright', 'index.mjs')).href);
-const { startServer } = await import(pathToFileURL(path.join(draumDir, 'src', 'node', 'server.ts')).href);
-
-// E2E_BASE points the run at an already-served site (static Pages build) instead of booting one
-const baseUrl = process.env.E2E_BASE ?? null;
-const server = baseUrl ? null : await startServer({ root: path.join(root, 'games', 'coin-rally') });
-const origin = baseUrl ?? server.url;
-
-const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-log(baseUrl ? `testing the served site at ${origin}` : `game server up at ${origin}`);
-
-const browser = await chromium.launch({
-  headless: true,
-  args: [
-    '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--use-angle=swiftshader',
-    '--autoplay-policy=no-user-gesture-required',
-    '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
-  ],
-});
-
-function watch(page) {
-  const errors = [];
-  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-  page.on('console', (m) => {
-    if (m.type() !== 'error') return;
-    // the optional config.json fetch 404s on a plain static host by design — not an error
-    const url = m.location()?.url ?? '';
-    if (/config\.json$/.test(url)) return;
-    errors.push(`console: ${m.text()}`);
-  });
-  return errors;
-}
+const h = await openHarness();
+log(`game server up at ${h.origin}`);
 
 const readDiag = () => {
   const d = window.__rally;
@@ -61,28 +27,19 @@ const readDiag = () => {
     role: d.role, code: d.code, youId: d.youId, connected: d.connected, memberCount: d.memberCount,
     scores: d.scores, movedFrom: d.movedFrom, positions: d.positions ?? null,
     coinsCollected: d.coinsCollected, seesBaseline: d.seesBaseline, sounds: d.sounds ?? 0,
-    ping: d.ping ?? null, chats: d.chats ?? 0, respawns: d.respawns ?? 0, errors: d.errors,
+    bursts: d.bursts ?? 0, ping: d.ping ?? null, chats: d.chats ?? 0, respawns: d.respawns ?? 0,
+    interpMax: d.interpMax ?? 0, errors: d.errors,
   };
 };
 
-async function open(query) {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-  const errors = watch(page);
-  await page.goto(`${origin}/play.html?${query}`, { waitUntil: 'domcontentloaded', timeout: 30000 });
-  await page.waitForFunction(() => window.draumReady !== undefined, { timeout: 30000 });
-  const boot = await page.evaluate(() => window.draumReady);
-  if (!boot?.ok) throw new Error(`tab did not boot (${query}): ${JSON.stringify(boot?.error ?? boot).slice(0, 400)}`);
-  return { page, errors };
-}
-
-let verdict = { ok: false, checks: [], tabs: {}, errors: {}, note: '' };
+let verdict = { ok: false, name: 'E2E', checks: [], tabs: {}, errors: {}, note: '' };
 
 try {
-  const ada = await open(`host=${ROOM}&name=Ada`);
+  const ada = await h.open(`host=${ROOM}&name=Ada`);
   await ada.page.waitForFunction(() => window.__rally?.role === 'authority' && window.__rally?.code, { timeout: 25000 });
   log(`Ada hosts room ${ROOM}`);
 
-  const bob = await open(`join=${ROOM}&name=Bob&auto=coin`);
+  const bob = await h.open(`join=${ROOM}&name=Bob&auto=coin`);
   await bob.page.waitForFunction(() => window.__rally?.connected === true, { timeout: 25000 });
   await ada.page.waitForFunction(() => window.__rally?.memberCount >= 2, { timeout: 10000 });
   log('Bob joined; authority sees 2 members');
@@ -114,7 +71,7 @@ try {
   await ada.page.waitForFunction(() => window.__rally?.respawns > 0, { timeout: 15000 });
 
   // third peer mid-run: welcome baseline must carry the room that already exists
-  const cleo = await open(`join=${ROOM}&name=Cleo&auto=coin`);
+  const cleo = await h.open(`join=${ROOM}&name=Cleo&auto=coin`);
   await cleo.page.waitForFunction(() => window.__rally?.connected === true, { timeout: 25000 });
   await cleo.page.waitForFunction(() => window.__rally?.chats > 0, { timeout: 5000 }); // chat backlog
   const c = await cleo.page.evaluate(readDiag);
@@ -128,11 +85,10 @@ try {
   log(`Bob refreshed; seat reclaimed as member ${b2.youId} (was ${b.youId})`);
 
   await sleep(2000);
-  await ada.page.screenshot({ path: path.join(here, '..', 'e2e-ada.png') });
-  await bob.page.screenshot({ path: path.join(here, '..', 'e2e-bob.png') });
-  await cleo.page.screenshot({ path: path.join(here, '..', 'e2e-cleo.png') });
+  await ada.page.screenshot({ path: path.join(repoRoot, 'e2e-ada.png') });
+  await bob.page.screenshot({ path: path.join(repoRoot, 'e2e-bob.png') });
+  await cleo.page.screenshot({ path: path.join(repoRoot, 'e2e-cleo.png') });
 
-  const real = (list) => list.filter((e) => !NOISE.test(e));
   verdict.checks = [
     [`authority hosts and claims the code`, a.role === 'authority' && a.code === ROOM],
     [`second member on the authority (${a.memberCount})`, a.memberCount >= 2],
@@ -140,6 +96,8 @@ try {
     [`authority decided a coin pickup (scores: ${JSON.stringify(a.scores)})`, Object.values(a.scores).some((s) => s > 0)],
     [`Bob mirrors the collection (coinsCollected=${b.coinsCollected})`, collectedOk],
     [`Bob played the pickup sound locally (sounds=${b.sounds})`, b.sounds >= 1],
+    [`Bob burst particles at the pickup spot (${b.bursts})`, b.bursts >= 1],
+    [`Bob interpolates remote snapshots (${b.interpMax} buffered)`, b.interpMax >= 2],
     [`Bob measures the round trip (${b.ping} ms)`, typeof b.ping === 'number' && b.ping >= 0],
     [`authority routed Bob's chat and echoed it locally`, a.chats >= 1],
     [`Cleo received the chat backlog on join (${c.chats} lines)`, c.chats >= 1],
@@ -147,9 +105,9 @@ try {
     [`third peer got a welcome baseline (${c.seesBaseline} players before him)`, c.seesBaseline >= 2],
     [`authority now holds 3 members`, a.memberCount === 3],
     [`Bob reclaimed his seat after a refresh (youId ${b.youId} -> ${b2.youId})`, b2.connected === true && b2.youId === b.youId],
-    [`no page errors on Ada`, real(ada.errors).length === 0],
-    [`no page errors on Bob`, real(bob.errors).length === 0],
-    [`no page errors on Cleo`, real(cleo.errors).length === 0],
+    [`no page errors on Ada`, realErrors(ada.errors).length === 0],
+    [`no page errors on Bob`, realErrors(bob.errors).length === 0],
+    [`no page errors on Cleo`, realErrors(cleo.errors).length === 0],
   ];
   verdict.ok = verdict.checks.every(([, pass]) => pass);
   verdict.tabs = { ada: a, bob: b, bobAfterRefresh: b2, cleo: c };
@@ -159,9 +117,6 @@ try {
   log('FAILED:', verdict.note.slice(0, 600));
 }
 
-verdict.ok ? log('E2E VERDICT: PASS') : log(`E2E VERDICT: FAIL`);
-for (const [name, pass] of verdict.checks) log(`  ${pass ? '✓' : '✗'} ${name}`);
-fs.writeFileSync(path.join(root, 'e2e-result.json'), JSON.stringify(verdict, null, 2) + '\n');
-await browser.close();
-await server?.close();
+report(verdict, 'e2e-result.json');
+await h.close();
 process.exit(verdict.ok ? 0 : 1);

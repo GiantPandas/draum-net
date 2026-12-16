@@ -82,6 +82,8 @@ clean `dispose()`) lives in `packages/features/README.md`.
 | `controller` | friendslop's motor model: exponential velocity approach (no accel/friction constants), normalized diagonals, walk/sprint/crouch tiers, optional yaw-relative input and gravity + edge-triggered jump. Pure math, unit-tested. | `createBody()`/`stepBody()` in the authority's integration step — see coin-rally `_integrate` and the `MOVE` tuning in `level.js`. Flat arenas: leave `gravity: 0`. |
 | `voice` | push-to-talk proximity voice over native WebRTC (decision D7): pair lifecycle, PTT `V` / mute `M`, RMS speaking detection with an `onSpeaking` edge callback, HRTF proximity panner from snapshot positions. | `attachVoice(game, opts)` plus glue: `sendVoice`, `getRoster`, `getMyId`, `getPositions`, `onStatus`. **The glue matters**: the authority stamps `from` on its own sends and delivers `to === 0` straight into `voice.handle` — copy coin-rally's `_attachVoice`/`_onMessage` exactly. |
 | `chat` | room chat with the friendslop protections checklist built in: sanitizing (control/zero-width glyphs, length cap), per-sender token bucket (burst 5, ~50/min sustained), authority-stamped relay, bounded backlog for joiners. | `new AuthorityChat({ broadcast })` on the authority; route `{t:'chat'}` through `chat.route(id, name, text)`; send `{t:'chatBacklog', messages: chat.backlogList()}` after each welcome; clients render via `chatLine()` + textContent only — copy coin-rally's `_renderChat`/`_sendChat`. |
+| `interp` | snapshot interpolation: render remote actors **between the last two received snapshots** at a bounded delay instead of chasing them — kills the velocity-pulse jitter class. Clock injected → fully unit-tested; pure math, no engine import. | `new InterpBuffer({ delay })` per actor (feed at each snapshot row, `sample()` every frame, `clear()` on teleports); coin-rally's `player_actor.js` is the reference. Never ship an exponential chase as the default. |
+| `vfx` | pooled cosmetics: additive sparks, ground shockwave rings, floating world-space numbers — bounded pools that **drop rather than grow** (`diag.exhausted`), cached canvas text. Imports bare `three`/`draum` (page import map resolves them in vendor) so it has no node tests; the browser gate proves it. | Pre-place `node(Vfx, { groups: ['vfx'] })` in the scene, fetch via `getNodesInGroup('vfx')`, and call `impact/explosion/deathBurst/number/muzzle/drip` **from authority events only** — local juice, never on the wire (invariant 5). |
 
 Test hooks: coin-rally takes `?voice=1&talk=1`; `window.__voiceTest` exposes `setTalk()` and plain
 diagnostics; `window.__rallyChat.send(text)` sends chat headlessly. Voice gate:
@@ -123,6 +125,13 @@ synthesizes the mic (init-script override); don't fight fake-device flags.
   orb-arena's damped orbit rig (polar clamp ~40–75°, min/max distance, target lerped toward the
   player) for the top-down/isometric feel. Pointer-lock FPS look is engine-supported but unneeded
   for the room-genre shapes this template ships.
+- **Sounds: normalize before you ship a table.** The engine's sample builder skips ZzFX's 0.3 master
+  scale, so a naive `[1.4, …]` volume lands raw and clips ("ears don't bleed" — rounds3d's report).
+  Either scale volumes by ~0.3 when writing the table or apply one normalization pass at boot; keep
+  peaks under ~0.9. Full audio reference: the draum checkout's `templates/references/hud-and-sound.md`.
+- **HUD coordinate math goes through the canvas rect.** The stage is letterboxed and transform-scaled,
+  so client px ≠ view units in any non-16:9 window; project via `canvas.getBoundingClientRect()`
+  (AGENTS.md sharp edge — this bit rounds3d once so the next game doesn't have to).
 
 ## Gates and what they prove
 
