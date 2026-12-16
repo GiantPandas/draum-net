@@ -1,24 +1,29 @@
 // Voice plugin — push-to-talk proximity voice for draum-net rooms.
 //
-// Port of friendslop's pair lifecycle with one architectural swap (PLAN.md D7): instead of manual
-// Opus packetization relayed through a server socket, pairs use **native WebRTC audio tracks**.
-// Signaling rides a direct PeerJS data connection between the pair; the browser handles Opus,
-// jitter buffering and playout. Proximity is an HRTF panner fed from snapshot positions each tick.
+// Port of friendslop's pair lifecycle with two architectural swaps (PLAN.md D7):
+//   1. Media is **native WebRTC audio** — the browser does Opus, jitter buffering and playout.
+//      No manual packetization, no codec workers; PTT gates at the media layer via track.enabled.
+//   2. Signaling rides the **existing room channel** (friendslop's own choice): members exchange
+//      {t:'voice', to, data} messages and the authority stamps `from` and routes, so no new peer
+//      connections are ever needed (PeerJS inbound conns would collide with room membership).
+// Proximity is an HRTF panner fed from snapshot positions each tick. Relay fallback for unusable
+// NATs is documented but not built (TURN via config.json is the mitigation; see PLAN.md §9 R2).
 //
-// Game contract (all provided via opts):
-//   connect(brokerPeerId) -> Promise<DataConnection>   host.connect / client.connect
-//   getRoster()  -> Map(memberId, brokerPeerId)        may include self; voice filters it
-//   getMyId()    -> memberId
-//   getPositions() -> Map(memberId, [x, z])            snapshot-truth positions, self included
-//   onStatus?(status)                                   for HUD text
+// Game contract (opts):
+//   sendVoice(toId, data)                  send a routed voice message (authority: sendTo, client: send)
+//   getRoster()    -> Map(memberId, name?) members with positions known (self included)
+//   getMyId()      -> memberId
+//   getPositions() -> Map(memberId, [x, z]) snapshot-truth positions, self included
+//   onStatus?(text)                         HUD updates
+// The game feeds the authority-routed messages back in: voice.handle(fromId, data).
 // opts: { pttKey='KeyV', muteKey='KeyM', range=14, openMic=false }
 //
 // Diagnostics stay plain and serializable (AGENTS.md): harnesses read them through page.evaluate.
 import { netConfig } from '../../net/index.js';
 
-const PAIR_TICK_MS = 500;     // friendslop's monitor cadence
-const RANGE_CHECK = 0.999;    // drop pairs a hair past range so the fade completes first
-const SPEAK_THRESHOLD = 0.015;
+const PAIR_TICK_MS = 500;      // friendslop's monitor cadence
+const RANGE_KEEP = 1.02;       // hysteresis: drop a hair past range so fades complete first
+const SPEAK_THRESHOLD = 0.015; // friendslop's RMS gate
 const SPEAK_HANGOVER_MS = 180;
 
 export function attachVoice(game, opts = {}) {
@@ -40,13 +45,14 @@ class Voice {
     this.track = null;
     this.ctx = null;
     this.analyser = null;
+    this._meterBuf = null;
     this.speakUntil = 0;
     this.pairs = new Map(); // memberId -> pair record
     this.timer = null;
     this.diag = { status: 'Voice is off', mic: false, talk: false, muted: false, range, pairs: {} };
     this._onKeyDown = (e) => {
       if (e.code === this.pttKey && !e.repeat) { this.talk = true; this._applyGate(); }
-      if (e.code === this.muteKey) { this.muted = !this.muted; this._applyGate(); }
+      if (e.code === this.muteKey && !e.repeat) { this.muted = !this.muted; this._applyGate(); }
     };
     this._onKeyUp = (e) => {
       if (e.code === this.pttKey) { this.talk = false; this._applyGate(); }
@@ -69,7 +75,9 @@ class Voice {
       });
       this.track = this.stream.getAudioTracks()[0] ?? null;
       this.diag.mic = !!this.track;
-      this.stream?.getTracks().forEach((t) => { t.onended = () => { this.diag.mic = false; this.setStatus('Microphone disconnected'); }; });
+      for (const t of this.stream?.getTracks() ?? []) {
+        t.onended = () => { this.diag.mic = false; this.setStatus('Microphone disconnected'); };
+      }
       if (this.track) this._startMeter();
     } catch {
       // friendslop behavior: mic failure is non-fatal — listen only
@@ -77,7 +85,11 @@ class Voice {
     }
     this.timer = setInterval(() => this.tick(), PAIR_TICK_MS);
     this._applyGate();
-    this.setStatus(this.diag.mic ? (this.openMic ? 'Voice on (open mic)' : `Voice on — hold ${this.keyName(this.pttKey)} to talk`) : 'Listen only · microphone unavailable');
+    this.setStatus(
+      this.diag.mic
+        ? this.openMic ? 'Voice on (open mic)' : `Voice on — hold ${this.keyName(this.pttKey)} to talk, ${this.keyName(this.muteKey)} mute`
+        : 'Listen only · microphone unavailable',
+    );
     return this.diag;
   }
 
@@ -92,8 +104,7 @@ class Voice {
   }
 
   _applyGate() {
-    const open = this.openMic || this.talk;
-    if (this.track) this.track.enabled = open && !this.muted; // browser stops sending at the media layer
+    if (this.track) this.track.enabled = (this.openMic || this.talk) && !this.muted; // stops sending at the media layer
     this.diag.talk = this.talk;
     this.diag.muted = this.muted;
   }
@@ -110,7 +121,7 @@ class Voice {
   }
 
   _detectSpeaking() {
-    if (!this.analyser || !(this.openMic || this.talk) || this.muted) return false;
+    if (!this.analyser || !((this.openMic || this.talk) && !this.muted)) return false;
     this.analyser.getFloatTimeDomainData(this._meterBuf);
     let sum = 0;
     for (const v of this._meterBuf) sum += v * v;
@@ -119,7 +130,82 @@ class Voice {
     return Date.now() < this.speakUntil;
   }
 
-  // ---- pair lifecycle -----------------------------------------------------------------------------
+  // ---- routed signaling (authority stamps `from`; we never trust it for anything but pairing) ----
+
+  handle(fromId, data) {
+    if (!data?.t) return;
+    const rec = this.pairs.get(fromId);
+    if (!rec || !rec.pc) {
+      // pair not built yet (or its PC failed to build): hold briefly — an offer that outruns our
+      // first tick must not be dropped, or the pair never forms and nobody re-sends it.
+      this._queue(fromId, data);
+      return;
+    }
+    if (data.t === 'offer') void this._onOffer(rec, data);
+    else if (data.t === 'answer') void this._onAnswer(rec, data);
+    else if (data.t === 'ice') this._onIce(rec, data);
+  }
+
+  _queue(fromId, data) {
+    const q = (this._early ??= new Map());
+    const list = q.get(fromId) ?? [];
+    list.push(data);
+    while (list.length > 16) list.shift(); // bounded: a stuck pair must not grow memory
+    q.set(fromId, list);
+  }
+
+  _flushEarly(id) {
+    const list = this._early?.get(id);
+    if (!list) return;
+    this._early.delete(id);
+    for (const d of list) this.handle(id, d);
+  }
+
+  _send(id, data) {
+    try {
+      this.game.sendVoice(id, data);
+    } catch { /* a dropped signal just leaves the pair connecting */ }
+  }
+
+  async _onOffer(rec, data) {
+    try {
+      await rec.pc.setRemoteDescription(data.sdp);
+      await this._flushIce(rec);
+      const answer = await rec.pc.createAnswer();
+      await rec.pc.setLocalDescription(answer);
+      this._send(rec.id, { t: 'answer', sdp: rec.pc.localDescription.toJSON() });
+    } catch (e) {
+      rec.reason = `offer: ${e?.message ?? e}`;
+    }
+    this._syncDiag();
+  }
+
+  async _onAnswer(rec, data) {
+    try {
+      await rec.pc.setRemoteDescription(data.sdp);
+      await this._flushIce(rec);
+    } catch (e) {
+      rec.reason = `answer: ${e?.message ?? e}`;
+    }
+    this._syncDiag();
+  }
+
+  _onIce(rec, data) {
+    if (!rec.pc?.remoteDescription) {
+      rec.pendingIce ??= [];
+      rec.pendingIce.push(data.cand); // friendslop: queue until the description lands
+      return;
+    }
+    rec.pc.addIceCandidate(data.cand).catch(() => {});
+  }
+
+  async _flushIce(rec) {
+    for (const cand of rec.pendingIce?.splice(0) ?? []) {
+      await rec.pc.addIceCandidate(cand).catch(() => {});
+    }
+  }
+
+  // ---- pair lifecycle -------------------------------------------------------------------------------
 
   tick() {
     if (!this.enabled) return;
@@ -127,59 +213,49 @@ class Voice {
     const roster = this.game.getRoster();
     const positions = this.game.getPositions();
     const mine = positions.get(myId);
-    const speaking = this._detectSpeaking();
-    this.diag.speaking = speaking;
+    this.diag.speaking = this._detectSpeaking();
 
     const wanted = new Set();
-    for (const [id, peerId] of roster) {
-      if (id === myId || !peerId) continue;
+    for (const id of roster.keys()) {
+      if (id === myId) continue;
       const pos = positions.get(id);
-      const d = mine && pos ? Math.hypot(pos[0] - mine[0], pos[1] - mine[1]) : 0;
-      if (!pos || d <= this.range * RANGE_CHECK) wanted.add(id);
+      if (!pos) continue;
+      const d = mine ? Math.hypot(pos[0] - mine[0], pos[1] - mine[1]) : 0;
+      if (d <= this.range * RANGE_KEEP) wanted.add(id);
     }
     for (const id of [...this.pairs.keys()]) {
       if (!wanted.has(id)) this._dropPair(id, 'out of range or left');
     }
     for (const id of wanted) {
-      if (!this.pairs.has(id)) void this._makePair(id, roster.get(id));
+      if (!this.pairs.has(id)) this._makePair(id, myId < id);
     }
     this._updatePositions(positions, mine);
     this._pollStats();
   }
 
-  async _makePair(id, peerId) {
-    const rec = { state: 'connecting', reason: '', dc: null, pc: null, gain: null, panner: null, src: null, inBytes: 0, generation: 0 };
+  _makePair(id, iOffer) {
+    const rec = { id, pc: null, src: null, panner: null, gain: null, pendingIce: [], reason: '', inBytes: 0 };
     this.pairs.set(id, rec);
-    this.diag.pairs[id] = this._pairDiag(rec);
     try {
-      const dc = await this.game.connect(peerId);
-      if (this.pairs.get(id) !== rec) return dc.close(); // roster changed while dialing
-      rec.dc = dc;
-      dc.on('data', (raw) => this._onSignal(id, rec, raw));
-      dc.on('close', () => { if (this.pairs.get(id) === rec) this._dropPair(id, 'signaling closed'); });
-      dc.on('error', () => {});
-      // the lower member id offers first — friendslop's glare rule, no renegotiation races
-      if (this.game.getMyId() < id) {
-        const pc = this._newPc(rec);
-        this._offer(pc);
-      }
+      rec.pc = this._newPc(rec);
+      if (iOffer) void this._offer(rec); // the lower member id offers first — friendslop's glare rule
     } catch (e) {
-      this._dropPair(id, `dial failed: ${e?.message ?? e}`);
+      rec.reason = `pc: ${e?.message ?? e}`;
     }
+    this.diag.pairs[id] = this._pairDiag(rec);
+    this._flushEarly(id); // signals that arrived before this pair existed
   }
 
   _newPc(rec) {
     const pc = new RTCPeerConnection(netConfig());
-    rec.pc = pc;
-    rec.state = 'connecting';
-    if (this.track) pc.addTrack(this.track, this.stream); // gate via track.enabled, never remove tracks
+    if (this.track) pc.addTrack(this.track, this.stream); // PTT gates via track.enabled; tracks stay attached
     pc.onicecandidate = (e) => {
-      if (e.candidate && rec.dc?.open) this._signal(rec, { t: 'vic', cand: e.candidate.toJSON() });
+      if (e.candidate) this._send(rec.id, { t: 'ice', cand: e.candidate.toJSON() });
     };
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'failed') {
         rec.reason = 'peer connection failed';
-        this._dropPair(this._idOf(rec), 'failed');
+        this._dropPair(rec.id, 'failed'); // tick() recreates it if the pair is still in range
       }
     };
     pc.ontrack = (e) => {
@@ -194,70 +270,20 @@ class Voice {
       rec.panner.rolloffFactor = 1.25;
       rec.gain = this.ctx.createGain();
       rec.src.connect(rec.panner).connect(rec.gain).connect(this.ctx.destination);
-      rec.state = 'connected';
       this._syncDiag();
     };
     return pc;
   }
 
-  _idOf(rec) {
-    for (const [id, r] of this.pairs) if (r === rec) return id;
-    return null;
-  }
-
-  async _offer(pc) {
+  async _offer(rec) {
     try {
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-      this._signal({ ...this.pairs.values() }.find((r) => r.pc === pc) ?? {}, { t: 'vsd', sdp: pc.localDescription.toJSON() });
-    } catch { /* a failed offer just leaves the pair connecting; next tick keeps it */ }
-  }
-
-  _onSignal(id, rec, raw) {
-    let msg;
-    try {
-      msg = JSON.parse(raw);
-    } catch {
-      return;
-    }
-    if (msg.t === 'vsd') void this._onDescription(id, rec, msg.sdp);
-    else if (msg.t === 'vic' && rec.pc) {
-      if (!rec.pc.remoteDescription) {
-        rec.pendingIce ??= [];
-        rec.pendingIce.push(msg.cand);
-      } else {
-        rec.pc.addIceCandidate(msg.cand).catch(() => {});
-      }
-    }
-  }
-
-  async _onDescription(id, rec, sdp) {
-    try {
-      if (!rec.pc) {
-        rec.pc = this._newPc(rec); // higher-id side: answer arrives before any local offer
-      }
-      await rec.pc.setRemoteDescription(sdp);
-      if (rec.pendingIce?.length) {
-        for (const cand of rec.pendingIce.splice(0)) await rec.pc.addIceCandidate(cand).catch(() => {});
-      }
-      if (sdp.type === 'offer') {
-        const answer = await rec.pc.createAnswer();
-        await rec.pc.setLocalDescription(answer);
-        this._signalRec(rec, { t: 'vsd', sdp: answer.toJSON() });
-      }
-      rec.state = rec.pc.connectionState === 'connected' ? 'connected' : 'connecting';
+      const offer = await rec.pc.createOffer();
+      await rec.pc.setLocalDescription(offer);
+      this._send(rec.id, { t: 'offer', sdp: rec.pc.localDescription.toJSON() });
     } catch (e) {
-      rec.reason = `signaling: ${e?.message ?? e}`;
+      rec.reason = `offer: ${e?.message ?? e}`;
     }
     this._syncDiag();
-  }
-
-  _signal(rec, msg) {
-    if (rec.dc?.open) rec.dc.send(JSON.stringify(msg));
-  }
-
-  _signalRec(rec, msg) {
-    this._signal(rec, msg);
   }
 
   _dropPair(id, reason) {
@@ -265,20 +291,19 @@ class Voice {
     if (!rec) return;
     this.pairs.delete(id);
     delete this.diag.pairs[id];
+    this._early?.delete(id); // stale signals must not leak into a recreated pair
     try { rec.pc?.close(); } catch { /* already gone */ }
-    try { rec.dc?.close(); } catch { /* already gone */ }
-    rec.gain?.disconnect();
-    rec.panner?.disconnect();
     rec.src?.disconnect();
+    rec.panner?.disconnect();
+    rec.gain?.disconnect();
     if (reason) this.diag.lastDrop = `${id}: ${reason}`;
   }
 
   // ---- spatial + stats ------------------------------------------------------------------------------
 
   _updatePositions(positions, mine) {
-    const myId = this.game.getMyId();
-    if (mine && this.ctx?.listener) {
-      const l = this.ctx.listener;
+    const l = this.ctx?.listener;
+    if (mine && l) {
       if (l.positionX) {
         l.positionX.value = mine[0];
         l.positionZ.value = mine[1];
@@ -288,8 +313,8 @@ class Voice {
     }
     for (const [id, rec] of this.pairs) {
       const pos = positions.get(id);
-      if (!pos || !rec.panner) continue;
       const p = rec.panner;
+      if (!pos || !p) continue;
       if (p.positionX) {
         p.positionX.value = pos[0];
         p.positionY.value = 0.65; // friendslop's ear height above the actor
@@ -298,11 +323,10 @@ class Voice {
         p.setPosition(pos[0], 0.65, pos[1]);
       }
     }
-    void myId;
   }
 
   _pollStats() {
-    for (const [id, rec] of this.pairs) {
+    for (const rec of this.pairs.values()) {
       if (!rec.pc?.getStats) continue;
       // one getStats per pair per tick is fine at this scale; failures are silent
       rec.pc.getStats().then((stats) => {
@@ -311,13 +335,14 @@ class Voice {
           if (r.type === 'inbound-rtp' && r.kind === 'audio') received = r.bytesReceived ?? 0;
         });
         rec.inBytes = received;
-        this._syncDiag();
       }).catch(() => {});
     }
+    this._syncDiag();
   }
 
   _pairDiag(rec) {
-    return { state: rec.state, reason: rec.reason, inBytes: rec.inBytes };
+    const state = rec.pc?.connectionState ?? 'new';
+    return { state, reason: rec.reason, inBytes: rec.inBytes };
   }
 
   _syncDiag() {
@@ -326,7 +351,9 @@ class Voice {
 
   setStatus(text) {
     this.diag.status = text;
-    this.onStatus(text);
+    try {
+      this.onStatus(text);
+    } catch { /* HUD optional */ }
   }
 
   dispose() {

@@ -10,7 +10,7 @@
       true
     ],
     [
-      "Bob moved 14.39u from his spawn under authority integration",
+      "Bob moved 9.40u from his spawn under authority integration",
       true
     ],
     [
@@ -18,7 +18,7 @@
       true
     ],
     [
-      "Bob mirrors the collection (coinsCollected=8)",
+      "Bob mirrors the collection (coinsCollected=7)",
       true
     ],
     [
@@ -64,12 +64,8 @@
           -8
         ],
         "1": [
-          1.0695095400707326,
-          -0.09545352983701111
-        ],
-        "2": [
-          -6,
-          -6
+          -1.1891283406454276,
+          5.370771532491295
         ]
       },
       "coinsCollected": 10,
@@ -84,14 +80,14 @@
       "memberCount": 2,
       "scores": {
         "0": 0,
-        "1": 8
+        "1": 7
       },
       "movedFrom": [
         6,
         -6
       ],
       "positions": null,
-      "coinsCollected": 8,
+      "coinsCollected": 7,
       "seesBaseline": 2,
       "errors": []
     },

@@ -1,0 +1,38 @@
+{
+  "ok": true,
+  "checks": [
+    [
+      "mic captured on Ada",
+      true
+    ],
+    [
+      "mic captured on Bob",
+      true
+    ],
+    [
+      "pair connected on both sides",
+      true
+    ],
+    [
+      "audio flowed B→A (+10206 bytes in 2.5s)",
+      true
+    ],
+    [
+      "PTT gate collapses transmission (375 B muted vs 10206 B talking)",
+      true
+    ],
+    [
+      "no page errors on Ada",
+      true
+    ],
+    [
+      "no page errors on Bob",
+      true
+    ]
+  ],
+  "note": "",
+  "errors": {
+    "ada": [],
+    "bob": []
+  }
+}

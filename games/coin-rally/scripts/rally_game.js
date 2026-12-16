@@ -1,6 +1,7 @@
 import { Node3D, Input } from 'draum';
 import { hostGame, joinGame, moveVector, setNetConfig } from '../vendor/net/index.js';
 import { createBody, stepBody } from '../vendor/features/controller/index.js';
+import { attachVoice } from '../vendor/features/voice/index.js';
 import { SPEED, MOVE, FIELD, PICKUP, WIN_SCORE, SNAP_HZ, INPUT_HZ, SPAWNS } from './level.js';
 
 /**
@@ -47,6 +48,8 @@ export class RallyGame extends Node3D {
 
     const params = new URLSearchParams(location.search);
     this._autoCoin = params.get('auto') === 'coin';
+    this._voiceParam = params.get('voice') === '1';
+    this._forceTalk = params.get('talk') === '1'; // test hook: hold the PTT gate open (like auto=coin)
     // optional site config (TURN credentials, self-hosted broker): editable after deploy, absent is fine
     void this._loadConfig().then(() => {
       if (params.has('host')) void this._startAuthority(params.get('host') || undefined, params.get('name'));
@@ -103,6 +106,46 @@ export class RallyGame extends Node3D {
     this.diag.scores[0] = 0;
     this.diag.movedFrom = [...SPAWNS[0]];
     this._showHud();
+    this._attachVoice();
+  }
+
+  /** Wire the voice plugin: signaling rides the room channel, the authority stamps the sender. */
+  _attachVoice() {
+    this.voice = attachVoice({
+      sendVoice: (toId, data) => {
+        // the authority is member 0 but not a room member — stamp `from` so clients can pair it
+        if (this.role === 'authority') this.host.sendTo(toId, { t: 'voice', from: 0, to: toId, data });
+        else this.client?.send({ t: 'voice', to: toId, data });
+      },
+      getRoster: () => new Map([...this.members.keys()].map((id) => [id, this.members.get(id)?.name])),
+      getMyId: () => this.youId ?? 0, // the authority is member 0 and has no youId
+      getPositions: () => {
+        const out = new Map();
+        for (const id of this.members.keys()) {
+          const actor = this._actorFor(id);
+          out.set(id, [actor.position.x, actor.position.z]);
+        }
+        return out;
+      },
+      onStatus: (text) => {
+        const el = document.getElementById('voiceStatus');
+        if (el) el.textContent = text;
+      },
+    }, { range: 15 });
+    window.__voiceTest = this.voice; // harness hook: setTalk(), diag stays plain
+    const btn = document.getElementById('voiceBtn');
+    if (btn) {
+      btn.addEventListener('click', () => {
+        btn.disabled = true;
+        void this.voice.enable(); // status text arrives via onStatus
+      });
+    }
+    if (this._voiceParam) {
+      void this.voice.enable().then(() => {
+        if (btn) btn.hidden = true;
+        if (this._forceTalk) this.voice.setTalk(true);
+      });
+    }
   }
 
   _onPeerJoin(member) {
@@ -136,6 +179,13 @@ export class RallyGame extends Node3D {
 
   _onMessage(id, msg) {
     // phase 1: inputs are consumed by room.js into lastInput; action requests arrive in a later phase
+    if (msg.t !== 'voice') return;
+    if (msg.to === 0) {
+      this.voice?.handle(id, msg.data); // the authority is member 0: no room channel to route through
+    } else if (this.members.has(msg.to)) {
+      // route voice signaling with the sender stamped — the client's own claim is never trusted
+      this.host.sendTo(msg.to, { t: 'voice', from: id, data: msg.data });
+    }
   }
 
   _tickAuthority(dt) {
@@ -252,9 +302,14 @@ export class RallyGame extends Node3D {
     this.diag.connected = true;
     for (const p of w.players) this.diag.scores[p.id] = p.score;
     this._showHud();
+    this._attachVoice();
   }
 
   _onServerMessage(msg) {
+    if (msg.t === 'voice') {
+      this.voice?.handle(msg.from, msg.data);
+      return;
+    }
     if (msg.t === 'snap') {
       for (const p of msg.players) {
         let member = this.members.get(p.id);
