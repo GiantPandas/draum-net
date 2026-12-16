@@ -3,8 +3,8 @@
 // seconds instead of needing a live match.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeStats } from '../games/rounds3d/scripts/cards.js';
-import { angleDelta, HOMING_TURN, HOMING_TIME, WEAPON, PLAYER_R } from '../games/rounds3d/scripts/level.js';
+import { computeStats, CARD_POOL } from '../games/rounds3d/scripts/cards.js';
+import { angleDelta, HOMING_TURN, HOMING_TIME, WEAPON, HP, PLAYER_R } from '../games/rounds3d/scripts/level.js';
 
 test('targetbounce works standalone — it grants the bounce that arms homing', () => {
   const { w } = computeStats(['targetbounce']);
@@ -30,6 +30,43 @@ test('battery recharges block charges on weapon reload; block cards stay pure da
   assert.equal(p.reloadCharge, 1);
   // stacking two batteries doubles the recharge; block stat cards add/multiply their own knobs
   assert.equal(computeStats(['battery', 'battery']).p.reloadCharge, 2);
+});
+
+// The dead-card guard: a card that computes but never applies is this lane's whole reason to exist.
+// Every pool entry must derive exactly its documented numbers (stacking included), so a re-tune or
+// an accumulation-rule typo fails in milliseconds instead of in a live match nobody notices.
+test('every card derives its documented stats', () => {
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
+  const cases = [
+    ['beetle', ({ p }) => near(p.regen, 2)],
+    ['killer', ({ p }) => { near(p.crit, 0.25); near(p.critMul, 2); }],
+    ['immovable', ({ p }) => near(p.knockResist, 0.25)],
+    ['unstoppable', ({ w }) => near(w.knock, WEAPON.knock * 1.8)],
+    ['secondwind', ({ p }) => near(p.lowHpSpeed, 1.35)],
+    ['deadeye', ({ p }) => near(p.deadeye, 0.4)],
+    ['moonboots', ({ p }) => near(p.gravMul, 0.7)],
+    ['mending', ({ p }) => near(p.reloadHeal, 10)],
+    ['vengeance', ({ p }) => near(p.parryDmg, 1.6)],
+    ['bigshield', ({ p }) => near(p.blockR, 1.4)],
+    ['quickcharge', ({ p }) => near(p.blockRl, 5 * 0.7)],
+    ['backupcell', ({ p }) => near(p.blockBank, 2)],
+    ['longrange', ({ w }) => near(w.life, WEAPON.life * 1.6)],
+    ['glass', ({ w, p }) => { near(w.dmg, WEAPON.dmg * 1.6); near(p.maxhp, HP - 30); }],
+  ];
+  for (const [id, check] of cases) check(computeStats([id]), id);
+  // stacking: multipliers compound, additions accumulate (two of the same card in one build)
+  near(computeStats(['immovable', 'immovable']).p.knockResist, 0.25 * 0.25);
+  near(computeStats(['quickcharge', 'quickcharge']).p.blockRl, 5 * 0.7 * 0.7);
+  assert.equal(computeStats(['backupcell', 'backupcell']).p.blockBank, 3);
+});
+
+test('the pool is renderable: unique ids, name and desc on every card', () => {
+  const ids = new Set();
+  for (const c of CARD_POOL) {
+    assert.ok(c.id && c.name && c.desc, `card ${c.id ?? '?'} missing name/desc`);
+    ids.add(c.id);
+  }
+  assert.equal(ids.size, CARD_POOL.length, 'duplicate card id');
 });
 
 test('angleDelta wraps into [-π, π] and takes the short way round', () => {

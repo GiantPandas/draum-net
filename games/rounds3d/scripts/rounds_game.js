@@ -652,8 +652,9 @@ export class RoundsGame extends Node3D {
         }
       }
 
-      // horizontal: movement + knockback, then pillar push-out
-      const sp = SPEED * m.stats.p.speedMul;
+      // horizontal: movement + knockback, then pillar push-out (Second Wind kicks in below half HP)
+      const pstats = m.stats.p;
+      const sp = SPEED * pstats.speedMul * (m.hp < m.mhp * 0.5 ? (pstats.lowHpSpeed ?? 1) : 1);
       let nx = m.x + (move[0] * sp + m.kb[0]) * dt;
       let nz = m.z + (move[1] * sp + m.kb[1]) * dt;
       const decay = Math.max(0, 1 - 5 * dt);
@@ -673,7 +674,7 @@ export class RoundsGame extends Node3D {
       m.z = nz;
 
       // vertical: gravity always; ground clamps to y=0 inside the island footprint
-      m.vy += GRAV * dt;
+      m.vy += GRAV * (m.stats.p.gravMul ?? 1) * dt; // Moon Boots: lighter gravity, floatier jumps
       m.y += m.vy * dt;
       if (onIsland(m.x, m.z) && m.y <= 0) {
         m.y = 0;
@@ -704,11 +705,12 @@ export class RoundsGame extends Node3D {
           m.reloadUntil = -1;
           m.ammo = Math.max(1, Math.floor(w.mag ?? WEAPON.mag));
           // battery family: the weapon reload also recharges block charges into the bank (capped) —
-          // keep shooting, keep your shield loaded
+          // keep shooting, keep your shield loaded; Mending Reload heals on the same beat
           if ((m.stats.p.reloadCharge ?? 0) > 0) {
             const bcap = m.stats.p.blockBank ?? BLOCK.bank;
             m.blockCharges = Math.min(bcap, (m.blockCharges ?? 0) + m.stats.p.reloadCharge);
           }
+          if ((m.stats.p.reloadHeal ?? 0) > 0) m.hp = Math.min(m.mhp, m.hp + m.stats.p.reloadHeal);
           this.diag.reloads += 1;
           this.tree.playSound('reload', { at: [m.x, m.y + GUN_Y, m.z], volume: 0.45 });
         }
@@ -721,6 +723,9 @@ export class RoundsGame extends Node3D {
       if (fire && m.reloadUntil <= 0 && this.phase === 'round' && m.fireCd <= 0) {
         this._shoot(id, m.aim ?? [Math.sin(m.yaw), Math.cos(m.yaw)]);
       }
+
+      // Beetle: slow regeneration while hurt (never above the pool)
+      if ((pstats.regen ?? 0) > 0 && m.hp < m.mhp) m.hp = Math.min(m.mhp, m.hp + pstats.regen * dt);
 
       // poison chip damage, and sudden-death chip once the round timer ran out
       if (m.poisonUntil > this.simT) {
@@ -752,6 +757,10 @@ export class RoundsGame extends Node3D {
     const w = m.stats.w;
     m.fireCd = w.interval;
     if (this.bullets.length >= MAX_BULLETS) return; // budget cap: the shot dries until the room clears
+    // Deadeye: damage grows as the magazine drains — full mag is base damage, empty is 1+deadeye×
+    const p = m.stats.p;
+    const mag = Math.max(1, Math.floor(w.mag ?? WEAPON.mag));
+    const dmg = w.dmg * (p.deadeye ? 1 + p.deadeye * (1 - Math.min(m.ammo, mag) / mag) : 1);
     const base = Math.atan2(aim[0], aim[1]);
     for (let i = 0; i < w.count; i++) {
       const off = w.count > 1 ? w.spread * (i / (w.count - 1) - 0.5) * 2 : 0;
@@ -761,7 +770,7 @@ export class RoundsGame extends Node3D {
         id: this.nextBid++, o: id,
         x: m.x + dir[0] * 0.6, y: m.y + GUN_Y, z: m.z + dir[1] * 0.6,
         vx: dir[0] * w.speed, vz: dir[1] * w.speed,
-        dmg: w.dmg, r: w.radius, b: w.bounces, kp: w.bounceKeep, kn: w.knock,
+        dmg, r: w.radius, b: w.bounces, kp: w.bounceKeep, kn: w.knock,
         ex: !!w.explosive, hom: !!w.homing, poi: !!w.poison, homT: 0,
         life: w.life, s: w.radius / WEAPON.radius,
       });
@@ -809,6 +818,7 @@ export class RoundsGame extends Node3D {
     b.vz = dir[1] * spd;
     b.homT = b.hom ? HOMING_TIME : 0; // bounced-parry rounds re-home like any Target Bounce round
     b.life = w.life;                  // a fresh lease: rallies can run long
+    b.dmg *= (blocker.stats.p.parryDmg ?? 1); // Vengeance: your round comes back harder than it left
     b.pr = true;                      // kind bit 16: hot-gold tracer — "that is MY round, coming back"
     this.diag.caught += 1;
     this.tree.playSound('catch', { at: [px, py, pz], volume: 0.45 });
@@ -873,10 +883,11 @@ export class RoundsGame extends Node3D {
         for (const [bid, bm] of this.pstate) {
           if (bid === b.o || !bm.alive || bm.spect) continue;
           if (bm.blockUntil <= this.simT) continue; // bubble down: let the round fly on
+          const br = BLOCK.r * (bm.stats.p.blockR ?? 1); // Big Shield: a wider bubble catches more
           const dx = b.x - bm.x;
           const dy = b.y - (bm.y + GUN_Y * 0.8);
           const dz = b.z - bm.z;
-          if (dx * dx + dy * dy + dz * dz > BLOCK.r * BLOCK.r) continue;
+          if (dx * dx + dy * dy + dz * dz > br * br) continue;
           this._parryBullet(b, bm);
           break; // relaunched: nothing more to simulate for it this tick
         }
@@ -945,18 +956,26 @@ export class RoundsGame extends Node3D {
   _hitPlayer(b, fid) {
     const f = this.pstate.get(fid);
     const owner = this.pstate.get(b.o);
-    f.hp -= b.dmg;
+    // Killer Instinct: a rolled crit doubles THIS hit's damage (splash stays honest — it is not "your round")
+    let dmg = b.dmg;
+    let crit = false;
+    if ((owner?.stats.p.crit ?? 0) > 0 && Math.random() < owner.stats.p.crit) {
+      dmg *= owner.stats.p.critMul ?? 1;
+      crit = true;
+    }
+    f.hp -= dmg;
     const L = Math.hypot(b.vx, b.vz) || 1;
-    f.kb[0] += (b.vx / L) * b.kn;
-    f.kb[1] += (b.vz / L) * b.kn;
+    const kres = f.stats.p.knockResist ?? 1; // Immovable Object: knockback taken shrinks toward zero
+    f.kb[0] += (b.vx / L) * b.kn * kres;
+    f.kb[1] += (b.vz / L) * b.kn * kres;
     if (b.poi) f.poisonUntil = this.simT + POISON_TIME;
     if (owner && owner.stats.p.lifetap > 0) {
       owner.hp = Math.min(owner.mhp, owner.hp + owner.stats.p.lifetap);
     }
-    // combat feedback: sparks at the impact, a damage number, and the victim flashing white
+    // combat feedback: sparks at the impact, a damage number (gold for crits), and the victim flashing white
     const kb = (b.ex ? 1 : 0) | (b.hom ? 2 : 0) | (b.poi ? 4 : 0);
-    this.vfx?.impact(b.x, b.y, b.z, kindColor(kb), 6);
-    this.vfx?.number(f.x, f.y + PLAYER_H + 0.35, f.z, `-${Math.round(b.dmg)}`, b.ex ? '#ff9a3c' : '#ffffff');
+    this.vfx?.impact(b.x, b.y, b.z, kindColor(kb), crit ? 10 : 6);
+    this.vfx?.number(f.x, f.y + PLAYER_H + 0.35, f.z, `-${Math.round(dmg)}`, crit ? '#ffe066' : (b.ex ? '#ff9a3c' : '#ffffff'));
     this._actorFor(fid).flash();
     this.diag.minHp = Math.min(this.diag.minHp ?? Infinity, R2(f.hp));
     if (b.ex) this._explode(b, fid);
@@ -971,8 +990,9 @@ export class RoundsGame extends Node3D {
       if (dx * dx + dz * dz > EXPLODE_R * EXPLODE_R) continue;
       f.hp -= b.dmg;
       const L = Math.hypot(dx, dz) || 1;
-      f.kb[0] += (dx / L) * b.kn * 1.2;
-      f.kb[1] += (dz / L) * b.kn * 1.2;
+      const kres = f.stats.p.knockResist ?? 1; // splash obeys knock resistance too
+      f.kb[0] += (dx / L) * b.kn * 1.2 * kres;
+      f.kb[1] += (dz / L) * b.kn * 1.2 * kres;
       if (f.hp <= 0) this._kill(fid, 'boom', b.o);
     }
     this.tree.playSound('hit', { at: [b.x, b.y, b.z], volume: 0.55, pitch: 0.6 });
@@ -1105,7 +1125,10 @@ export class RoundsGame extends Node3D {
     m.cards.push(card);
     m.stats = computeStats(m.cards);
     m.mhp = m.stats.p.maxhp;
-    if (card === 'extrahealth') m.hp = Math.min(m.mhp, m.hp + 25);
+    // heal is card data now (extrahealth +25, glass cannon -30): apply, clamp into the new pool —
+    // never below 1 (a draft can't kill you), never above the pool the card just produced
+    const heal = CARD_POOL.find((k) => k.id === card)?.p?.heal;
+    if (heal != null) m.hp = Math.max(1, Math.min(m.mhp, m.hp + heal));
     this.offers.delete(id);
     this.pickedDraft.add(id);
     this.diag.builds[id] = [...m.cards];
@@ -1785,6 +1808,7 @@ export class RoundsGame extends Node3D {
       const btn = document.createElement('button');
       btn.textContent = card.name;
       btn.title = card.desc;
+      btn.dataset.card = card.id; // stable handle for the gate (click a specific card's grant path)
       btn.onclick = () => { // grant one copy: builds stack freely here, like a real draft would
         m.cards.push(card.id);
         m.stats = computeStats(m.cards);

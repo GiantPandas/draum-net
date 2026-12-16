@@ -114,6 +114,14 @@ worth recording upstream so the next project doesn't pay for it again.
    applied; ZzFX volume params land raw. One line in the guide prevents a whole clipping session.
 4. **HUD coordinate helper** — expose the stage transform (`game.view` ↔ canvas rect mapping) so UI
    code stops hand-rolling letterbox math for reticles/cursor overlays.
+5. **Wheel binding token (2026-12-16, rounds3d zoom)** — the input map knows keys/mouse buttons/pad,
+   not the wheel; rounds3d hand-rolls a canvas `wheel` listener (passive:false + preventDefault) for
+   camera zoom. A `wheel:+/-` (or axis-threshold) binding would let every game zoom/FOV-scroll without
+   DOM listeners competing with the engine's stage scaling.
+6. **Raw stick reads / aim-vector action (2026-12-16, controller pass)** — actions are the whole API,
+   and a *vector* needs 4 pseudo-actions (`aimright` bound to `pad:rx+` …) + manual normalization in
+   game code. Works, but an `Input.getStick('rx'|'ry')` or a bindable `stick:rx` vector action would be
+   the honest shape for twin-stick aiming on pads.
 
 ## D. `[!]` Bug classes rounds3d paid for — candidates for upstream PLAN.md §8-style entries
 

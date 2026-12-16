@@ -5,6 +5,36 @@ Rules that shape every item here: VFX are **local cosmetics** (never synced stat
 position an FX needs on a client comes from an authoritative snapshot row or broadcast event, and the
 gates (`npm run check`, `npm run test:e2e:rounds`) stay green per commit.
 
+## K. Card expansion batch — [x] done (pool 13 → 27)
+
+Player ask: "lots and lots of cards" — roster cross-surveyed from ROUNDS-cardmod/INSPIRATION.md
+(ZenCards, CR's reload-trigger family, Keys' crit/deadeye, poppycars' gravity jumps, GearUp's
+knock immovables). Every card is pure stat data in `computeStats` — ZERO wire changes (builds already
+sync via snapshot `cards`; effects are derived identically in every tab, authority applies them).
+
+New p-bag vocabulary (multipliers start 1 and compound; additive start 0): regen, crit/critMul,
+knockResist, lowHpSpeed, gravMul, deadeye, reloadHeal, parryDmg, blockR (+ existing speedAdd/jumpMul/
+lifetap/maxhp/heal/blockT/blockRl/blockBank/reloadCharge).
+
+- [x] 14 new cards: Beetle (regen), Killer Instinct (crits — gold damage numbers), Immovable Object
+      (knock taken ×0.25 — direct+splash), Unstoppable Force (knock dealt ×1.8, pure w-rule), Second
+      Wind (+35% speed below half HP), Deadeye (up to +40% dmg as mag drains), Moon Boots (gravity
+      ×0.7), Mending Reload (heal 10 per reload), Vengeance (parried rounds +60% dmg), Big Shield
+      (bubble radius +40%), Quick Charge (block refill −30%), Backup Cell (+1 bank cap), Long Range
+      (bullet life ×1.6, pure w-rule), Glass Cannon (+60% dmg / −30 maxHP — negative heal generalized
+      in `_applyPick`, clamped to never kill you in the draft)
+- [x] Heal application generalized: card data `p.heal` instead of the hardcoded extrahealth branch
+- [x] Dead-card guards: table-driven unit tests derive every card's documented numbers (stacking
+      included — multipliers compound, additions accumulate); pool renderability test (unique ids,
+      name+desc on each — the art renderer will require it too)
+- [x] e2e covers a new-pool grant path through `data-card` handles (sandbox leg grants Moon Boots)
+- [ ] Sim-application gate coverage beyond derivation — scripted sandbox effects (e.g. grant Beetle,
+      chip HP, watch regen) are the next layer; until then playtest is the proof
+- [ ] Status vocabulary part 2 (stun on impact, slow field) — needs an additive snapshot bit + FX
+      vocabulary; parked for a deliberate design pass
+- [ ] Pick-phase manipulation (rerolls, conditional offers à la GearUp's charm cards) — big surface,
+      wants its own plan
+
 ## J. Ammunition & auto-reload — [x] done (phase 2)
 
 Rounds2d.md §3 lifecycle stage 1 names ammunition; we had fire-cooldown only. Magazines now exist:

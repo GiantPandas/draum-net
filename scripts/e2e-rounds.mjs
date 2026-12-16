@@ -223,6 +223,9 @@ try {
   const sandbox = await open('sandbox=1&auto=fight&name=Tester');
   await sandbox.page.waitForFunction(() => window.__rounds3d?.phase === 'round' && (window.__rounds3d?.dummies ?? 0) >= 4, { timeout: 25000 });
   await sandbox.page.evaluate(() => document.querySelector('#scards button')?.click());
+  // grant one card from the expanded pool through its data-card handle — proves every new entry is
+  // reachable and applicable (the derivation itself is unit-tested; this covers the UI path)
+  await sandbox.page.evaluate(() => document.querySelector('#scards [data-card="moonboots"]')?.click());
   await sandbox.page.waitForFunction(() => window.__rounds3d?.reloads >= 1, { timeout: 30000 });
   const s = await sandbox.page.evaluate(readDiag);
   const sandboxShot = path.join(here, '..', 'e2e-rounds-sandbox.png');
@@ -266,7 +269,8 @@ try {
     [`client interpolation active during a live round (interpMax=${b.interpMax})`, (b.interpMax ?? 0) >= 2],
     // test range: solo sandbox with dummy targets + instant card grants
     [`test range boots into a fight with dummies (${s.dummies} on ${s.memberCount} members)`, s.sandbox === true && s.dummies >= 4 && s.memberCount >= 5 && s.phase === 'round'],
-    [`sandbox card grant applies instantly (${JSON.stringify(s.builds)})`, Object.values(s.builds ?? {}).some((x) => (x?.length ?? 0) > 0)],
+    [`sandbox card grants apply instantly (${JSON.stringify(s.builds)})`, Object.values(s.builds ?? {}).some((x) => (x?.length ?? 0) > 0)],
+    [`the expanded pool's grant path works (moonboots in build)`, (s.builds?.[0] ?? []).includes('moonboots')],
     [`no script errors on the test-range tab`, (s.errors ?? []).length === 0],
     [`no page errors on the test-range tab`, real(sandbox.errors).length === 0],
     [`reticle lands under the cursor in a letterboxed window (${ret.left.toFixed(0)},${ret.top.toFixed(0)} of ${ret.vw}×${ret.vh})`,

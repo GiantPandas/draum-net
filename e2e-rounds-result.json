@@ -10,11 +10,11 @@
       true
     ],
     [
-      "Bob traveled 12.40u under authority integration",
+      "Bob traveled 18.43u under authority integration",
       true
     ],
     [
-      "authority fired bullets (bulletsFired=22)",
+      "authority fired bullets (bulletsFired=28)",
       true
     ],
     [
@@ -38,7 +38,7 @@
       true
     ],
     [
-      "card picks applied to builds ({\"1\":[\"leaping\",\"poison\"]})",
+      "card picks applied to builds ({\"0\":[\"secondwind\"],\"1\":[\"lifetap\",\"quickcharge\"]})",
       true
     ],
     [
@@ -94,7 +94,11 @@
       true
     ],
     [
-      "sandbox card grant applies instantly ({\"0\":[\"fastball\"]})",
+      "sandbox card grants apply instantly ({\"0\":[\"fastball\",\"moonboots\"]})",
+      true
+    ],
+    [
+      "the expanded pool's grant path works (moonboots in build)",
       true
     ],
     [
@@ -133,26 +137,29 @@
       "youId": null,
       "connected": true,
       "memberCount": 3,
-      "phase": "matchend",
-      "roundN": 3,
+      "phase": "intro",
+      "roundN": 4,
       "wins": {
-        "0": 3,
-        "1": 0,
+        "0": 2,
+        "1": 1,
         "2": 0
       },
       "hp": {
-        "0": 59,
+        "0": 100,
         "1": 0,
         "2": 100
       },
       "builds": {
+        "0": [
+          "secondwind"
+        ],
         "1": [
-          "leaping",
-          "poison"
+          "lifetap",
+          "quickcharge"
         ]
       },
       "kills": 3,
-      "bulletsFired": 22,
+      "bulletsFired": 28,
       "maxBulletsSeen": 0,
       "seesBaseline": 0,
       "caught": 1,
@@ -167,12 +174,12 @@
       ],
       "positions": {
         "0": [
-          -3.54,
-          -6.4
+          6.65,
+          9.57
         ],
         "1": [
-          -2.73,
-          1.24
+          5.72,
+          1.73
         ],
         "2": [
           -3.25,
@@ -188,12 +195,12 @@
         "1": "melon:cap",
         "2": "classic:-"
       },
-      "bucks": 550,
+      "bucks": 200,
       "warpMax": 0,
       "interpMax": 0,
       "movedPath": {
-        "0": 33.46,
-        "1": 33.14
+        "0": 44.18,
+        "1": 42.46
       },
       "sandbox": false,
       "dummies": 0,
@@ -208,14 +215,17 @@
       "youId": 1,
       "connected": true,
       "memberCount": 3,
-      "phase": "matchend",
-      "roundN": 3,
+      "phase": "intro",
+      "roundN": 4,
       "wins": {},
       "hp": {},
       "builds": {
+        "0": [
+          "secondwind"
+        ],
         "1": [
-          "leaping",
-          "poison"
+          "lifetap",
+          "quickcharge"
         ]
       },
       "kills": 0,
@@ -234,12 +244,12 @@
       ],
       "positions": {
         "0": [
-          -3.54,
-          -6.4
+          6.65,
+          9.57
         ],
         "1": [
-          -2.73,
-          1.24
+          5.72,
+          1.73
         ],
         "2": [
           -3.25,
@@ -255,7 +265,7 @@
         "1": "melon:cap",
         "2": "classic:-"
       },
-      "bucks": 500,
+      "bucks": 600,
       "warpMax": 1.31,
       "interpMax": 3,
       "movedPath": {},
@@ -272,19 +282,21 @@
       "youId": 2,
       "connected": true,
       "memberCount": 3,
-      "phase": "menu",
-      "roundN": 0,
+      "phase": "end",
+      "roundN": 3,
       "wins": {},
       "hp": {},
       "builds": {
+        "0": [
+          "secondwind"
+        ],
         "1": [
-          "leaping",
-          "poison"
+          "lifetap"
         ]
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 0,
+      "maxBulletsSeen": 5,
       "seesBaseline": 3,
       "caught": 0,
       "blocks": 0,
@@ -296,7 +308,20 @@
         -3.25,
         7.86
       ],
-      "positions": null,
+      "positions": {
+        "0": [
+          6.65,
+          9.57
+        ],
+        "1": [
+          5.72,
+          1.73
+        ],
+        "2": [
+          -3.25,
+          7.86
+        ]
+      },
       "spect": true,
       "talkers": {},
       "cos": {
