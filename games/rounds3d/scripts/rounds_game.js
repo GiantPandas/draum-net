@@ -7,9 +7,10 @@ import {
   SPEED, GRAV, JUMP_V, PLAYER_R, PLAYER_H, GUN_Y, AIM_PLANE_Y, KILL_Y, HP, WEAPON,
   ROUND_TIME, WINS_NEEDED, INTRO_TIME, END_TIME, DRAFT_TIME, MATCH_RESET, SUDDEN_DPS, SOLO_WAIT,
   POISON_DPS, POISON_TIME, EXPLODE_R, HOMING_TIME, HOMING_TURN, angleDelta,
-  SNAP_HZ, INPUT_HZ, MAX_BULLETS, CAM_DIST, CAM_HEIGHT, CAM_SPEED, SPAWNS, onIsland, resolvePillars, pillarNormal,
+  SNAP_HZ, INPUT_HZ, MAX_BULLETS, CAM_DIST, CAM_HEIGHT, CAM_SPEED, SPAWNS, slotColor, onIsland, resolvePillars, pillarNormal,
 } from './level.js';
 import { CARD_POOL, computeStats } from './cards.js';
+import { kindColor } from './bullet_view.js';
 import { SKINS, HATS, DEFAULT_COSMETICS, sanitizeCosmetics, loadLocker, saveLocker, WIN_BUCKS, MATCH_BUCKS } from './cosmetics.js';
 
 // HUD coordinate space = the view size in px; the engine letterboxes + scales the stage to fit
@@ -86,6 +87,7 @@ export class RoundsGame extends Node3D {
   ready() {
     this.actors = this.tree.getNodesInGroup('player').sort((a, b) => a.index - b.index);
     this.pool = this.tree.getNodesInGroup('bullet');
+    this.vfx = this.tree.getNodesInGroup('vfx')[0] ?? null; // pooled combat FX — cosmetic, local per tab
     this.camNode = this.tree.getNodesInGroup('camera')[0] ?? null;
 
     this.diag = {
@@ -584,6 +586,11 @@ export class RoundsGame extends Node3D {
       // poison chip damage, and sudden-death chip once the round timer ran out
       if (m.poisonUntil > this.simT) {
         m.hp -= POISON_DPS * dt;
+        m._dripT = (m._dripT ?? 0) - dt;
+        if (m._dripT <= 0) { // throttled green droplets: "someone is poisoned" reads without spam
+          m._dripT = 0.3;
+          this.vfx?.drip(m.x, m.y, m.z);
+        }
       }
       if (this.sudden) {
         m.hp -= SUDDEN_DPS * dt;
@@ -622,6 +629,10 @@ export class RoundsGame extends Node3D {
     }
     this.diag.bulletsFired += w.count;
     this.tree.playSound('shoot', { at: [m.x, m.y + GUN_Y, m.z], volume: 0.45 });
+    // muzzle pop tinted by what the card fires (kind bits match the snapshot `k` layout)
+    const kb = (w.explosive ? 1 : 0) | (w.homing ? 2 : 0) | (w.poison ? 4 : 0);
+    this.vfx?.muzzle(m.x + aim[0] * 0.6, m.y + GUN_Y, m.z + aim[1] * 0.6, aim[0], aim[1], kindColor(kb));
+    this._actorFor(id).recoil();
     // one event per volley so every tab can play the shot sound at the owner's position
     this.host.broadcast({ t: 'event', kind: 'shoot', by: id });
   }
@@ -722,6 +733,11 @@ export class RoundsGame extends Node3D {
     if (owner && owner.stats.p.lifetap > 0) {
       owner.hp = Math.min(owner.mhp, owner.hp + owner.stats.p.lifetap);
     }
+    // combat feedback: sparks at the impact, a damage number, and the victim flashing white
+    const kb = (b.ex ? 1 : 0) | (b.hom ? 2 : 0) | (b.poi ? 4 : 0);
+    this.vfx?.impact(b.x, b.y, b.z, kindColor(kb), 6);
+    this.vfx?.number(f.x, f.y + PLAYER_H + 0.35, f.z, `-${Math.round(b.dmg)}`, b.ex ? '#ff9a3c' : '#ffffff');
+    this._actorFor(fid).flash();
     this.diag.minHp = Math.min(this.diag.minHp ?? Infinity, R2(f.hp));
     if (b.ex) this._explode(b, fid);
     if (f.hp <= 0) this._kill(fid, b.ex ? 'boom' : 'shot', b.o);
@@ -740,6 +756,10 @@ export class RoundsGame extends Node3D {
       if (f.hp <= 0) this._kill(fid, 'boom', b.o);
     }
     this.tree.playSound('hit', { at: [b.x, b.y, b.z], volume: 0.55, pitch: 0.6 });
+    // the visible half of an explosion — authority-side now; every tab gets it via the broadcast below
+    this.vfx?.explosion(b.x, b.y, b.z);
+    this.tree.playSound('boom', { at: [b.x, b.y, b.z], volume: 0.5 });
+    this.host.broadcast({ t: 'event', kind: 'boom', x: R2(b.x), y: R2(b.y), z: R2(b.z) });
   }
 
   _kill(id, cause, by) {
@@ -748,9 +768,10 @@ export class RoundsGame extends Node3D {
     m.alive = false;
     this.diag.kills += 1;
     this.tree.playSound('die', { volume: 0.6 }); // the authority never hears its own broadcasts
+    this.vfx?.deathBurst(m.x, m.y, m.z, slotColor(id), cause === 'boom'); // burst in the victim's slot color
     const actor = this._actorFor(id);
     actor.visible = false;
-    this.host.broadcast({ t: 'event', kind: 'die', victim: id, by, cause, name: m.name });
+    this.host.broadcast({ t: 'event', kind: 'die', victim: id, by, cause, name: m.name, x: R2(m.x), y: R2(m.y), z: R2(m.z) });
     if (id === 0) this._banner(`Eliminated (${cause}) — spectating the round`); // host tab's own death
     if (this.phase !== 'round') return;
     const fighters = [...this.pstate.entries()].filter(([, mm]) => mm.alive && !mm.spect);
@@ -939,6 +960,7 @@ export class RoundsGame extends Node3D {
       id, name: m.name, x: R2(m.x), y: R2(m.y), z: R2(m.z), yaw: R2(m.yaw),
       hp: Math.max(0, Math.ceil(m.hp)), mhp: m.mhp, wins: m.wins,
       alive: m.alive, spect: m.spect, cards: m.cards, cos: m.cos,
+      po: m.poisonUntil > this.simT ? 1 : 0, // additive v1 field: green rim + drips on client tabs
     }));
   }
 
@@ -1067,7 +1089,15 @@ export class RoundsGame extends Node3D {
       }
       case 'shoot': {
         const m = this.pstate.get(msg.by);
-        if (m) this.tree.playSound('shoot', { at: [m.x, m.y + GUN_Y, m.z], volume: 0.35 });
+        if (m) {
+          this.tree.playSound('shoot', { at: [m.x, m.y + GUN_Y, m.z], volume: 0.35 });
+          // muzzle pop from the shooter's last-known pose and their card kind — same look as host tab
+          const w = m.stats?.w;
+          const kb = w ? ((w.explosive ? 1 : 0) | (w.homing ? 2 : 0) | (w.poison ? 4 : 0)) : 0;
+          const yaw = m.yaw ?? 0;
+          this.vfx?.muzzle(m.x + Math.sin(yaw) * 0.6, m.y + GUN_Y, m.z + Math.cos(yaw) * 0.6, Math.sin(yaw), Math.cos(yaw), kindColor(kb));
+          this._actorFor(msg.by).recoil();
+        }
         break;
       }
       case 'die': {
@@ -1076,7 +1106,19 @@ export class RoundsGame extends Node3D {
         const actor = this._actorFor(msg.victim);
         if (actor) actor.visible = false;
         this.tree.playSound('die', { volume: 0.6 });
+        // burst where the authority says they fell — event coords are authoritative facts, not guesses
+        if (typeof msg.x === 'number') {
+          this.vfx?.deathBurst(msg.x, msg.y ?? 0, msg.z, slotColor(msg.victim), msg.cause === 'boom');
+        }
         if (msg.victim === this.youId) this._banner(`Eliminated (${msg.cause}) — spectating the round`);
+        break;
+      }
+      case 'boom': {
+        // explosive detonation: the authority decided it and broadcast where — every tab renders it
+        if (typeof msg.x === 'number') {
+          this.vfx?.explosion(msg.x, msg.y ?? 0, msg.z);
+          this.tree.playSound('boom', { at: [msg.x, msg.y ?? 0, msg.z], volume: 0.5 });
+        }
         break;
       }
       case 'sd':
@@ -1146,6 +1188,10 @@ export class RoundsGame extends Node3D {
     m.y = p.y;
     m.z = p.z;
     m.yaw = p.yaw;
+    // combat feedback inferred from snapshots: an HP drop between two received states is an
+    // authoritative fact (the sim decided it), so clients may render the hit — they never cause one
+    const hpPrev = m.hpSeen ?? p.hp; // initialize at first sight: no phantom damage numbers
+    m.hpSeen = p.hp;
     m.hp = p.hp;
     m.mhp = p.mhp;
     m.wins = p.wins;
@@ -1169,9 +1215,20 @@ export class RoundsGame extends Node3D {
       actor.target = null;
       actor.yawTarget = null;
       actor.ibuf = null;
+      actor.setPoisoned(false);
       return;
     }
     actor.claimedBy = p.id;
+    actor.setPoisoned(!!p.po); // green rim while poisoned: "back off or finish them" reads at a glance
+    if (!first && hpPrev > p.hp) {
+      const drop = R2(hpPrev - p.hp);
+      // poison ticks come in small steps, real hits in big ones — the number's color says which
+      this.vfx?.number(p.x, p.y + PLAYER_H + 0.35, p.z, `-${Math.round(drop)}`, drop <= 3 ? '#8fe3a5' : '#ffffff');
+      if (drop > 3) { // a real hit gets sparks and the victim flashing; poison ticks stay quiet
+        this.vfx?.impact(p.x, p.y + 1, p.z, '#ffd9a0', 4);
+        actor.flash();
+      }
+    }
     const jump = first || this._respawnSnap || !actor.visible;
     if (jump) actor.snapTo(p.x, p.y, p.z, p.yaw);
     else {
@@ -1299,15 +1356,20 @@ export class RoundsGame extends Node3D {
     const taken = new Set(views.values());
     for (const b of list) {
       const id = b.i ?? b.id;
+      // kind bits: snapshot rows carry the packed k; live bullets carry the raw flags (_shoot layout)
+      const kind = b.k !== undefined ? b.k : ((b.ex ? 1 : 0) | (b.hom ? 2 : 0) | (b.poi ? 4 : 0));
       let node = views.get(id);
       if (!node) {
         node = this.pool.find((n) => !taken.has(n));
         if (!node) break; // pool exhausted — the authority caps live bullets at the same budget
         taken.add(node);
         views.set(id, node);
+        node.setKind(kind);
         node.snapTo(b.x, b.y, b.z, b.s);
+        node.flash(); // muzzle pop on assignment: every tab sees each bullet's birth once
         node.visible = true;
       } else if (snap) {
+        node.setKind(kind);
         node.snapTo(b.x, b.y, b.z, b.s);
       } else {
         // how far one bullet's target hops per snapshot: true motion is bounded by bullet speed ×

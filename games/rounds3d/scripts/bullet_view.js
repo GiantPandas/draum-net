@@ -1,38 +1,147 @@
+// One pooled bullet visual. The game script assigns targets from authoritative state (a snapshot on
+// clients, the live sim on the host); this node only smooths toward them and scales with bullet size.
+// Bullets are decoration — hits are resolved by the authority alone (AGENTS.md invariants 1–2).
+//
+// The look is card-legible: kind bits (snapshot `k`, same layout as _shoot's flags) tint a glowing
+// core + additive halo + a velocity-stretched tail, so explosive/homing/piercing rounds read at a
+// glance mid-fight. A spawn flash pops when the view is first assigned (the muzzle moment).
+import * as THREE from 'three';
 import { Node3D } from 'draum';
 
-/**
- * One pooled bullet visual. The game script assigns targets from authoritative state (a snapshot on
- * clients, the live sim on the host); this node only smooths toward them and scales with bullet size.
- * Bullets are decoration — hits are resolved by the authority alone (AGENTS.md invariants 1–2).
- */
+/** Kind bits → look. Priority explosive > homing > pierce; plain rounds stay warm amber. */
+export const KIND_COLORS = ['#ffb03a', '#ff4d2e', '#b06cff', '#ff8a2e', '#4ad8ff', '#ff6a4a', '#c06cff', '#7ae2ff'];
+export const kindColor = (k) => KIND_COLORS[k & 7] ?? KIND_COLORS[0];
+
+// Shared GPU resources: one glow gradient, one core sphere, one tapered tail cone. Per-view state is
+// tiny (materials clone the tint); geometry/texture count stays constant for the whole pool.
+let shared = null;
+function resources() {
+  if (shared) return shared;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.35, 'rgba(255,255,255,0.55)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  shared = {
+    glow: new THREE.CanvasTexture(c),
+    core: new THREE.SphereGeometry(0.16, 12, 8),
+    // tapered tail: base at origin (y=0), tip at y=1 — oriented backward along velocity
+    tail: new THREE.CylinderGeometry(0.025, 0.11, 1, 6, 1, true).translate(0, 0.5, 0),
+  };
+  return shared;
+}
+
+const UP = new THREE.Vector3(0, 1, 0);
+const _v = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+
 export class BulletView extends Node3D {
   tgt = null; // [x, y, z] to smooth toward, or null when unassigned
   bs = 1;     // target scale relative to the base bullet radius
+  kind = 0;   // last setKind bits (drives tint, tail length bias, homing pulse)
 
   ready() {
     this.visible = false;
+    const R = resources();
+    this.group = new THREE.Group();
+    this.add(this.group);
+
+    this.coreMat = new THREE.MeshStandardMaterial({ color: KIND_COLORS[0], emissive: KIND_COLORS[0], emissiveIntensity: 1.6, roughness: 0.35 });
+    this.core = new THREE.Mesh(R.core, this.coreMat);
+    this.group.add(this.core);
+
+    this.glowMat = new THREE.SpriteMaterial({ map: R.glow, color: KIND_COLORS[0], transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+    this.glow = new THREE.Sprite(this.glowMat);
+    this.group.add(this.glow);
+
+    this.tailMat = new THREE.MeshBasicMaterial({ color: KIND_COLORS[0], transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    this.tail = new THREE.Mesh(R.tail, this.tailMat);
+    this.tail.visible = false;
+    this.group.add(this.tail);
+
+    this._prev = new THREE.Vector3();
+    this._flash = 0; // spawn pop, decays in process
+    this._t = 0;
+    this.setKind(0);
+  }
+
+  /** Recolor for the card kind (bits: 1 explosive, 2 homing, 4 pierce). Idempotent per bullet. */
+  setKind(k) {
+    if (k === this.kind && this.coreMat) return;
+    this.kind = k & 7;
+    const hex = kindColor(this.kind);
+    this.coreMat.color.set(hex);
+    this.coreMat.emissive.set(hex);
+    this.glowMat.color.set(hex);
+    this.tailMat.color.set(hex);
+    // explosive reads chunkier, pierce reads slivers — shape carries the tint's meaning
+    const wide = (k & 1) ? 1.25 : 1;
+    const slim = (k & 4) ? 0.72 : 1;
+    this.core.scale.set(slim * wide, wide, slim * wide);
+  }
+
+  /** Muzzle pop: the halo blooms and fades out over ~150 ms (called once per assignment). */
+  flash() {
+    this._flash = 1;
   }
 
   process(dt) {
-    if (!this.tgt) return;
+    if (!this.tgt || !this.group) return;
+    this._t += dt;
     const k = Math.min(1, dt * 22);
     this.position.x += (this.tgt[0] - this.position.x) * k;
     this.position.y += (this.tgt[1] - this.position.y) * k;
     this.position.z += (this.tgt[2] - this.position.z) * k;
     const s = this.scale.x + (this.bs - this.scale.x) * k;
     this.scale.setScalar(s);
+
+    // velocity from our own smoothing — authority snaps give true speed, clients give the smoothed
+    // apparent one; either way the tail streams backward along actual rendered motion
+    _v.set(this.position.x - this._prev.x, this.position.y - this._prev.y, this.position.z - this._prev.z);
+    this._prev.set(this.position.x, this.position.y, this.position.z);
+    const spd = dt > 0 ? _v.length() / dt : 0;
+
+    // glow: base pulse + homing shimmer + spawn flash bloom
+    this._flash = Math.max(0, this._flash - dt * 6.5);
+    const pulse = (this.kind & 2) ? 1 + Math.sin(this._t * 18) * 0.18 : 1;
+    const gs = (0.9 + this._flash * 1.5) * pulse;
+    this.glow.scale.setScalar(gs);
+    this.glowMat.opacity = 0.75 + this._flash * 0.25;
+    this.coreMat.emissiveIntensity = 1.6 + this._flash * 2.5;
+
+    // tail: hidden when nearly still, else tapered cone behind the direction of travel
+    if (spd > 3) {
+      _v.normalize().negate(); // backward along motion
+      this.tail.visible = true;
+      _q.setFromUnitVectors(UP, _v);
+      this.tail.quaternion.copy(_q);
+      const len = Math.min(4, 0.35 + spd * 0.055) * (this.kind & 4 ? 1.5 : 1); // pierce streaks long
+      this.tail.scale.set(1, len, 1);
+      this.tailMat.opacity = 0.28 + Math.min(0.25, spd * 0.004) + this._flash * 0.3;
+    } else {
+      this.tail.visible = false;
+    }
   }
 
   /** Assign without smoothing (authority tab: the sim position is truth right now). */
   snapTo(x, y, z, scale = 1) {
+    const first = !this.tgt;
     this.position.set(x, y, z);
+    if (this.group) this._prev.set(x, y, z); // no phantom velocity across a teleport
     this.scale.setScalar(scale);
     this.bs = scale;
-    this.tgt = null;
+    this.tgt = [x, y, z];
+    void first;
   }
 
   release() {
     this.visible = false;
     this.tgt = null;
+    if (this.tail) this.tail.visible = false;
+    this._flash = 0;
   }
 }

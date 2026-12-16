@@ -70,6 +70,11 @@ export const SPAWNS = [
   [-7.86, -3.25], [-3.25, -7.86], [3.25, -7.86], [7.86, -3.25],
 ];
 
+// Slot colors — the scene paints rigs and spawn pads with these; scripts tint VFX (death bursts)
+// from the same table so a client can render its own effects without any synced color state.
+export const SLOT_COLORS = ['#4a7bd0', '#d9534f', '#5cb85c', '#f0ad4e', '#9b59b6', '#1abc9c', '#e84393', '#fd7f6f'];
+export const slotColor = (id) => SLOT_COLORS[((id % SLOT_COLORS.length) + SLOT_COLORS.length) % SLOT_COLORS.length];
+
 /** Is (x, z) over walkable ground (main island or any satellite)? */
 export function onIsland(x, z) {
   const dx = x - ISLAND.x;

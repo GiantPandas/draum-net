@@ -74,7 +74,22 @@ export class PlayerActor extends Node3D {
       }
     }
     if (!av || !av.built) return; // invisible until the template lands
-    av.update(dt, this.position, this.position.y > 0.05, this.mouthTarget);
+    av.update(dt, this.position, this.mouthTarget);
+  }
+
+  /** Cosmetic recoil twitch on the gun arm (shots call it per tab). */
+  recoil() {
+    if (this.avatar?.built) this.avatar.recoil();
+  }
+
+  /** Cosmetic feedback: white hit-flash pulse; delegates once the rig exists. */
+  flash() {
+    if (this.avatar?.built) this.avatar.hitFlash();
+  }
+
+  /** Poison rim on/off (from the snapshot's additive `po` bit — cosmetic only). */
+  setPoisoned(on) {
+    if (this.avatar?.built) this.avatar.setPoisoned(on);
   }
 
   /** Jump straight to a position and facing (first reveal / round respawn): no fly-in. */
@@ -88,6 +103,11 @@ export class PlayerActor extends Node3D {
     if (this.avatar?.built) {
       this.avatar._prev.set(x, y, z);
       this.avatar._speed = 0;
+      this.avatar._air = false;
+      this.avatar._airT = 0;
+      this.avatar._walking = false;
+      this.avatar._rate = 1;
+      this.avatar.facing.rotation.x = 0; // lean eases back in from level
     }
   }
 }

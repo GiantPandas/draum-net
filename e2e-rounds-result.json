@@ -10,15 +10,15 @@
       true
     ],
     [
-      "Bob traveled 25.03u under authority integration",
+      "Bob traveled 25.07u under authority integration",
       true
     ],
     [
-      "authority fired bullets (bulletsFired=34)",
+      "authority fired bullets (bulletsFired=38)",
       true
     ],
     [
-      "Bob mirrors bullets in snapshots (maxBulletsSeen=5)",
+      "Bob mirrors bullets in snapshots (maxBulletsSeen=6)",
       true
     ],
     [
@@ -26,7 +26,7 @@
       true
     ],
     [
-      "card picks applied to builds ({\"1\":[\"heavyrounds\",\"swiftfeet\"]})",
+      "card picks applied to builds ({\"1\":[\"ricochet\",\"heavyrounds\"]})",
       true
     ],
     [
@@ -109,18 +109,18 @@
         "2": 0
       },
       "hp": {
-        "0": 20,
+        "0": 25,
         "1": 0,
         "2": 50
       },
       "builds": {
         "1": [
-          "heavyrounds",
-          "swiftfeet"
+          "ricochet",
+          "heavyrounds"
         ]
       },
       "kills": 2,
-      "bulletsFired": 34,
+      "bulletsFired": 38,
       "maxBulletsSeen": 0,
       "seesBaseline": 0,
       "movedFrom": [
@@ -129,12 +129,12 @@
       ],
       "positions": {
         "0": [
-          -3.04,
-          5.95
+          -8.78,
+          0.38
         ],
         "1": [
-          4.9,
-          6.04
+          -1.9,
+          4.5
         ],
         "2": [
           -3.25,
@@ -154,8 +154,8 @@
       "warpMax": 0,
       "ibufMax": 0,
       "movedPath": {
-        "0": 58.62,
-        "1": 55.99
+        "0": 60.83,
+        "1": 60.67
       },
       "rigsBuilt": 8,
       "rigsFailed": 0,
@@ -174,13 +174,13 @@
       "hp": {},
       "builds": {
         "1": [
-          "heavyrounds",
-          "swiftfeet"
+          "ricochet",
+          "heavyrounds"
         ]
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 5,
+      "maxBulletsSeen": 6,
       "seesBaseline": 2,
       "movedFrom": [
         3.25,
@@ -188,12 +188,12 @@
       ],
       "positions": {
         "0": [
-          -3.04,
-          5.95
+          -8.78,
+          0.38
         ],
         "1": [
-          4.9,
-          6.04
+          -1.9,
+          4.5
         ],
         "2": [
           -3.25,
@@ -230,12 +230,12 @@
       "hp": {},
       "builds": {
         "1": [
-          "heavyrounds"
+          "ricochet"
         ]
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 3,
+      "maxBulletsSeen": 2,
       "seesBaseline": 3,
       "movedFrom": [
         -3.25,
@@ -243,12 +243,12 @@
       ],
       "positions": {
         "0": [
-          -2.86,
-          7.48
+          -8.85,
+          2.38
         ],
         "1": [
-          4.71,
-          4.8
+          -0.8,
+          2.39
         ],
         "2": [
           -3.25,
@@ -264,7 +264,7 @@
       },
       "bucks": 0,
       "warpMax": 0,
-      "ibufMax": 2,
+      "ibufMax": 1,
       "movedPath": {},
       "rigsBuilt": 0,
       "rigsFailed": 0,
