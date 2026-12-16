@@ -201,6 +201,7 @@ starting(
     .option("--camera <x,y,z:tx,ty,tz[:fov]>", "look from here at there instead of the game's camera", camera)
     .option("--scale <n>", "image size as a share of game.view (default 1 for one frame, 0.5 for a strip)", Number)
     .option("--out <file.png>", "where to write it (default .draum/shots/see-<time>.png, or <shader name>-<time>.png)")
+    .option("--hide-hud", "shoot the stage without the game's HUD overlays (.draum-ui) — a clean 3D frame for QA and marketing")
     .option("--mesh <mesh>", `a shader: what to draw it on, ${PREVIEW_MESHES.join(", ")} (default sphere) or an asset file, which plays its first clip`)
     .option("--params <json>", `a shader: param values over its defaults and params.json, like '{"speed": 2}'`, paramsJson),
 ).action((game: string | undefined, o) => {
@@ -209,7 +210,7 @@ starting(
     return job(root, { kind: "see", cwd: process.cwd(), shader: inGame(root, game), at: o.at, camera: o.camera, scale: o.scale, out: o.out, mesh: previewMesh(root, o.mesh), params: o.params });
   }
   if (o.mesh !== undefined || o.params !== undefined) fail("--mesh and --params are for a shader file: draum see shaders/water.shader.js --mesh plane --params '{\"speed\": 2}'", 2);
-  return job(gameRoot(game), { kind: "see", ...startFields(o), at: o.at, camera: o.camera, scale: o.scale, out: o.out });
+  return job(gameRoot(game), { kind: "see", ...startFields(o), at: o.at, camera: o.camera, scale: o.scale, out: o.out, hideHud: o.hideHud });
 });
 
 starting(

@@ -174,6 +174,9 @@ npm run build:site    # static Pages site for GAME=<folder> (default coin-rally)
 E2E_BASE=<url> npm run test:e2e   # run the same gate against an already-served site
 ```
 
+For a clean 3D frame with the game's HUD overlays hidden — visual QA, marketing shots, shader previews — use
+`draum see <game> --hide-hud`, or `t.shot(label, { hideHud: true })` inside a playtest.
+
 ## Deployment
 
 `main` → `.github/workflows/pages.yml` → tests + check + `npm run build:site` → GitHub Pages.

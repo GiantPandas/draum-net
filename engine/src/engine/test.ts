@@ -170,8 +170,8 @@ class Expect {
 
 declare global {
   interface Window {
-    /** Set by the CLI: saves a screenshot of the stage and returns its path. */
-    __draumShot?: (label: string) => Promise<string>;
+    /** Set by the CLI: saves a screenshot of the stage and returns its path; `hideHud` leaves the HUD overlays out. */
+    __draumShot?: (label: string, hideHud?: boolean) => Promise<string>;
   }
 }
 
@@ -455,16 +455,16 @@ export class TestContext {
     return new Expect(value);
   }
 
-  /** Saves a screenshot of now (under the CLI), and returns its path. */
-  shot(label = `t${this.time.toFixed(2)}`): Promise<string | null> {
-    return this.moving(() => this.shotNow(label));
+  /** Saves a screenshot of now (under the CLI), and returns its path. With `{ hideHud }`, the HUD overlays are left out — a clean 3D frame. */
+  shot(label = `t${this.time.toFixed(2)}`, opts: { hideHud?: boolean } = {}): Promise<string | null> {
+    return this.moving(() => this.shotNow(label, opts.hideHud ?? false));
   }
 
-  private async shotNow(label: string): Promise<string | null> {
+  private async shotNow(label: string, hideHud: boolean): Promise<string | null> {
     await texturesLoaded();
     this.engine.render();
     if (!window.__draumShot) return null;
-    const p = await window.__draumShot(label);
+    const p = await window.__draumShot(label, hideHud);
     this.shots.push(p);
     return p;
   }

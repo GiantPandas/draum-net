@@ -48,6 +48,8 @@ export type Job =
       camera?: CameraSpec;
       scale?: number;
       out?: string;
+      /** shoot the stage without the game's HUD overlays (.draum-ui) — a clean 3D frame for QA and marketing */
+      hideHud?: boolean;
       /** A shader file to draw instead of the game (from the game folder), on `mesh` with `params`. */
       shader?: string;
       mesh?: string;
@@ -771,12 +773,25 @@ async function strip(page: Page, frames: { png: Buffer; label: string }[], w: nu
   }
 }
 
-/** The stage drawn now at a scale of the view, as a PNG; CSS animations of the HUD show their end states. */
-async function shoot(page: Page, scale: number, view: [number, number]): Promise<Buffer> {
+/** Hides or shows the game's HUD overlays (.draum-ui), so a stage shot can be taken without them (or with). */
+async function setHudHidden(page: Page, hidden: boolean): Promise<void> {
+  await page.evaluate((h) => {
+    for (const el of document.querySelectorAll<HTMLElement>(".draum-ui")) el.style.visibility = h ? "hidden" : "";
+  }, hidden);
+}
+
+/** The stage drawn now at a scale of the view, as a PNG; CSS animations of the HUD show their end states. With `hideHud`, the HUD overlays are hidden for the shot. */
+async function shoot(page: Page, scale: number, view: [number, number], hideHud = false): Promise<Buffer> {
   // the stage at the view size fits too: the game ticks at scale 1, so pointer entries land on the pixels they do in a run
   await page.setViewportSize({ width: Math.max(Math.round(view[0] * scale), view[0], 64), height: Math.max(Math.round(view[1] * scale), view[1], 64) });
   await page.evaluate((s) => window.draum!.render(s), scale);
-  const png = await page.locator("#stage").screenshot({ type: "png", animations: "disabled" });
+  if (hideHud) await setHudHidden(page, true);
+  let png: Buffer;
+  try {
+    png = await page.locator("#stage").screenshot({ type: "png", animations: "disabled" });
+  } finally {
+    if (hideHud) await setHudHidden(page, false);
+  }
   await page.evaluate(() => window.draum!.engine.resize(1));
   return png;
 }
@@ -801,7 +816,7 @@ async function see(ctx: JobContext, job: Extract<Job, { kind: "see" }>): Promise
     let endedAt: number | null = null;
     for (const t of times) {
       const r = await page.evaluate(([at]) => window.draum!.advanceTo(at), [t] as const);
-      frames.push({ png: await shoot(page, scale, st.header.view), label: `${sec(r.time)}${r.ended ? " (quit)" : ""}`, t: r.time });
+      frames.push({ png: await shoot(page, scale, st.header.view, job.hideHud), label: `${sec(r.time)}${r.ended ? " (quit)" : ""}`, t: r.time });
       if (r.ended) {
         endedAt = r.time;
         break;
@@ -852,7 +867,7 @@ async function seeTest(ctx: JobContext, job: Extract<Job, { kind: "see" }>, stat
         const r = await replayTest(page, replay, Math.round(t * info.header.tickRate), job.cwd, info.header.tickRate, ctx.root, stat);
         if ("error" in r) return { error: r.error };
         if (job.camera) await page.evaluate((c) => window.draum!.setCamera(c), job.camera);
-        const png = await shoot(page, scale, info.header.view);
+        const png = await shoot(page, scale, info.header.view, job.hideHud);
         const s = await page.evaluate(() => window.draum!.summary());
         const hashes = await page.evaluate(() => window.draum!.timeline());
         await page.evaluate(() => window.draum!.render(1));
@@ -1058,10 +1073,17 @@ async function playtest(ctx: JobContext, job: Extract<Job, { kind: "playtest" }>
         pages.push(ps);
         if (!booted.ok) return { error: bootFailure(booted, ctx.root, stat) };
         game.info ??= await page.evaluate(() => window.draum!.info());
-        await ps.expose("__draumShot", async (label: string) => {
+        await ps.expose("__draumShot", async (label: string, hideHud = false) => {
           mkdirSync(shotsDir, { recursive: true });
           const f = freshFile(shotsDir, `${path.basename(file).replace(/\.test\.m?js$/, "")}-${label.replace(/[^\w.-]+/g, "_")}`, "png");
-          writeAtomic(f, await page.locator("#stage").screenshot({ type: "png", animations: "disabled" }));
+          if (hideHud) await setHudHidden(page, true);
+          let png: Buffer;
+          try {
+            png = await page.locator("#stage").screenshot({ type: "png", animations: "disabled" });
+          } finally {
+            if (hideHud) await setHudHidden(page, false);
+          }
+          writeAtomic(f, png);
           return shown(f, job.cwd);
         });
         let tests: { name: string; skip: boolean }[];
