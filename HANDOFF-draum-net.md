@@ -1,5 +1,12 @@
 # Handoff: upstream draum-net work (as of commit 1e1d2d6, 2026-12-16)
 
+> **Status (2026-12-16): catch-up COMPLETE and this document is frozen history.** The merge landed
+> (`2b3ba7b` — "studio pivot lands in this clone"); the repos consolidated, and `games/rounds3d`
+> now lives in this repo beside `games/coin-rally`. **Future requests and bug reports between the
+> two workstreams route through `INTAKE.md` at the repo root** — the board, not handoff docs, not
+> roadmap sections, not conversation. Provenance detail stays in `PLUGIN-ROADMAP.md`; tickets carry
+> the status. Everything below is kept for the record only.
+
 Written by the template session so this clone can catch up. The upstream repo is
 `github.com/GiantPandas/draum-net`; this folder shares its history. **Verified at 66a39a2: two
 trivial conflicts — `package.json` scripts and `README.md` (resolutions below). Everything else

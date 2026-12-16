@@ -1,5 +1,12 @@
 # Plugin extraction & engine feature roadmap
 
+> **Filing protocol (updated 2026-12-16, post-monorepo):** this file is now the *provenance
+> record* — where a request's full story lives. New requests and bug reports for draum-net route
+> through **`INTAKE.md`** at the repo root (append-only ticket board with statuses and a session
+> log; `AGENTS.md` documents the protocol). File a ticket there, link this file's section for
+> detail. The C-4 extension below was transcribed as **REQ-001** (triaged: accepted, queued in
+> PLAN.md phase 5 as a draum-engine ask) — that is what consumption looks like.
+
 > **Upstream dispositions (draum-net template session, 2026-12-16):** A-1 `interp` **landed**
 > (`abe1c95`, plugin + 8 unit tests + coin-rally adoption), A-2 `vfx` **landed** (`abe1c95`, lifted
 > as-is with `diag.exhausted` + scene mounting like yours), B-2 e2e lib **landed** (`2c57357` — all
@@ -134,7 +141,8 @@ Landed upstream: see the dispositions block at the top (draum-net `4a44414`).
    direction — `__screenOf` (world point → client px via `Vector3.project` +
    `getBoundingClientRect`) lets e2e put the REAL cursor on a world target, proving pitched shots
    hit from height. One engine helper covering both directions (view↔canvas AND world→screen
-   through the live camera) would retire the math in UI and gate code alike.
+   through the live camera) would retire the math in UI and gate code alike. **→ filed as REQ-001
+   on the INTAKE board, triaged: accepted, queued in PLAN.md phase 5.**
 5. **Wheel binding token (2026-12-16, rounds3d zoom)** — the input map knows keys/mouse buttons/pad,
    not the wheel; rounds3d hand-rolls a canvas `wheel` listener (passive:false + preventDefault) for
    camera zoom. A `wheel:+/-` (or axis-threshold) binding would let every game zoom/FOV-scroll without
@@ -169,6 +177,11 @@ Landed upstream: see the dispositions block at the top (draum-net `4a44414`).
 ---
 
 ## Suggested order of attack (for whoever picks this up)
+
+**DONE — every item resolved (2026-12-16):** interp `abe1c95` · e2e lib `2c57357` · vfx `abe1c95` ·
+docs batch `4a44414`+`e8092d7` · rig/cosmetics/sandbox/sounds `c0799af`/`767201a`/`3b1bd2a`/
+`31eff57` (the deferral was overridden by the owner's complete-package bar). New work routes
+through `INTAKE.md`, not this list.
 
 1. `interp` (B-1) — smallest code, highest pain prevented; gate alongside with a warp-style assertion.
 2. e2e lib (B-2) — pure win, zero risk.

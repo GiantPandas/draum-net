@@ -21,8 +21,10 @@ QUICKSTART.md rules out (host tab closes → room ends; mic needs localhost/HTTP
 
 ## Incoming requests & bug tickets (sessions on this machine)
 
-Other sessions (game projects, engine work) deliver **feature/plugin requests and bug reports to this
-repo through `INTAKE.md`** — not through conversation alone. Protocol:
+**`INTAKE.md` at the repo root is the only intake channel.** Feature/plugin requests and bug reports
+from any workstream — the rounds3d game in this repo, future games, engine work — are filed there,
+not in conversation, handoff docs or roadmap sections alone. Those docs keep the *provenance* (the
+full story of a request); the ticket carries the status. Protocol:
 
 - **Filing:** any session appends a ticket (`REQ-nnn` / `BUG-nnn`) at the bottom of INTAKE.md using
   its template. Tickets are append-only; nobody edits another session's ticket except its STATUS.
@@ -31,6 +33,8 @@ repo through `INTAKE.md`** — not through conversation alone. Protocol:
   the Session log section of the same file — that log is the progress handoff back to filing sessions.
 - **Bugs need a reproducing test before a fix** (unit lane for decision code, e2e for wiring); the
   ticket's STATUS only becomes `landed` when the gate proves it.
+- `PLUGIN-ROADMAP.md` and `HANDOFF-draum-net.md` are frozen provenance records — read them for
+  context, file on the board for anything new.
 
 > **Studio update landed here 2026-12-16:** upstream re-scoped draum-net as a game studio and lifted
 > plugin batches (rig, sandbox, cosmetics, sounds) out of Rounds 3D — merged at `origin/main`.
@@ -75,6 +79,7 @@ repo through `INTAKE.md`** — not through conversation alone. Protocol:
 | Game glue (roles, snapshots, HUD) | `games/<game>/scripts/` |
 | Scene content | `games/<game>/scenes/` |
 | Harnesses | `scripts/e2e.mjs`, `spike/run.mjs` |
+| Requests/bug tickets (any workstream) | `INTAKE.md` — board + session log; provenance stays in `PLUGIN-ROADMAP.md` |
 
 Code under `packages/net` must stay browser-safe (no node APIs): it runs inside a game tab.
 
