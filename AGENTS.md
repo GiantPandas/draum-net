@@ -61,6 +61,11 @@ It is the acceptance gate for phases 1–3; treat a red e2e as a stopped release
   `vendor/` exists — run sync, don't hand-copy.
 - **draum scripts hook `ready()` and `process(dt)`**; `physicsProcess(dt)` for bodies. Scene files are
   plain JS built with `node(Type, props, children)`.
+- **The HUD overlay eats pointer events and action keys.** The engine mounts ui.html in a
+  `pointer-events: none` layer that re-enables only `button`, `[data-action]` and `.interactive` —
+  form controls need an explicit `pointer-events: auto` in ui.html CSS. And the engine preventDefaults
+  bound action keys on window keydown, so typing "Adam" into a name field eats the `a`/`d`: stop
+  propagation on `keydown` at every input (see coin-rally `_wireMenu`). Both found live 2026-12-16.
 
 ## Testing style
 

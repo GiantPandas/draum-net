@@ -357,6 +357,9 @@ export class RallyGame extends Node3D {
 
   _wireMenu() {
     const $ = (id) => document.getElementById(id);
+    // the engine prevents default for bound action keys on window keydown (WASD here) — without
+    // this, typing "Adam" eats the a/d. Stop propagation at the field: same fix as pointer-events.
+    for (const id of ['name', 'code']) $(id).addEventListener('keydown', (e) => e.stopPropagation());
     $('create').addEventListener('click', () => void this._startAuthority(null, $('name').value.trim()));
     $('joinBtn').addEventListener('click', () => void this._startClient($('code').value.trim(), $('name').value.trim()));
     $('code').addEventListener('keydown', (e) => {
