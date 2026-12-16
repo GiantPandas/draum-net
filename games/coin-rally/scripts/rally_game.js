@@ -39,14 +39,15 @@ export class RallyGame extends Node3D {
   ready() {
     this.actors = this.tree.getNodesInGroup('player').sort((a, b) => a.index - b.index);
     this.coinNodes = this.tree.getNodesInGroup('coin');
+    this.vfx = this.tree.getNodesInGroup('vfx')[0] ?? null; // pooled local cosmetics (scene-placed)
     for (const coin of this.coinNodes) {
       this.coinState.set(coin.coinId, { x: coin.position.x, z: coin.position.z, active: true, respawnIn: -1 });
     }
 
     this.diag = {
       role: null, code: null, youId: null, connected: false, memberCount: 0,
-      scores: {}, movedFrom: null, coinsCollected: 0, seesBaseline: 0, sounds: 0, ping: null,
-      chats: 0, respawns: 0, talkers: {}, errors: this.errors,
+      scores: {}, movedFrom: null, coinsCollected: 0, seesBaseline: 0, sounds: 0, bursts: 0,
+      ping: null, chats: 0, respawns: 0, talkers: {}, interpMax: 0, errors: this.errors,
     };
     window.__rally = this.diag;
 
@@ -209,7 +210,7 @@ export class RallyGame extends Node3D {
       this.bodies.delete(actor);
       actor.visible = false;
       actor.claimedBy = null;
-      actor.target = null;
+      actor.clearPose(); // a returning seat must not interpolate across the departure
     }
     this.diag.memberCount = this.members.size;
     delete this.diag.scores[id];
@@ -366,6 +367,7 @@ export class RallyGame extends Node3D {
       const first = !actor.visible;
       this._reveal(actor, p.id, p.name, [p.x, p.z], false);
       if (first) actor.snapTo(p.x, p.z);
+      else this._feedRemote(actor, p.x, p.z); // warm rows enter the interpolation buffer directly
       if (p.id === this.youId) {
         this.diag.youId = this.youId;
         this.diag.movedFrom = [p.x, p.z];
@@ -423,6 +425,7 @@ export class RallyGame extends Node3D {
         const first = !actor.visible;
         this._reveal(actor, p.id, member.name, [p.x, p.z], false);
         if (first) actor.snapTo(p.x, p.z);
+        else this._feedRemote(actor, p.x, p.z);
       }
       for (const c of msg.coins) {
         const st = this.coinState.get(c.id);
@@ -454,7 +457,7 @@ export class RallyGame extends Node3D {
       if (actor) {
         actor.visible = false;
         actor.claimedBy = null;
-        actor.target = null;
+        actor.clearPose();
       }
       this.diag.memberCount = this.members.size;
       delete this.diag.scores[msg.id];
@@ -548,12 +551,24 @@ export class RallyGame extends Node3D {
     }
   }
 
-  /** Local cosmetic sound on a coin pickup, played by each tab from its own copy of the scene and
-   *  triggered by an authority decision (the host's tick for itself, the coin event for clients).
-   *  Sounds never cross the wire — invariant 5. `diag.sounds` lets headless gates prove it fired. */
+  /** Snapshot row → the actor's interpolation buffer, with a high-water diag (harnesses read it). */
+  _feedRemote(actor, x, z) {
+    actor.feedPose(x, z);
+    if (this.diag.interpMax < actor.ibuf.size) this.diag.interpMax = actor.ibuf.size;
+  }
+
+  /** Local cosmetics on a coin pickup, played by each tab from its own copy of the scene and
+   *  triggered by an authority decision (the host's tick for itself, the coin event for clients):
+   *  the ZzFX blip plus a particle burst at the spot the coin actually was — respawn coords make
+   *  the burst land where the fight happened. None of it crosses the wire (invariant 5); the
+   *  `diag.sounds`/`diag.bursts` counters let headless gates prove the calls fired. */
   _playCoin(coinId) {
     const node = this.coinNodes.find((n) => n.coinId === coinId);
     this.tree.playSound('coin', node ? { at: node.position } : undefined);
+    if (node) {
+      this.vfx?.impact(node.position.x, node.position.y + 0.4, node.position.z, '#ffd166', 8);
+      this.diag.bursts += 1;
+    }
     this.diag.sounds += 1;
   }
 

@@ -61,7 +61,8 @@ const readDiag = () => {
     role: d.role, code: d.code, youId: d.youId, connected: d.connected, memberCount: d.memberCount,
     scores: d.scores, movedFrom: d.movedFrom, positions: d.positions ?? null,
     coinsCollected: d.coinsCollected, seesBaseline: d.seesBaseline, sounds: d.sounds ?? 0,
-    ping: d.ping ?? null, chats: d.chats ?? 0, respawns: d.respawns ?? 0, errors: d.errors,
+    bursts: d.bursts ?? 0, ping: d.ping ?? null, chats: d.chats ?? 0, respawns: d.respawns ?? 0,
+    interpMax: d.interpMax ?? 0, errors: d.errors,
   };
 };
 
@@ -140,6 +141,8 @@ try {
     [`authority decided a coin pickup (scores: ${JSON.stringify(a.scores)})`, Object.values(a.scores).some((s) => s > 0)],
     [`Bob mirrors the collection (coinsCollected=${b.coinsCollected})`, collectedOk],
     [`Bob played the pickup sound locally (sounds=${b.sounds})`, b.sounds >= 1],
+    [`Bob burst particles at the pickup spot (${b.bursts})`, b.bursts >= 1],
+    [`Bob interpolates remote snapshots (${b.interpMax} buffered)`, b.interpMax >= 2],
     [`Bob measures the round trip (${b.ping} ms)`, typeof b.ping === 'number' && b.ping >= 0],
     [`authority routed Bob's chat and echoed it locally`, a.chats >= 1],
     [`Cleo received the chat backlog on join (${c.chats} lines)`, c.chats >= 1],

@@ -10,7 +10,7 @@
       true
     ],
     [
-      "Bob moved 14.69u from his spawn under authority integration",
+      "Bob moved 9.49u from his spawn under authority integration",
       true
     ],
     [
@@ -18,11 +18,19 @@
       true
     ],
     [
-      "Bob mirrors the collection (coinsCollected=8)",
+      "Bob mirrors the collection (coinsCollected=7)",
       true
     ],
     [
-      "Bob played the pickup sound locally (sounds=8)",
+      "Bob played the pickup sound locally (sounds=7)",
+      true
+    ],
+    [
+      "Bob burst particles at the pickup spot (7)",
+      true
+    ],
+    [
+      "Bob interpolates remote snapshots (3 buffered)",
       true
     ],
     [
@@ -38,7 +46,7 @@
       true
     ],
     [
-      "authority respawned collected coins at chosen spots (6)",
+      "authority respawned collected coins at chosen spots (5)",
       true
     ],
     [
@@ -88,16 +96,18 @@
           -8
         ],
         "1": [
-          -1.8868170010186147,
-          -9.11075991236011
+          -11.69557941961942,
+          7.46476046014908
         ]
       },
       "coinsCollected": 11,
       "seesBaseline": 0,
       "sounds": 11,
+      "bursts": 11,
       "ping": null,
       "chats": 1,
-      "respawns": 6,
+      "respawns": 5,
+      "interpMax": 0,
       "errors": []
     },
     "bob": {
@@ -108,19 +118,21 @@
       "memberCount": 2,
       "scores": {
         "0": 0,
-        "1": 8
+        "1": 7
       },
       "movedFrom": [
         6,
         -6
       ],
       "positions": null,
-      "coinsCollected": 8,
+      "coinsCollected": 7,
       "seesBaseline": 2,
-      "sounds": 8,
+      "sounds": 7,
+      "bursts": 7,
       "ping": 17,
       "chats": 0,
       "respawns": 1,
+      "interpMax": 3,
       "errors": []
     },
     "bobAfterRefresh": {
@@ -142,9 +154,11 @@
       "coinsCollected": 0,
       "seesBaseline": 3,
       "sounds": 0,
+      "bursts": 0,
       "ping": null,
       "chats": 1,
       "respawns": 0,
+      "interpMax": 3,
       "errors": []
     },
     "cleo": {
@@ -166,9 +180,11 @@
       "coinsCollected": 0,
       "seesBaseline": 3,
       "sounds": 0,
+      "bursts": 0,
       "ping": null,
       "chats": 1,
       "respawns": 0,
+      "interpMax": 1,
       "errors": []
     }
   },

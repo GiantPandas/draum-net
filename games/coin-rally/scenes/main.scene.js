@@ -2,6 +2,7 @@ import { node, Node3D, StaticBody3D, CollisionShape3D, MeshInstance3D, Direction
 import { PlayerActor } from '../scripts/player_actor.js';
 import { CoinMarker } from '../scripts/coin_marker.js';
 import { RallyGame } from '../scripts/rally_game.js';
+import { Vfx } from '../vendor/features/vfx/index.js';
 import { COIN_POS, SPAWNS } from '../scripts/level.js';
 
 // The arena is the same file in every tab, so coin ids and positions agree everywhere without sync.
@@ -16,6 +17,10 @@ export default node(Node3D, { name: 'Main' }, [
   ]),
 
   node(RallyGame, { name: 'Game' }),
+
+  // pooled local cosmetics (vfx plugin) — bursts fire from authority events at authority positions;
+  // nothing here is ever sent over the wire (invariant 5)
+  node(Vfx, { name: 'Vfx', groups: ['vfx'] }),
 
   ...SPAWNS.map((spawn, i) =>
     node(PlayerActor, { name: `P${i + 1}`, index: i, groups: ['player'], position: [spawn[0], 0.8, spawn[1]] }, [
