@@ -10,7 +10,8 @@ export const CARD_POOL = [
   { id: 'fastball', name: 'Fastball', desc: '+150% bullet speed, half fire rate', w: { speed: 2.5, interval: 0.5 } },
   { id: 'bigbullet', name: 'Big Bullet', desc: 'Much bigger bullets — easier to land hits', w: { radius: 2.2 } },
   { id: 'ricochet', name: 'Ricochet', desc: '+2 bounces off pillars (half speed per bounce), -15% damage', w: { bounces: 2, dmg: 0.85 } },
-  { id: 'targetbounce', name: 'Target Bounce', desc: 'Bullets home toward the nearest enemy after bouncing', w: { homing: true } },
+  // Homing guidance needs a bounce first — grant one so the card works standalone (ricochet stacks on top).
+  { id: 'targetbounce', name: 'Target Bounce', desc: '+1 bounce off pillars; bounced bullets home toward the nearest enemy', w: { homing: true, bounces: 1 } },
   { id: 'explosive', name: 'Explosive Bullets', desc: 'Bullets explode on impact (-30% direct damage)', w: { explosive: true, dmg: 0.7 } },
   { id: 'poison', name: 'Poison', desc: 'Bullets poison their target (damage over time), -60% direct damage', w: { poison: true, dmg: 0.4 } },
   { id: 'barrage', name: 'Barrage', desc: '+2 bullets per shot in a wide spread, -45% damage each', w: { count: 2, spread: 0.16, dmg: 0.55 } },

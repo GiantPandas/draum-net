@@ -180,6 +180,19 @@ try {
   // wait on Bob's own tab too — his snapshot round-trip is independent of the authority's
   await bob.page.waitForFunction(() => window.__rounds3d?.cos && Object.entries(window.__rounds3d.cos).some(([id, k]) => Number(id) === window.__rounds3d.youId && k === 'melon:cap'), { timeout: 15000 });
 
+  // reticle leg: letterbox the window (viewport not 16:9 — the engine centers/scales the stage).
+  // The crosshair must land under the cursor in hud view units; raw client px would drift by the
+  // bars and the scale. A point at 25%/50% across the canvas maps to exactly vw/4, vh/2.
+  await ada.page.setViewportSize({ width: 1000, height: 800 });
+  await sleep(400);
+  const ret = await ada.page.evaluate(() => {
+    const cv = document.querySelector('canvas');
+    const r = cv.getBoundingClientRect();
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + r.width * 0.25, clientY: r.top + r.height * 0.5 }));
+    const el = document.getElementById('xh');
+    return { left: parseFloat(el.style.left), top: parseFloat(el.style.top), vw: cv.clientWidth, vh: cv.clientHeight };
+  });
+
   a = await ada.page.evaluate(readDiag);
   const b = await bob.page.evaluate(readDiag);
 
@@ -201,6 +214,8 @@ try {
     [`Bob marks himself talking (plugin edge, local)`, b.talkers?.[b.youId] === true],
     [`authority mirrors Bob's cosmetics (melon + cap)`, a.cos?.['1'] === 'melon:cap'],
     [`Bob renders his own equipped look from the snapshot`, b.cos?.[b.youId] === 'melon:cap'],
+    [`reticle lands under the cursor in a letterboxed window (${ret.left.toFixed(0)},${ret.top.toFixed(0)} of ${ret.vw}×${ret.vh})`,
+      Math.abs(ret.left - ret.vw * 0.25) <= 3 && Math.abs(ret.top - ret.vh * 0.5) <= 3],
     [`no script errors recorded on any tab (diag.errors)`,
       [a, b, c].every((x) => (x.errors ?? []).length === 0)],
     [`no page errors on Ada`, real(ada.errors).length === 0],

@@ -1,15 +1,20 @@
 import { Node3D, Input } from 'draum';
 import * as THREE from 'three';
+import { game } from '../game.js';
 import { hostGame, joinGame, moveVector, setNetConfig } from '../vendor/net/index.js';
 import { attachVoice } from '../vendor/features/voice/index.js';
 import {
   SPEED, GRAV, JUMP_V, PLAYER_R, PLAYER_H, GUN_Y, AIM_PLANE_Y, KILL_Y, HP, WEAPON,
   ROUND_TIME, WINS_NEEDED, INTRO_TIME, END_TIME, DRAFT_TIME, MATCH_RESET, SUDDEN_DPS, SOLO_WAIT,
-  POISON_DPS, POISON_TIME, EXPLODE_R, HOMING_TIME, HOMING_TURN,
+  POISON_DPS, POISON_TIME, EXPLODE_R, HOMING_TIME, HOMING_TURN, angleDelta,
   SNAP_HZ, INPUT_HZ, MAX_BULLETS, CAM_DIST, CAM_HEIGHT, CAM_SPEED, SPAWNS, onIsland, resolvePillars, pillarNormal,
 } from './level.js';
 import { CARD_POOL, computeStats } from './cards.js';
 import { SKINS, HATS, DEFAULT_COSMETICS, sanitizeCosmetics, loadLocker, saveLocker, WIN_BUCKS, MATCH_BUCKS } from './cosmetics.js';
+
+// HUD coordinate space = the view size in px; the engine letterboxes + scales the stage to fit
+// any window (see pointermove below — client pixels are not hud units).
+const [VIEW_W, VIEW_H] = game.view;
 
 const R2 = (v) => Math.round(v * 100) / 100;
 const norm2 = (v) => {
@@ -100,8 +105,14 @@ export class RoundsGame extends Node3D {
       this.ptr.y = e.clientY;
       const xh = document.getElementById('xh');
       if (xh && !document.getElementById('hud')?.hidden) {
-        xh.style.left = `${e.clientX}px`;
-        xh.style.top = `${e.clientY}px`;
+        // The engine letterboxes and transform-scales the stage, so client px are NOT hud units:
+        // map through the canvas rect or the reticle drifts by the letterbox bars in any window
+        // that isn't exactly 16:9. (The aim ray below already maps correctly.)
+        const r = this.canvas?.getBoundingClientRect();
+        if (r && r.width > 0 && r.height > 0) {
+          xh.style.left = `${((e.clientX - r.left) / r.width) * VIEW_W}px`;
+          xh.style.top = `${((e.clientY - r.top) / r.height) * VIEW_H}px`;
+        }
       }
     });
 
@@ -615,18 +626,22 @@ export class RoundsGame extends Node3D {
         b.x += b.vx * h;
         b.z += b.vz * h;
 
-        // homing guidance after a bounce (Target Bounce)
+        // homing guidance after a bounce (Target Bounce): steer at the foe nearest the bullet.
+        // Speed is re-read per substep (a stale pre-bounce speed would undo the damping) and the
+        // turn rate scales with it, so the turning radius — not the wobble — stays constant across
+        // bullet-speed cards.
         if (b.homT > 0) {
           b.homT -= h;
-          const tgt = this._nearestFoe(b.o);
+          const tgt = this._nearestFoe(b.o, b.x, b.z);
           if (tgt) {
             const want = Math.atan2(tgt.x - b.x, tgt.z - b.z);
-            let cur = Math.atan2(b.vx, b.vz);
-            let d = want - cur;
-            d = ((d + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
-            cur += Math.max(-HOMING_TURN * h, Math.min(HOMING_TURN * h, d));
-            b.vx = Math.sin(cur) * spd;
-            b.vz = Math.cos(cur) * spd;
+            const cur = Math.atan2(b.vx, b.vz);
+            const d = angleDelta(cur, want);
+            const sp = Math.hypot(b.vx, b.vz);
+            const om = HOMING_TURN * (sp / WEAPON.speed);
+            const ang = cur + Math.max(-om * h, Math.min(om * h, d));
+            b.vx = Math.sin(ang) * sp;
+            b.vz = Math.cos(ang) * sp;
           }
         }
 
@@ -671,14 +686,13 @@ export class RoundsGame extends Node3D {
     if (this.bullets.some((b) => b.dead)) this.bullets = this.bullets.filter((b) => !b.dead);
   }
 
-  _nearestFoe(id) {
-    const me = this.pstate.get(id);
-    if (!me) return null;
+  /** The living foe nearest (bx, bz) — what a homing bullet chases; the shooter never is one. */
+  _nearestFoe(id, bx, bz) {
     let best = null;
     let bd = Infinity;
     for (const [fid, f] of this.pstate) {
       if (fid === id || !f.alive || f.spect) continue;
-      const d = Math.hypot(f.x - me.x, f.z - me.z);
+      const d = Math.hypot(f.x - bx, f.z - bz);
       if (d < bd) {
         bd = d;
         best = f;

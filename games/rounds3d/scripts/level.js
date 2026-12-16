@@ -35,8 +35,8 @@ export const POISON_TIME = 4;
 
 // Explosive splash and post-bounce homing.
 export const EXPLODE_R = 3.0;
-export const HOMING_TIME = 1.4;  // seconds of guidance after a bounce
-export const HOMING_TURN = 3.2;  // rad/s steering rate
+export const HOMING_TIME = 2.0;  // seconds of guidance after a bounce
+export const HOMING_TURN = 9.0;  // rad/s at base bullet speed, scaled by speed — turning radius ≈ 3u for every bullet card
 
 // Network budgets (the template's proven rates).
 export const SNAP_HZ = 20;
@@ -113,4 +113,9 @@ export function pillarNormal(x, z, r) {
     return px < pz ? [dx < 0 ? -1 : 1, 0] : [0, dz < 0 ? -1 : 1];
   }
   return null;
+}
+
+/** Shortest signed angle from a to b, wrapped into [-π, π] — homing steering needs it every substep. */
+export function angleDelta(a, b) {
+  return ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
 }
