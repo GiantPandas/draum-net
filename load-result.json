@@ -10,7 +10,7 @@
       true
     ],
     [
-      "the room keeps deciding pickups under load (collected=53)",
+      "the room keeps deciding pickups under load (collected=576)",
       true
     ],
     [
@@ -34,15 +34,15 @@
       "youId": null,
       "scores": {
         "0": 0,
-        "1": 3,
+        "1": 15,
         "2": 0,
         "3": 0,
         "4": 0,
         "5": 0,
-        "6": 8,
-        "7": 1
+        "6": 0,
+        "7": 0
       },
-      "coinsCollected": 53,
+      "coinsCollected": 576,
       "ping": null,
       "errors": []
     },
@@ -54,16 +54,16 @@
         "youId": 1,
         "scores": {
           "0": 0,
-          "1": 3,
+          "1": 15,
           "2": 0,
           "3": 0,
           "4": 0,
           "5": 0,
-          "6": 8,
-          "7": 1
+          "6": 0,
+          "7": 0
         },
-        "coinsCollected": 53,
-        "ping": 117,
+        "coinsCollected": 576,
+        "ping": 100,
         "errors": []
       },
       {
@@ -73,16 +73,16 @@
         "youId": 2,
         "scores": {
           "0": 0,
-          "1": 3,
+          "1": 15,
           "2": 0,
           "3": 0,
           "4": 0,
           "5": 0,
-          "6": 8,
-          "7": 1
+          "6": 0,
+          "7": 0
         },
-        "coinsCollected": 50,
-        "ping": 67,
+        "coinsCollected": 573,
+        "ping": 17,
         "errors": []
       },
       {
@@ -92,16 +92,16 @@
         "youId": 3,
         "scores": {
           "0": 0,
-          "1": 3,
+          "1": 15,
           "2": 0,
           "3": 0,
           "4": 0,
           "5": 0,
-          "6": 8,
-          "7": 1
+          "6": 0,
+          "7": 0
         },
-        "coinsCollected": 44,
-        "ping": 50,
+        "coinsCollected": 566,
+        "ping": 17,
         "errors": []
       },
       {
@@ -111,16 +111,16 @@
         "youId": 4,
         "scores": {
           "0": 0,
-          "1": 3,
+          "1": 15,
           "2": 0,
           "3": 0,
           "4": 0,
           "5": 0,
-          "6": 8,
-          "7": 1
+          "6": 0,
+          "7": 0
         },
-        "coinsCollected": 39,
-        "ping": 67,
+        "coinsCollected": 562,
+        "ping": 100,
         "errors": []
       },
       {
@@ -130,16 +130,16 @@
         "youId": 5,
         "scores": {
           "0": 0,
-          "1": 3,
+          "1": 15,
           "2": 0,
           "3": 0,
           "4": 0,
           "5": 0,
-          "6": 8,
-          "7": 1
+          "6": 0,
+          "7": 0
         },
-        "coinsCollected": 34,
-        "ping": 117,
+        "coinsCollected": 556,
+        "ping": 33,
         "errors": []
       },
       {
@@ -149,16 +149,16 @@
         "youId": 6,
         "scores": {
           "0": 0,
-          "1": 3,
+          "1": 15,
           "2": 0,
           "3": 0,
           "4": 0,
           "5": 0,
-          "6": 8,
-          "7": 1
+          "6": 0,
+          "7": 0
         },
-        "coinsCollected": 27,
-        "ping": 100,
+        "coinsCollected": 549,
+        "ping": 17,
         "errors": []
       },
       {
@@ -168,21 +168,21 @@
         "youId": 7,
         "scores": {
           "0": 0,
-          "1": 3,
+          "1": 15,
           "2": 0,
           "3": 0,
           "4": 0,
           "5": 0,
-          "6": 8,
-          "7": 1
+          "6": 0,
+          "7": 0
         },
-        "coinsCollected": 18,
-        "ping": 100,
+        "coinsCollected": 539,
+        "ping": 50,
         "errors": []
       }
     ]
   },
   "errors": {},
   "note": "",
-  "soakMs": 15000
+  "soakMs": 600000
 }

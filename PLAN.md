@@ -379,12 +379,14 @@ browser fixtures for decision code), **ping HUD** (audit 10), **talk-indicator r
 **8-tab load gate** (`npm run test:load`; default 15 s soak, `LOAD_SOAK_MS` for the 10-minute
 acceptance).
 
-Remaining: the 10-minute soak result (running); ticket auth for hello (tokens guard seats only —
-names are still unauthenticated claims); protocol versioning test matrix; tick-cost report inside
-the load gate; cross-peer traces in `mp playtest`; Mavon-pattern ports that earn their place
-(particles-as-events on the respawn coordinates, HUD store).
+Remaining: ticket auth for hello (tokens guard seats only — names are still unauthenticated claims);
+protocol versioning test matrix; tick-cost report inside the load gate; cross-peer traces in
+`mp playtest`; Mavon-pattern ports that earn their place (particles-as-events on the respawn
+coordinates, HUD store). The 10-minute soak acceptance **passed** (576 pickups, no errors, 8 tabs).
 
-**Accept:** 8-bot soak run stable for 10 minutes; `mp playtest` output readable enough for an agent
+**Accept:** ~~8-bot soak run stable for 10 minutes~~ — **met 2026-12-16**: `LOAD_SOAK_MS=600000
+npm run test:load` passed at full table size (576 pickups decided, roster converged on every tab,
+RTT alive everywhere, zero page errors). Remaining: `mp playtest` output readable enough for an agent
 to debug a gameplay bug without a browser.
 
 #### Engine/demo audit findings folded in here (2026-12-16)
