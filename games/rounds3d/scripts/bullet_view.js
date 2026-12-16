@@ -5,6 +5,9 @@
 // The look is card-legible: kind bits (snapshot `k`, same layout as _shoot's flags) tint a glowing
 // core + additive halo + a velocity-stretched tail, so explosive/homing/piercing rounds read at a
 // glance mid-fight. A spawn flash pops when the view is first assigned (the muzzle moment).
+// Damage adds a second axis of menace: the snapshot `dm` scalar (damage ÷ base) grows the round,
+// shifts it toward ember red, brightens it and quickens its pulse — heavier rounds LOOK threatening
+// before they land. Both axes degrade alone: old peers ignore unknown fields and render base looks.
 import * as THREE from 'three';
 import { Node3D } from 'draum';
 
@@ -13,8 +16,9 @@ export const KIND_COLORS = ['#ffb03a', '#ff4d2e', '#b06cff', '#ff8a2e', '#4ad8ff
 // State bit above the card-kind triad (snapshot `k`): 16 parried. It outranks the card tint — a
 // round relaunched by a block reads "that is YOUR round, coming back". Old builds mask with &7 and
 // simply tint it like their card kind: additive bits degrade, never break (AGENTS.md).
-export const PARRY_COLOR = '#fff3c4';  // hot gold: relaunched at 2× speed, aimed at its old shooter
+export const PARRY_COLOR = '#fff3c4';  // hot gold: relaunched at its fired speed, aimed at its old shooter
 export const kindColor = (k) => KIND_COLORS[k & 7] ?? KIND_COLORS[0];
+const EMBER = new THREE.Color('#ff2d16'); // damage threat lerps every tint this far toward anger (capped)
 
 // Shared GPU resources: one glow gradient, one core sphere, one tapered tail cone. Per-view state is
 // tiny (materials clone the tint); geometry/texture count stays constant for the whole pool.
@@ -47,6 +51,7 @@ export class BulletView extends Node3D {
   tgt = null; // [x, y, z] to smooth toward, or null when unassigned
   bs = 1;     // target scale relative to the base bullet radius
   kind = 0;   // last setKind bits (drives tint, tail length bias, homing pulse)
+  th = 1;     // last threat scalar (damage ÷ base weapon damage; visuals clamp past ×3)
 
   ready() {
     this.visible = false;
@@ -73,19 +78,25 @@ export class BulletView extends Node3D {
     this.setKind(0);
   }
 
-  /** Recolor for the card kind + parry state (bits: 1 explosive, 2 homing, 4 pierce, 16 parried). */
-  setKind(k) {
-    if (k === this.kind && this.coreMat) return;
+  /** Recolor for the card kind + parry state (bits: 1 explosive, 2 homing, 4 pierce, 16 parried) and
+   *  the damage threat scalar. Heavier rounds fill more space and lerp toward ember red — capped so a
+   *  stacked-damage build still reads as its kind's color at a glance. */
+  setKind(k, th = 1) {
+    th = Math.max(1, th || 1);
+    if (k === this.kind && th === this.th && this.coreMat) return;
     this.kind = k; // keep the full word: process() bit-tests state on it every frame
-    const hex = (k & 16) ? PARRY_COLOR : kindColor(k & 7);
-    this.coreMat.color.set(hex);
-    this.coreMat.emissive.set(hex);
-    this.glowMat.color.set(hex);
-    this.tailMat.color.set(hex);
-    // explosive reads chunkier, pierce reads slivers — shape carries the tint's meaning
+    this.th = th;
+    const heat = Math.min(0.45, 0.3 * (th - 1));
+    const c = new THREE.Color((k & 16) ? PARRY_COLOR : kindColor(k & 7)).lerp(EMBER, heat);
+    this.coreMat.color.copy(c);
+    this.coreMat.emissive.copy(c);
+    this.glowMat.color.copy(c);
+    this.tailMat.color.copy(c);
+    // explosive reads chunkier, pierce reads slivers — shape carries the tint's meaning; threat adds bulk on top
     const wide = (k & 1) ? 1.25 : 1;
     const slim = (k & 4) ? 0.72 : 1;
-    this.core.scale.set(slim * wide, wide, slim * wide);
+    const grow = 1 + Math.min(0.5, 0.35 * (th - 1));
+    this.core.scale.set(slim * wide * grow, wide * grow, slim * wide * grow);
   }
 
   /** Muzzle pop: the halo blooms and fades out over ~150 ms (called once per assignment). */
@@ -109,13 +120,17 @@ export class BulletView extends Node3D {
     this._prev.set(this.position.x, this.position.y, this.position.z);
     const spd = dt > 0 ? _v.length() / dt : 0;
 
-    // glow: base pulse + homing shimmer + spawn flash bloom
+    // glow: base pulse + homing shimmer + spawn flash bloom. Threat adds continuous menace: the
+    // halo swells, brightens and beats faster as damage scales (clamped past ×3 so stacked builds
+    // stay dramatic instead of strobing)
     this._flash = Math.max(0, this._flash - dt * 6.5);
-    const pulse = (this.kind & 2) ? 1 + Math.sin(this._t * 18) * 0.18 : 1;
-    const gs = (0.9 + this._flash * 1.5) * pulse;
+    const tt = Math.min(2, this.th - 1); // 0 at base damage, capped at ×3 damage
+    const amp = 0.06 + Math.min(0.2, 0.14 * tt) + ((this.kind & 2) ? 0.12 : 0);
+    const pulse = 1 + Math.sin(this._t * (14 + 9 * tt)) * amp;
+    const gs = (0.9 + this._flash * 1.5 + 0.35 * tt) * pulse;
     this.glow.scale.setScalar(gs);
-    this.glowMat.opacity = 0.75 + this._flash * 0.25;
-    this.coreMat.emissiveIntensity = 1.6 + this._flash * 2.5;
+    this.glowMat.opacity = Math.min(1, 0.75 + this._flash * 0.25 + 0.1 * tt);
+    this.coreMat.emissiveIntensity = 1.6 + this._flash * 2.5 + 1.3 * tt;
 
     // tail: hidden when nearly still, else tapered cone behind the direction of travel
     if (spd > 3) {
@@ -125,7 +140,7 @@ export class BulletView extends Node3D {
       this.tail.quaternion.copy(_q);
       const len = Math.min(4, 0.35 + spd * 0.055) * (this.kind & 4 ? 1.5 : 1); // pierce streaks long
       this.tail.scale.set(1, len, 1);
-      this.tailMat.opacity = 0.28 + Math.min(0.25, spd * 0.004) + this._flash * 0.3;
+      this.tailMat.opacity = Math.min(0.85, 0.28 + Math.min(0.25, spd * 0.004) + this._flash * 0.3 + 0.1 * tt);
     } else {
       this.tail.visible = false;
     }

@@ -12,7 +12,7 @@ import {
 import { LEVELS, levelById } from './levels.js';
 import { CARD_POOL, computeStats } from './cards.js';
 import { cardArt, cardChip } from './card_face.js';
-import { kindColor } from './bullet_view.js';
+import { kindColor, PARRY_COLOR } from './bullet_view.js';
 import { SKINS, HATS, DEFAULT_COSMETICS, sanitizeCosmetics, loadLocker, saveLocker, WIN_BUCKS, MATCH_BUCKS } from './cosmetics.js';
 
 // Shield bubble shell — shared geometry + material for every member's bubble. depthWrite off keeps
@@ -888,6 +888,7 @@ export class RoundsGame extends Node3D {
         dmg, r: w.radius, b: w.bounces, kp: w.bounceKeep, kn: w.knock,
         ex: !!w.explosive, hom: !!w.homing, poi: !!w.poison, homT: 0,
         life: w.life, s: w.radius / WEAPON.radius,
+        th: R2(dmg / WEAPON.dmg), // threat scalar (damage ÷ base) — drives the visual menace, rides snapshots
       });
     }
     this.diag.bulletsFired += w.count;
@@ -950,6 +951,7 @@ export class RoundsGame extends Node3D {
     b.homT = b.hom ? HOMING_TIME : 0; // bounced-parry rounds re-home like any Target Bounce round
     b.life = w.life;                  // a fresh lease: rallies can run long
     b.dmg *= (blocker.stats.p.parryDmg ?? 1); // Vengeance: your round comes back harder than it left
+    b.th = R2(b.dmg / WEAPON.dmg);           // …and the look follows: a vengeance return reads heavier mid-air
     b.pr = true;                      // kind bit 16: hot-gold tracer — "that is MY round, coming back"
     this.diag.caught += 1;
     this.tree.playSound('catch', { at: [px, py, pz], volume: 0.45 });
@@ -957,6 +959,21 @@ export class RoundsGame extends Node3D {
     const actor = this._actorFor(id);
     if (actor) actor.recoil(); // every tab sees where it stuck and which way it flew: sparks + tok at the catch, pop of the relaunch
     this.host.broadcast({ t: 'event', kind: 'blockhit', by: id, x: R2(px), y: R2(py), z: R2(pz), dx: R2(dir[0]), dz: R2(dir[1]) });
+  }
+
+  /** Cosmetic pop where a round ricochets or dies against a pillar — tinted by its own kind bits so
+   *  a parried gold round chips gold and a homing round chips violet. Death pops scale with the
+   *  threat scalar: heavier rounds visibly hit harder. Render-only, authority-side (invariant 5). */
+  _bulletChips(b, big = false) {
+    if (!this.vfx) return;
+    const kb = (b.ex ? 1 : 0) | (b.hom ? 2 : 0) | (b.poi ? 4 : 0) | (b.pr ? 16 : 0);
+    const col = (kb & 16) ? PARRY_COLOR : kindColor(kb & 7);
+    const n = big ? Math.round(5 * (b.th ?? 1)) + 3 : 2;
+    this.vfx.impact(b.x, b.y, b.z, col, n);
+    this.diag.chips = (this.diag.chips ?? 0) + 1; // QA hook: harnesses prove the pops fire
+    // client tabs never simulate bullets — the chip rides as an authoritative fact (additive event
+    // kind, invariant 6: old peers ignore it) so every tab renders the identical pop
+    this.host.broadcast({ t: 'event', kind: 'chip', x: R2(b.x), y: R2(b.y), z: R2(b.z), col, n });
   }
 
   _simBullets(dt) {
@@ -1003,7 +1020,9 @@ export class RoundsGame extends Node3D {
             b.vx *= b.kp;
             b.vz *= b.kp;
             if (b.hom) b.homT = HOMING_TIME;
+            this._bulletChips(b); // a ricochet sparks off the surface — bounces stop being silent
           } else {
+            this._bulletChips(b, true); // no bounce left: pop where the round dies instead of vanishing into the pillar
             b.dead = true;
             break;
           }
@@ -1365,6 +1384,7 @@ export class RoundsGame extends Node3D {
       // clients mask with &7 and simply tint it like their card kind
       k: (b.ex ? 1 : 0) | (b.hom ? 2 : 0) | (b.poi ? 4 : 0) | (b.pr ? 16 : 0),
       s: R2(b.s),
+      dm: b.th, // threat scalar: damage ÷ base weapon damage — clients scale the look with it (additive; old tabs ignore)
     }));
     this.host.broadcast({
       t: 'snap', seq: ++this.snapSeq, ph: this.phase, n: this.roundN,
@@ -1522,6 +1542,11 @@ export class RoundsGame extends Node3D {
           this.vfx?.explosion(msg.x, msg.y ?? 0, msg.z);
           this.tree.playSound('boom', { at: [msg.x, msg.y ?? 0, msg.z], volume: 0.5 });
         }
+        break;
+      }
+      case 'chip': {
+        // pillar ricochet/death pop — color + count computed authority-side, rendered verbatim everywhere
+        if (typeof msg.x === 'number') this.vfx?.impact(msg.x, msg.y ?? 0, msg.z, msg.col, msg.n);
         break;
       }
       case 'block': {
@@ -1793,18 +1818,19 @@ export class RoundsGame extends Node3D {
       const id = b.i ?? b.id;
       // kind bits: snapshot rows carry the packed k; live bullets carry the raw flags (_shoot layout)
       const kind = b.k !== undefined ? b.k : ((b.ex ? 1 : 0) | (b.hom ? 2 : 0) | (b.poi ? 4 : 0) | (b.pr ? 16 : 0));
+      const th = b.dm ?? b.th ?? 1; // damage ÷ base — old clients receive no dm and simply render base-look bullets
       let node = views.get(id);
       if (!node) {
         node = this.pool.find((n) => !taken.has(n));
         if (!node) break; // pool exhausted — the authority caps live bullets at the same budget
         taken.add(node);
         views.set(id, node);
-        node.setKind(kind);
+        node.setKind(kind, th);
         node.snapTo(b.x, b.y, b.z, b.s);
         node.flash(); // muzzle pop on assignment: every tab sees each bullet's birth once
         node.visible = true;
       } else if (snap) {
-        node.setKind(kind);
+        node.setKind(kind, th);
         node.snapTo(b.x, b.y, b.z, b.s);
       } else {
         // how far one bullet's target hops per snapshot: true motion is bounded by bullet speed ×

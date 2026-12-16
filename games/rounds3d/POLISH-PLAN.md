@@ -247,8 +247,17 @@ Spawned per tab from authoritative facts; nothing FX-related ever rides client�
 - [ ] Kill feed line(s) under the scoreboard (who dropped whom, from `die` events with cause)
 - [ ] Draft pick confirm flourish in the HUD (card flash + tick sound already exists)
 
-## F. Camera & impact — [ ] open (test carefully; P2 asymmetry risk)
+## F. Camera & impact — [~] partial (test carefully; P2 asymmetry risk)
 
+- [x] Bullet threat juice (author ask 2026-12-16, "look more and more threatening as they scale"):
+  every bullet carries a threat scalar `th` = damage ÷ base (`dm` additive snapshot field); the view
+  grows it up to +50%, lerps its tint toward ember red (capped 45% so kind colors stay legible),
+  brightens emissive/halo and quickens its pulse — all clamped past ×3 so stacked builds stay
+  dramatic, never strobing. Probe-proven with a Glass grant; Vengeance returns re-read heavier too
+- [x] Pillar pops: rounds dying on pillars burst in their own kind tint (parried gold chips gold);
+  ricochets get a small chip pop too — bounces were silent. Count scales with threat. Client tabs
+  never simulate bullets, so the pop rides an additive `chip` event (coords + color + count computed
+  authority-side once); `diag.chips` is the harness hook
 - [ ] Tiny shake on nearby explosion / own death — authority tab and client tab must shake equally (drive from events, not local sim)
 - [ ] FOV kick on sprint? NO — camera motion differences between tabs violate the "same feel" promise; leave camera alone unless proven symmetric
 
@@ -261,7 +270,9 @@ Spawned per tab from authoritative facts; nothing FX-related ever rides client�
 ## Later ideas (not scheduled)
 
 - Hitmarker on the attacker's reticle when THEIR bullet lands (needs a small authoritative `hitfx` echo — decide after playtest whether damage numbers suffice)
-- Tracer bounce sparkle on ricochet impacts (authority-only sparks first, then decide if clients need an event)
+- [x] Tracer bounce sparkle on ricochet impacts — DONE under F above: authority chip pop + additive
+  `chip` event so every tab renders it; the "decide later" was answered by making the client path
+  part of the first version (it's one small event)
 - Weather/ time-of-day arena variants; card art icons in the HUD
 - Ring-out slow-mo moment for the final kill of a round (global phase change = authority-owned, safe)
 
