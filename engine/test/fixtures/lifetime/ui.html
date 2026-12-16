@@ -1,0 +1,14 @@
+<style>
+  .hud { position: absolute; left: 20px; top: 16px; font: 600 22px system-ui, sans-serif; color: #fff }
+  #win { position: absolute; inset: 0; display: grid; place-items: center; font: 700 40px system-ui, sans-serif; color: #fff }
+</style>
+<div class="hud">Coins: <span id="coins">0</span> Best: <span id="best">0</span></div>
+<div id="music" data-keep>off</div>
+<div id="win" style="display: none">You win</div>
+<div id="score" class="score">Total: <span id="total">0</span> Top: <span id="top">0</span> Lives: <span id="lives">3</span></div>
+<div id="over" style="display: none">Game over</div>
+<div id="banner" style="display: none">Banner</div>
+<div id="hint">Press start</div>
+<div id="game">Score: <span id="points">0</span> Lives: <span id="left">3</span> Saved: <span id="saved">-</span> Slept: <span id="slept">-</span> Station: <span id="station">?</span> Wired: <span id="wired">?</span></div>
+<div id="sums">Sum: <span id="sum">0</span> Sum2: <span id="sum2">0</span></div>
+<input id="vol" type="range" min="0" max="1" step="0.1" value="1"><input id="mute" type="checkbox"><input id="name" type="text">

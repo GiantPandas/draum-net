@@ -29,10 +29,11 @@ chat plugin, respawn coordinates, pure-rules test lane, 8-tab load gate (PLAN.md
 
 - Node 20.19+/22.12+. **Zero npm dependencies by design** — this machine blocks lifecycle scripts
   (esbuild et al.), so nothing in the template installs anything.
-- A **draum checkout as a sibling directory** (`DRAUM_DIR`, default `../draum`) provides the dev
-  server, playwright/chromium and tsx that the gates use. Draum is public (`prometheion/draum`);
-  its engine runtime is vendored into `vendor/engine/` (pinned commit in `vendor/engine/VERSION`)
-  so CI needs neither a checkout nor an install.
+- The engine (`engine/`) and its asset tool (`skap/`) are **in-tree** — draum-net owns and tailors
+  them (PLAN.md D9). The gates run through the in-tree engine's dev server, playwright/chromium and
+  tsx (`DRAUM_DIR` defaults to `engine/`); building them is a one-time `npm install && npm run build`
+  in each. The engine runtime is vendored into `vendor/engine/` (pinned commit in
+  `vendor/engine/VERSION`) so CI and the friend loop need neither a build nor an install.
 - Internet for the PeerJS cloud broker (signaling only; game data never touches it).
 
 ## Two ways to branch off
@@ -119,7 +120,7 @@ synthesizes the mic (init-script override); don't fight fake-device flags.
   events** — every tab plays from its own copy of scene state; coin-rally's `_playCoin` is the
   reference. Headless runs are silent but count sounds, `mp check`/`draum run` catch unknown names,
   and a plain diag counter (coin-rally `diag.sounds`) lets e2e prove the call fired. Full reference:
-  the draum checkout's `templates/references/hud-and-sound.md`.
+  the engine's `engine/templates/references/hud-and-sound.md`.
 - **Gamepad + mouse** — input bindings accept `'mouse:left|right|middle'`, standard pad buttons
   (`'pad:a'`, `'pad:lb'`, …), stick halves with built-in deadzones (`'pad:lx-'` and friends) and the
   D-pad (`'pad:left'`). Movement actions gain gamepad support by adding bindings — zero code change
@@ -183,7 +184,7 @@ say so in UI copy.
 ## Where to look when something breaks
 
 - Wire/protocol behaviour → `packages/net/src/{protocol,transport,room}.js` + `tests/`.
-- Engine behaviour (input, HUD mount, serving) → the sibling draum checkout's `src/engine/`
+- Engine behaviour (input, HUD mount, serving) → the in-tree engine's `engine/src/engine/`
   (`input.ts`, `engine.ts` HUD mount, `ui.ts`), and AGENTS.md sharp edges first — several traps are
   already documented there with the fix.
 - Architecture intent / past deviations → `PLAN.md` §8 (phase results include "bugs found by the

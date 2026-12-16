@@ -1,0 +1,27 @@
+<style>
+  .hud { position: absolute; inset: 0; font: 600 24px system-ui, sans-serif; color: #fff; text-shadow: 0 2px 6px #0009; pointer-events: none }
+  .hp { position: absolute; left: 28px; top: 24px; display: flex; align-items: center; gap: 12px }
+  .hp .bar { width: 280px; height: 22px; border-radius: 11px; background: #0007; border: 2px solid #fff8; overflow: hidden }
+  #hpfill { height: 100%; width: 100%; background: linear-gradient(#7ef08a, #2fb44a) }
+  #wavebox { position: absolute; top: 20px; left: 0; right: 0; text-align: center; font-size: 30px; letter-spacing: 2px }
+  .score { position: absolute; right: 28px; top: 24px }
+  #banner { position: absolute; top: 34%; left: 0; right: 0; text-align: center; font: 800 64px system-ui, sans-serif; letter-spacing: 4px }
+  #gameover { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; background: #1a0a12b0; pointer-events: auto }
+  #gameover h1 { margin: 0; font: 800 84px system-ui, sans-serif; color: #ff6b6b }
+  #gameover p { margin: 10px 0; font-size: 28px }
+  #gameover button { margin-top: 18px; font: 700 26px system-ui; padding: 10px 28px; border-radius: 10px; border: 0; background: #ffd166; color: #222 }
+  .help { position: absolute; bottom: 18px; left: 0; right: 0; text-align: center; font-size: 16px; opacity: 0.8 }
+</style>
+<div class="hud">
+  <div class="hp">HP <div class="bar"><div id="hpfill"></div></div> <span id="hp">100</span></div>
+  <div id="wavebox">WAVE <span id="wave">1</span> · <span id="left">0</span> left</div>
+  <div class="score">Kills <span id="kills">0</span></div>
+  <div id="banner" style="display: none">WAVE 1</div>
+  <div class="help">WASD move · Arrows / right stick aim and shoot</div>
+  <div id="gameover" style="display: none">
+    <h1>GAME OVER</h1>
+    <p id="summary">You reached wave 1 with 0 kills</p>
+    <p id="best" style="opacity: 0.75; font-size: 22px">Best: wave 0, 0 kills</p>
+    <button data-action="restart">Restart (R / Start)</button>
+  </div>
+</div>

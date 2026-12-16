@@ -9,7 +9,7 @@
  * fire and mirror in snapshots, a held client block bit catches rounds authority-side and parries
  * them back, hits/kills end the round, losers get card offers and picks apply (dedup-validated),
  * the next round starts, and a third peer resyncs onto a running room.
- * Runs through the draum checkout (DRAUM_DIR, default ../draum) for its server + playwright.
+ * Runs through the in-tree engine (DRAUM_DIR, default engine/) for its server + playwright.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,7 +17,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, '..');
-const draumDir = process.env.DRAUM_DIR ?? path.join(root, '..', 'draum');
+const draumDir = process.env.DRAUM_DIR ?? path.join(root, 'engine');
 const ROOM = 'R3D001';
 const NOISE = /THREE\.WebGLRenderer|GPU stall|GroupMarkerNotSet|Automatic fallback to software WebGL|\[\.WebGL-|^Failed to load resource: /;
 

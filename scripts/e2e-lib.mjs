@@ -26,7 +26,7 @@ export const repoRoot = path.join(here, '..');
 
 /** The sibling draum checkout: playwright, the static server and tsx all come from it. */
 export function draumDir() {
-  return process.env.DRAUM_DIR ?? path.join(repoRoot, '..', 'draum');
+  return process.env.DRAUM_DIR ?? path.join(repoRoot, 'engine');
 }
 
 // Windows absolute paths are not importable as-is: every dynamic import needs a file:// URL

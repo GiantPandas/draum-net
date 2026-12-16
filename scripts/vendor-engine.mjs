@@ -10,7 +10,7 @@ import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const draumDir = process.env.DRAUM_DIR ?? path.join(root, '..', 'draum');
+const draumDir = process.env.DRAUM_DIR ?? path.join(root, 'engine');
 const require = createRequire(path.join(draumDir, 'package.json'));
 const distLib = path.join(draumDir, 'dist', 'lib');
 if (!fs.existsSync(distLib)) {

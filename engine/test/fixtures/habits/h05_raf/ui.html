@@ -1,0 +1,8 @@
+<!-- The HUD, drawn over the game. Scripts change it with this.tree.ui.set('#coins', 3) and ui.show('#win', true);
+     something hidden at the start gets style="display: none" on the element itself. -->
+<style>
+  .hud { position: absolute; left: 24px; top: 20px; font: 600 28px system-ui, sans-serif; color: #fff; text-shadow: 0 2px 6px #0008 }
+  #win { position: absolute; inset: 0; display: grid; place-items: center; font: 700 56px system-ui, sans-serif; color: #fff; text-shadow: 0 3px 10px #0009 }
+</style>
+<div class="hud">Coins: <span id="coins">0</span></div>
+<div id="win" style="display: none">All coins!</div>

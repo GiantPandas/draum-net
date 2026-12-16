@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.draum/
+*.tmp
+.DS_Store
+.scratch/
+.skap/
+.claude/

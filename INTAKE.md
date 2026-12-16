@@ -91,3 +91,13 @@ Filing sessions read this to catch up without a conversation.
   merge tax D8 feared no longer exists). REQ-001 re-triaged: plugin-eligible (pure three math), not
   an engine ask. The `../draum` checkout remains only as a frozen tool bin (vendor snapshots, e2e
   playwright/tsx borrowing) — never as an authority to wait on.
+- 2026-12-16 — **C1 landed: engine + skap source in-tree (monorepo).** Owner chose the full
+  monorepo: `engine/` (draum source) + `skap/` (threeforge/skap source) moved in-tree — source only,
+  `node_modules`/`.git`/`dist` excluded (sub-`.gitignore`s cover build artifacts). skap dep re-pointed
+  `file:../skap`; both build in-tree; `vendor-engine` re-snapshots from `engine/dist` and VERSION now
+  stamps the **monorepo** commit; all five scripts + the four e2e/load package scripts re-pointed
+  `../draum` → in-tree `engine/` (`DRAUM_DIR` defaults there); the global `draum` npm link re-pointed
+  to `engine/`. Gates green on the in-tree engine: unit 69/69, mp check clean, build:site ok,
+  **e2e 19/19 (coin-rally)** and **e2e:rounds all pass**. Docs updated (README requires/credits +
+  skap line, AGENTS, new-game, THIRD_PARTY, PLAN D9 step-3 → DONE). Original authors credited
+  (`prometheion/draum`, `prometheion/skap`, Apache-2.0 preserved); old checkouts kept as archives.

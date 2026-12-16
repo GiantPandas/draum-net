@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "types": ["node"],
+    "paths": {
+      "draum": ["./src/engine/index.ts"],
+      "draum/test": ["./src/engine/test.ts"],
+      "draum/page": ["./src/engine/page.ts"]
+    }
+  },
+  "include": ["src", "test", "vite.config.ts", "vite.lib.config.ts", "vitest.config.ts"]
+}

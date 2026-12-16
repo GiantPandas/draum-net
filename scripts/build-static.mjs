@@ -17,7 +17,7 @@ if (!fs.existsSync(path.join(gameDir, 'game.js'))) {
   process.exit(1);
 }
 const gameHeader = (await import(pathToFileURL(path.join(gameDir, 'game.js')).href)).game;
-const draumDir = process.env.DRAUM_DIR ?? path.join(root, '..', 'draum');
+const draumDir = process.env.DRAUM_DIR ?? path.join(root, 'engine');
 // vendor/engine mirrors the server's URL space (lib/, node_modules/, skap/); a bare dist/lib copy
 // serves only engine chunks, which is enough when the game imports nothing else.
 const vendored = path.join(root, 'vendor', 'engine');

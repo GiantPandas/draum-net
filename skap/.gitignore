@@ -1,0 +1,11 @@
+node_modules/
+dist/
+data/
+test-results/
+*.log
+.env
+.skap/
+exports/
+.claude/persist/
+thumbs/
+assets.manifest.json

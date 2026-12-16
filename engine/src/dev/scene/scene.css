@@ -1,0 +1,116 @@
+/* The scene editor: Edit mode's header tools, tree, inspector and Add node dialog. */
+header .edit-tools { gap: 8px }
+header .edit-tools button.space { gap: 5px; padding: 0 10px 0 8px }
+header .edit-tools .snap { gap: 0 }
+header .edit-tools .snap > button { margin-right: 2px }
+header .edit-tools .snap-value { display: flex; align-items: center; gap: 1px; height: 22px; padding: 0 6px 0 2px; border-left: 1px solid var(--line); color: var(--faint); font-size: 11px }
+header .edit-tools .snap-value input { width: 36px; height: 20px; padding: 0 2px; border: 0; border-radius: 3px; background: transparent; color: var(--text-2); font: 12px var(--mono); text-align: right; appearance: textfield }
+header .edit-tools .snap-value input::-webkit-inner-spin-button, header .edit-tools .snap-value input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0 }
+header .edit-tools .snap-value input:hover { background: var(--hover) }
+header .edit-tools .snap-value input:focus { outline: none; background: var(--raised); color: var(--text) }
+header .edit-tools .edit-scene { max-width: 220px }
+header .edit-tools .busy { display: flex; align-items: center; gap: 5px; color: var(--dim) }
+.scene-notice { display: flex; align-items: center; gap: 6px; max-width: 520px; height: 26px; padding: 0 8px 0 10px; border: 1px solid #2c4560; border-radius: 13px; background: #1c2a3a; color: #b8d4f2; font-size: 12px; cursor: pointer }
+.scene-notice .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.scene-notice > svg.lucide:last-child { opacity: 0.6 }
+.scene-notice:hover > svg.lucide:last-child { opacity: 1 }
+.scene-notice.warn { border-color: #5a4a28; background: #352c1c; color: var(--warn) }
+.scene-notice.error { border-color: #5e322c; background: #3a211e; color: var(--err) }
+
+.tree.edit:focus { outline: none }
+.tree.edit:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px }
+.tree.edit:focus-within .row.sel { box-shadow: inset 2px 0 0 var(--accent) }
+/* a node the file cannot change: dimmed, still readable; why shows on hover */
+.tree.edit .row.locked .nm { color: var(--text-2); opacity: 0.7 }
+.tree.edit .row.locked .node-icon, .tree.edit .row.locked .ty, .tree.edit .row.locked .script-badge { opacity: 0.55 }
+.tree.edit .row .why { display: none; flex: 1 1 0; align-items: center; justify-content: flex-end; gap: 3px; min-width: 0; color: var(--dim); font-size: 10.5px }
+.tree.edit .row .why > span { min-width: 0; overflow: hidden; text-overflow: ellipsis }
+.tree.edit .row.locked:hover .why, .tree.edit .row.locked.sel .why { display: inline-flex }
+.tree.edit .row.drop-into { outline: 1px dashed var(--accent); outline-offset: -1px }
+.tree.edit .row.drop-before { box-shadow: inset 0 2px 0 var(--accent) }
+.tree.edit .row.drop-after { box-shadow: inset 0 -2px 0 var(--accent) }
+.tree.edit input.rename { height: 20px; width: 130px; padding: 0 5px; border: 1px solid var(--accent); border-radius: 4px; background: var(--field); color: var(--text); font-size: 12px; outline: none; box-shadow: 0 0 0 2px #dca54622 }
+.scene-error { margin: 6px 8px; padding: 7px 9px; border: 1px solid #5e322c; border-radius: 6px; background: #2e1b19; color: var(--err); font-size: 12px }
+
+.context-menu { position: fixed; z-index: 50; display: flex; flex-direction: column; min-width: 210px; padding: 4px; border: 1px solid #383e47; border-radius: 8px; background: #22262c; box-shadow: 0 12px 32px #000a }
+.context-menu button { justify-content: flex-start; gap: 9px; height: 28px; padding: 0 10px 0 8px; border: 0; border-radius: 5px; background: none; color: var(--text); font-size: 12.5px }
+.context-menu button:hover:not(:disabled) { background: var(--sel); color: var(--text) }
+.context-menu button > svg.lucide { color: var(--dim) }
+.context-menu button .label { flex: 1; text-align: left }
+.context-menu button kbd { height: auto; padding: 0; border: 0; background: none; color: var(--faint); font-size: 11px }
+.context-menu button.danger { color: #f3b0a6 }
+.context-menu button.danger > svg.lucide { color: currentColor }
+.context-menu hr { width: auto; margin: 4px 6px; border: 0; border-top: 1px solid var(--line) }
+
+.edit-inspector .sub + .sub { margin-top: -6px }
+.edit-inspector .locked-why { margin: 0 12px 10px; padding: 8px 10px; border: 1px solid #4a3d22; border-radius: 6px; background: #262014; color: var(--warn); font-size: 12px; line-height: 1.45 }
+.edit-inspector .locked-why > svg.lucide { margin-right: 5px }
+/* a dot marks the props the file writes; every label keeps its place for it */
+.edit-inspector th::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; vertical-align: 1px }
+.edit-inspector tr.authored th { color: var(--text) }
+.edit-inspector tr.authored th::before { background: var(--accent) }
+.edit-inspector .cell { display: flex; align-items: center; gap: 3px; min-width: 0; min-height: 22px }
+.edit-inspector .cell > :first-child { flex: 1; min-width: 0 }
+.edit-inspector .unset, .edit-inspector .write { width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--faint); flex: none }
+.edit-inspector .write { opacity: 0.5 }
+.edit-inspector tr:hover .write { opacity: 1 }
+.edit-inspector .unset:hover:not(:disabled), .edit-inspector .write:hover:not(:disabled) { background: var(--raised); color: var(--accent) }
+.edit-inspector .ro { color: var(--text-2) }
+.edit-inspector code.expr { display: block; overflow: hidden; color: var(--violet); font-size: 11px; text-overflow: ellipsis; white-space: nowrap }
+/* a number: a field with a scrub handle in front */
+.edit-inspector .num { display: flex; align-items: center; min-width: 0; height: 22px; overflow: hidden; border: 1px solid var(--line); border-radius: 4px; background: var(--field) }
+.edit-inspector .num:hover { border-color: var(--line-strong) }
+.edit-inspector .num:focus-within { border-color: var(--accent-line) }
+.edit-inspector .num .scrub { display: flex; align-self: stretch; align-items: center; padding: 0 1px 0 4px; color: var(--faint); cursor: ew-resize; user-select: none; touch-action: none }
+.edit-inspector .num .scrub:hover { color: var(--accent) }
+.edit-inspector .num input.field { flex: 1; min-width: 0; height: 20px; padding: 0 5px 0 2px; border: 0; background: transparent; box-shadow: none }
+/* a vector: one field per axis, the coloured letter is its scrub handle */
+.edit-inspector .vec { display: flex; gap: 3px; min-width: 0 }
+.edit-inspector .vec .axis { position: relative; display: flex; flex: 1; align-items: center; min-width: 0; height: 22px; border: 1px solid var(--line); border-left: 2px solid var(--ax); border-radius: 4px; background: var(--field) }
+.edit-inspector .vec .axis:hover { border-color: var(--line-strong); border-left-color: var(--ax) }
+.edit-inspector .vec .axis:focus-within { border-color: var(--accent-line); border-left-color: var(--ax) }
+.edit-inspector .vec .axis.x { --ax: var(--x) }
+.edit-inspector .vec .axis.y { --ax: var(--y) }
+.edit-inspector .vec .axis.z { --ax: var(--z) }
+.edit-inspector .vec .axis.w { --ax: var(--dim) }
+.edit-inspector .vec .axis i { flex: none; width: 13px; color: var(--ax); font: 700 10px/1 var(--mono); text-align: center }
+.edit-inspector .vec .axis .num { flex: 1; height: 20px; border: 0; background: none }
+.edit-inspector .vec .axis .scrub { position: absolute; top: 0; bottom: 0; left: 0; width: 13px; padding: 0 }
+.edit-inspector .vec .axis .scrub svg.lucide { display: none }
+.edit-inspector .vec .axis .scrub:hover { background: #ffffff0d }
+.edit-inspector .vec input.field { padding: 0 3px 0 1px }
+@container (max-width: 250px) {
+  .edit-inspector th::before { margin-right: 4px }
+  .edit-inspector .vec { gap: 2px }
+  .edit-inspector .vec .axis i, .edit-inspector .vec .axis .scrub { width: 10px }
+  .edit-inspector .vec input.field { font-size: 11px }
+  .edit-inspector .unset, .edit-inspector .write { width: 16px }
+}
+.edit-inspector .color { display: flex; align-items: center; gap: 4px }
+.edit-inspector .color input[type="color"] { flex: none; width: 22px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: none; cursor: pointer }
+.edit-inspector .color input[type="color"]::-webkit-color-swatch-wrapper { padding: 2px }
+.edit-inspector .color input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 2px }
+.edit-inspector input.field.bad { border-color: var(--err) }
+.edit-inspector select { max-width: 100%; height: 22px; padding: 0 22px 0 6px; border-radius: 4px; background-position: right 5px center; font: 12px var(--mono) }
+
+.modal-back { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: #050608a6; backdrop-filter: blur(2px) }
+.modal { display: flex; flex-direction: column; gap: 10px; width: min(600px, 92vw); max-height: 80vh; padding: 14px; border: 1px solid #383e47; border-radius: 10px; background: var(--panel); box-shadow: 0 24px 64px #000c }
+.modal h3 { display: flex; align-items: center; gap: 8px; padding: 0; color: var(--text); font-size: 14px; font-weight: 600; text-transform: none; letter-spacing: 0 }
+.modal h3 > svg.lucide { width: 16px; height: 16px; color: var(--accent) }
+.modal h3 .dim { font-weight: 400 }
+.modal .search-box > svg.lucide { left: 10px }
+.modal .search { width: 100%; height: 32px; padding: 0 10px 0 32px; border-radius: 6px }
+.modal .choices { min-height: 120px; max-height: 50vh; overflow: auto; padding: 3px; border: 1px solid var(--line); border-radius: 6px; background: var(--field) }
+.modal .choice { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: 4px; white-space: nowrap; cursor: pointer }
+.modal .choice:hover { background: var(--hover) }
+.modal .choice.on { background: var(--sel); box-shadow: inset 2px 0 0 var(--accent) }
+.modal .choice .nm { flex: none; font-weight: 500 }
+.modal .choice .scene-icon { color: var(--violet) }
+.modal .choice .dim { flex: 1; min-width: 0; overflow: hidden; font-size: 11.5px; text-overflow: ellipsis }
+.modal .choice .kind { flex: none; width: 50px; padding: 1px 0; border-radius: 4px; background: #ffffff0a; color: var(--dim); font-size: 9.5px; font-weight: 600; letter-spacing: 0.06em; text-align: center; text-transform: uppercase }
+.modal .choice .kind.script { background: #e8c46a17; color: #e8c46a }
+.modal .choice .kind.scene { background: #c4a8f017; color: var(--violet) }
+.modal .src-pick { display: flex; align-items: center; gap: 8px; color: var(--dim) }
+.modal .cyclic { margin: 0; font-size: 11px }
+.modal .buttons { display: flex; align-items: center; justify-content: flex-end; gap: 8px }
+.modal .buttons .keys { display: flex; align-items: center; gap: 4px; margin-right: auto; color: var(--faint); font-size: 11.5px; white-space: nowrap }

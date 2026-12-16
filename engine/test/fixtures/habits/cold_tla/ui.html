@@ -1,0 +1,32 @@
+<!-- The HUD. Scripts change it through this.tree.ui; hidden elements start with style="display: none". -->
+<style>
+  .hud { position: absolute; top: 18px; display: flex; align-items: center; gap: 12px; padding: 8px 18px;
+    border-radius: 14px; background: #10203acc; color: #fff; font: 700 30px system-ui, sans-serif;
+    box-shadow: 0 4px 14px #0005; font-variant-numeric: tabular-nums }
+  #coin-panel { left: 22px }
+  #time-panel { right: 22px }
+  .coin-icon { width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff3b0, #f6c445 45%, #b8860b);
+    box-shadow: inset 0 0 0 3px #c99a1e }
+  .label { font-weight: 600; font-size: 20px; color: #a9c4ea; letter-spacing: 0.06em; text-transform: uppercase }
+  .of { color: #a9c4ea }
+  #toast { position: absolute; top: 96px; left: 0; right: 0; text-align: center; font: 800 34px system-ui, sans-serif;
+    color: #b8ffc8; text-shadow: 0 2px 0 #0b3d1c, 0 4px 12px #000a }
+  #win { position: absolute; inset: 0; display: flex; justify-content: center; align-items: flex-start; padding-top: 110px;
+    background: linear-gradient(#0007, #0000 55%) }
+  #win .card { padding: 26px 48px; border-radius: 22px; background: #10203ae6; text-align: center; color: #fff;
+    box-shadow: 0 8px 30px #0008; border: 3px solid #f6c445 }
+  #win h1 { margin: 0 0 8px; font: 900 64px system-ui, sans-serif; color: #f6c445; text-shadow: 0 3px 0 #7a5208 }
+  #win p { margin: 0; font: 600 28px system-ui, sans-serif; color: #dfe9f7 }
+  .help { position: absolute; bottom: 16px; left: 0; right: 0; text-align: center; font: 600 18px system-ui, sans-serif;
+    color: #ffffffcc; text-shadow: 0 1px 4px #000c }
+</style>
+<div class="hud" id="coin-panel"><span class="coin-icon"></span><span id="coins">0</span><span class="of">/</span><span id="total">0</span></div>
+<div class="hud" id="time-panel"><span class="label">Time</span><span id="time">0.0</span></div>
+<div id="toast" style="display: none">Checkpoint!</div>
+<div id="win" style="display: none">
+  <div class="card">
+    <h1>Treasure found!</h1>
+    <p id="win-stats">0 / 0 coins in 0.0 s</p>
+  </div>
+</div>
+<div class="help" id="help">A / D or ← → to run · Space to jump</div>

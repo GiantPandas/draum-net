@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Endless Runner</title>
+  <style>
+    html, body { margin: 0; padding: 0; overflow: hidden; background: #000; font-family: sans-serif; }
+    #score {
+      position: absolute; top: 16px; left: 16px;
+      color: #fff; font-size: 28px; font-weight: bold;
+      text-shadow: 0 2px 4px rgba(0,0,0,0.6);
+    }
+    #gameover {
+      position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+      display: none; flex-direction: column; align-items: center; justify-content: center;
+      background: rgba(0,0,0,0.6); color: #fff;
+    }
+    #gameover h1 { font-size: 56px; margin: 0 0 12px; }
+    #gameover p { font-size: 22px; margin: 4px; }
+  </style>
+</head>
+<body>
+  <div id="score">Score: 0</div>
+  <div id="gameover">
+    <h1>Game Over</h1>
+    <p id="final">Score: 0</p>
+    <p>Press R or click to restart</p>
+  </div>
+
+  <script type="importmap">
+    { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    // ---------- Config ----------
+    const LANE_WIDTH = 2.5;
+    const LANES = [-LANE_WIDTH, 0, LANE_WIDTH];
+    const GRAVITY = -30;
+    const JUMP_VELOCITY = 12;
+    const START_SPEED = 15;
+    const SPEED_INCREASE = 0.5;
+    const SPAWN_DISTANCE = -80;
+    const DESPAWN_Z = 10;
+    const SPAWN_INTERVAL = 1.2;
+
+    // ---------- Renderer ----------
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    document.body.appendChild(renderer.domElement);
+
+    // ---------- Scene ----------
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x87ceeb);
+    scene.fog = new THREE.Fog(0x87ceeb, 30, 90);
+
+    // ---------- Camera ----------
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 200);
+    camera.position.set(0, 5, 10);
+    camera.lookAt(0, 1, -5);
+
+    // ---------- Lights ----------
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 0.6);
+    scene.add(hemi);
+    const sun = new THREE.DirectionalLight(0xffffff, 1.0);
+    sun.position.set(5, 15, 5);
+    sun.castShadow = true;
+    sun.shadow.camera.left = -15;
+    sun.shadow.camera.right = 15;
+    sun.shadow.camera.top = 15;
+    sun.shadow.camera.bottom = -15;
+    scene.add(sun);
+
+    // ---------- Ground ----------
+    const groundGeo = new THREE.PlaneGeometry(12, 200);
+    const groundMat = new THREE.MeshStandardMaterial({ color: 0x3a7d44 });
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.z = -80;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    // Lane markers
+    const markerMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
+    for (const x of [-LANE_WIDTH / 2, LANE_WIDTH / 2]) {
+      const marker = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.02, 200), markerMat);
+      marker.position.set(x, 0.01, -80);
+      scene.add(marker);
+    }
+
+    // ---------- Player ----------
+    const playerGeo = new THREE.BoxGeometry(1, 1, 1);
+    const playerMat = new THREE.MeshStandardMaterial({ color: 0x2196f3 });
+    const player = new THREE.Mesh(playerGeo, playerMat);
+    player.position.set(0, 0.5, 0);
+    player.castShadow = true;
+    scene.add(player);
+
+    // ---------- State ----------
+    let currentLane = 1;
+    let targetX = LANES[currentLane];
+    let velocityY = 0;
+    let isJumping = false;
+    let speed = START_SPEED;
+    let score = 0;
+    let spawnTimer = 0;
+    let gameOver = false;
+    const obstacles = [];
+
+    const scoreEl = document.getElementById('score');
+    const gameOverEl = document.getElementById('gameover');
+    const finalEl = document.getElementById('final');
+
+    // ---------- Obstacles ----------
+    const obstacleGeo = new THREE.BoxGeometry(1.5, 1.5, 1.5);
+    const obstacleMat = new THREE.MeshStandardMaterial({ color: 0xe53935 });
+
+    function spawnObstacle() {
+      const lane = Math.floor(Math.random() * 3);
+      const obstacle = new THREE.Mesh(obstacleGeo, obstacleMat);
+      obstacle.position.set(LANES[lane], 0.75, SPAWN_DISTANCE);
+      obstacle.castShadow = true;
+      scene.add(obstacle);
+      obstacles.push(obstacle);
+
+      // Sometimes spawn a second obstacle in another lane
+      if (Math.random() < 0.3) {
+        const lane2 = (lane + 1 + Math.floor(Math.random() * 2)) % 3;
+        const obstacle2 = new THREE.Mesh(obstacleGeo, obstacleMat);
+        obstacle2.position.set(LANES[lane2], 0.75, SPAWN_DISTANCE);
+        obstacle2.castShadow = true;
+        scene.add(obstacle2);
+        obstacles.push(obstacle2);
+      }
+    }
+
+    // ---------- Input ----------
+    function moveLeft() {
+      if (currentLane > 0) { currentLane--; targetX = LANES[currentLane]; }
+    }
+    function moveRight() {
+      if (currentLane < 2) { currentLane++; targetX = LANES[currentLane]; }
+    }
+    function jump() {
+      if (!isJumping) { velocityY = JUMP_VELOCITY; isJumping = true; }
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (gameOver) {
+        if (e.code === 'KeyR' || e.code === 'Space') restart();
+        return;
+      }
+      switch (e.code) {
+        case 'ArrowLeft': case 'KeyA': moveLeft(); break;
+        case 'ArrowRight': case 'KeyD': moveRight(); break;
+        case 'ArrowUp': case 'KeyW': case 'Space': jump(); break;
+      }
+    });
+    gameOverEl.addEventListener('click', () => restart());
+
+    // ---------- Collision ----------
+    const playerBox = new THREE.Box3();
+    const obstacleBox = new THREE.Box3();
+
+    function checkCollisions() {
+      playerBox.setFromObject(player);
+      for (const obstacle of obstacles) {
+        obstacleBox.setFromObject(obstacle);
+        if (playerBox.intersectsBox(obstacleBox)) return true;
+      }
+      return false;
+    }
+
+    // ---------- Game over / restart ----------
+    function endGame() {
+      gameOver = true;
+      finalEl.textContent = 'Score: ' + Math.floor(score);
+      gameOverEl.style.display = 'flex';
+    }
+
+    function restart() {
+      for (const obstacle of obstacles) scene.remove(obstacle);
+      obstacles.length = 0;
+      currentLane = 1;
+      targetX = LANES[currentLane];
+      player.position.set(0, 0.5, 0);
+      velocityY = 0;
+      isJumping = false;
+      speed = START_SPEED;
+      score = 0;
+      spawnTimer = 0;
+      gameOver = false;
+      gameOverEl.style.display = 'none';
+      scoreEl.textContent = 'Score: 0';
+    }
+
+    // ---------- Update ----------
+    function update(dt) {
+      // Lane switching (smooth)
+      player.position.x += (targetX - player.position.x) * Math.min(1, dt * 12);
+
+      // Jumping
+      if (isJumping) {
+        velocityY += GRAVITY * dt;
+        player.position.y += velocityY * dt;
+        if (player.position.y <= 0.5) {
+          player.position.y = 0.5;
+          velocityY = 0;
+          isJumping = false;
+        }
+      }
+
+      // Spawn obstacles
+      spawnTimer += dt;
+      if (spawnTimer >= SPAWN_INTERVAL) {
+        spawnTimer = 0;
+        spawnObstacle();
+      }
+
+      // Move obstacles toward the player
+      for (let i = obstacles.length - 1; i >= 0; i--) {
+        const obstacle = obstacles[i];
+        obstacle.position.z += speed * dt;
+        if (obstacle.position.z > DESPAWN_Z) {
+          scene.remove(obstacle);
+          obstacles.splice(i, 1);
+        }
+      }
+
+      // Speed up over time
+      speed += SPEED_INCREASE * dt;
+
+      // Score
+      score += dt * 10;
+      scoreEl.textContent = 'Score: ' + Math.floor(score);
+
+      if (checkCollisions()) endGame();
+    }
+
+    // ---------- Loop ----------
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      if (!gameOver) update(dt);
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    // ---------- Resize ----------
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>

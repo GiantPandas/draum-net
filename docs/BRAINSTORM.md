@@ -109,7 +109,7 @@ Beyond plugins, the draum engine + skap stack (all in-repo) hands you:
 - **HUD** — `ui.html` overlay (menu + scoreboard + prompts).
 - **Scenes** — Godot-style nodes built as plain JS (`node(Type, props, children)`); static geometry
   lives in the shared scene file, identical in every tab.
-- **Custom 3D assets** — `skap` (the sibling tool, in-repo): an agent writes a plain three.js asset
+- **Custom 3D assets** — `skap` (the in-tree asset tool): an agent writes a plain three.js asset
   file and a CLI renders/checks/exports it. This is how a game gets a chest, a weapon, a creature
   that isn't a box.
 

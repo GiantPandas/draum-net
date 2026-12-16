@@ -96,8 +96,8 @@ npm run test:e2e:voice                      # mic synth, pair connect, audio flo
 npm run test:load                           # 8-tab soak; LOAD_SOAK_MS=600000 for the 10-minute acceptance
 ```
 
-`test:e2e*` and `test:load` launch headless Chromium through the draum checkout (`DRAUM_DIR`,
-default `../draum`). They are the acceptance gates; treat a red gate as a stopped release.
+`test:e2e*` and `test:load` launch headless Chromium through the **in-tree engine** (`engine/`;
+`DRAUM_DIR` defaults there). They are the acceptance gates; treat a red gate as a stopped release.
 
 ## Sharp edges
 

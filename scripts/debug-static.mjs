@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, '..');
-const draumDir = process.env.DRAUM_DIR ?? path.join(root, '..', 'draum');
+const draumDir = process.env.DRAUM_DIR ?? path.join(root, 'engine');
 const base = process.env.E2E_BASE ?? 'http://127.0.0.1:8099';
 const { chromium } = await import(pathToFileURL(path.join(draumDir, 'node_modules', 'playwright', 'index.mjs')).href);
 

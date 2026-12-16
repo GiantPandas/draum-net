@@ -41,10 +41,11 @@ runtime is vendored in `vendor/engine` (commit-stamped), the bridge and plugins 
 game, and there are zero npm dependencies — `npm run play` builds `dist-site/` and serves it with the
 bundled no-dependency static server (`scripts/serve.mjs`).
 
-**Maintain the template (this repo's gates):** additionally a **draum checkout** (`DRAUM_DIR`, default
-`../draum`) — the engine source, its playwright/chromium install and tsx. The e2e harnesses borrow
-those binaries; unit tests and `mp check` stay plain Node. Draum is npm-linked globally on this
-machine.
+**Maintain the studio (rebuild the engine / run the gates):** the engine (`engine/`) and its asset
+tool (`skap/`) are **in-tree** — draum-net owns and tailors them (PLAN.md D9). Each is a one-time
+`npm install && npm run build`; the e2e/load gates then run through the in-tree engine's server,
+playwright/chromium and tsx (`DRAUM_DIR` defaults to `engine/`). Unit tests and `mp check` stay plain
+Node and need no build.
 
 Internet is needed for the PeerJS cloud broker (signaling only) — game data never touches it.
 
@@ -100,10 +101,13 @@ The Node-authority mode arrives later (phase 5 options).
 
 draum-net stands on the shoulders of three projects, none of them modified where credit is due:
 
-- **[draum](../draum)** (Apache-2.0) — the game engine this studio is built on: the authoring model
-  (plain-JS node scenes, skap assets), the agent-first CLI and studio discipline, and the vendored
-  runtime every build ships (`vendor/engine`, commit-stamped). Multiplayer is additive; the engine
-  source is never forked (PLAN.md D8).
+- **draum** (upstream `prometheion/draum`, Apache-2.0) — the game engine this studio is built on: the authoring model (plain-JS node scenes, skap assets), the agent-first CLI
+  and studio discipline, and the vendored runtime every build ships (`vendor/engine`, commit-stamped).
+  The engine source now lives **in-tree at `engine/`** — draum-net owns and tailors it (PLAN.md D9);
+  the Apache-2.0 license, copyright and attribution are preserved, and the original repo is untouched.
+- **skap** (`prometheion/skap`, Apache-2.0) — the AI-first 3D asset tool the engine builds against
+  (agents author `*.asset.js` files, a CLI renders/exports them); source now **in-tree at `skap/`**,
+  same attribution story.
 - **[friendslop-base](../friendslop-base)** (MIT © 2026 Friendslop Base contributors) — the netcode
   lineage: room codes with no accounts, browser-hosted authority, the reconnect-ticket and
   input/snapshot protocol shape, voice pair-lifecycle design, and the common-worker GLB avatar rig.

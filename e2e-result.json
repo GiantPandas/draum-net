@@ -11,7 +11,7 @@
       true
     ],
     [
-      "Bob moved 9.24u from his spawn under authority integration",
+      "Bob moved 9.20u from his spawn under authority integration",
       true
     ],
     [
@@ -39,7 +39,7 @@
       true
     ],
     [
-      "Bob measures the round trip (50 ms)",
+      "Bob measures the round trip (67 ms)",
       true
     ],
     [
@@ -101,12 +101,12 @@
           -8
         ],
         "1": [
-          -13.440070932734812,
-          2.8062400590372665
+          -14.022718668736609,
+          1.2081836757038085
         ],
         "2": [
-          -6.303596866219256,
-          -5.1369503572474935
+          -7.086952621741628,
+          -5.347477198839368
         ]
       },
       "coinsCollected": 12,
@@ -141,7 +141,7 @@
       "seesBaseline": 2,
       "sounds": 7,
       "bursts": 7,
-      "ping": 50,
+      "ping": 67,
       "chats": 0,
       "respawns": 1,
       "interpMax": 3,

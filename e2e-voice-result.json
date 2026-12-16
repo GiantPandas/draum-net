@@ -15,7 +15,7 @@
       true
     ],
     [
-      "audio flowed B→A (+10125 bytes in 2.5s)",
+      "audio flowed B→A (+9963 bytes in 2.5s)",
       true
     ],
     [
@@ -31,7 +31,7 @@
       true
     ],
     [
-      "PTT gate collapses transmission (375 B muted vs 10125 B talking)",
+      "PTT gate collapses transmission (378 B muted vs 9963 B talking)",
       true
     ],
     [

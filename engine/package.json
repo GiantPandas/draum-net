@@ -1,0 +1,65 @@
+{
+  "name": "draum",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI-first game engine on three.js: a game is plain JS files of Godot-style nodes, a CLI runs, sees, drives and playtests it headless, and a dev page lets a person play, inspect and pin notes",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
+  "scripts": {
+    "build": "vite build -c vite.lib.config.ts && vite build && tsc -p tsconfig.lib.json",
+    "typecheck": "tsc --noEmit",
+    "pretest": "npm run build",
+    "test": "vitest run"
+  },
+  "bin": {
+    "draum": "bin/draum.js"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-deterministic-compat": "^0.21.0",
+    "@fastify/cookie": "^11.1.5",
+    "@fastify/static": "^11.0.0",
+    "@fastify/websocket": "^11.3.8",
+    "@three.ez/instanced-mesh": "^0.3.16",
+    "acorn": "^8.19.0",
+    "chokidar": "^5.0.0",
+    "commander": "^14.0.3",
+    "fastify": "^5.12.8",
+    "lucide-react": "^1.88.0",
+    "magic-string": "^1.4.5",
+    "manifold-3d": "^3.5.5",
+    "monaco-editor": "^0.58.0",
+    "node-diff3": "^4.0.0",
+    "playwright": "^1.65.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "skap": "file:../skap",
+    "three": "^0.187.0",
+    "three-bvh-csg": "^0.0.19",
+    "three-mesh-bvh": "^0.10.0",
+    "tsx": "^4.23.15",
+    "vite": "^8.4.1",
+    "zzfx": "^1.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.187.0",
+    "@types/ws": "^8.18.2",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.12"
+  },
+  "files": [
+    "bin",
+    "src",
+    "dist",
+    "templates",
+    "index.html",
+    "play.html",
+    "README.md"
+  ]
+}

@@ -207,17 +207,15 @@ Owner directive: **operate as if OG draum is abandoned and draum-net is its own 
 supersedes D8's escalation ladder (ask upstream → patch-on-vendor → fork-only-if-declined). What
 changes and what doesn't:
 
-- **Still true:** the runtime is the vendored snapshot (`vendor/engine/`, VERSION-stamped); zero
-  engine source is edited in-tree *today*; distribution is already self-contained (Pages site +
-  release zip need nothing but Node).
+- **Still true:** the runtime is the vendored snapshot (`vendor/engine/`, VERSION-stamped);
+  distribution is already self-contained (Pages site + release zip need nothing but Node).
 - **Dead:** "engine changes go upstream first", the phase-5 queue as an *upstream filing cabinet*,
   and any planning that assumes draum will change to unblock us. There is no upstream conversation
   to have.
-- **The `../draum` checkout is now a frozen tool bin, not an authority.** Two incidental uses
-  remain: `npm run vendor-engine` snapshots its `dist/` (a freeze point, re-run only if *we*
-  choose), and the e2e harnesses borrow playwright/tsx/server from its `node_modules` (dev-tool
-  borrowing, not an architectural dependency). Both are fine to keep; neither is a reason to wait
-  on draum.
+- **The `../draum` and `../threeforge` checkouts are now archives.** **C1 landed 2026-12-16:** the
+  engine source moved into `engine/` and the asset tool into `skap/` (both build in-tree), so
+  `vendor-engine` snapshots from `engine/dist` and the e2e gates run through the in-tree engine
+  (`DRAUM_DIR` defaults to `engine/`). The old sibling checkouts are kept only as provenance.
 - **New policy when an engine-level change becomes necessary** (the ladder D8 wrote is replaced):
   1. **Plugin/package first** — if the need can be met from game-side code + three's public API,
      ship it as `packages/features/<name>` (precedent: the sounds normalization). REQ-001's
@@ -226,12 +224,11 @@ changes and what doesn't:
   2. **Patch-on-vendor** — artifact-level fixes to the snapshot (precedent: the rapier wasm fix).
      One documented script, reviewable, no merge tax — and with no upstream, *no re-application tax
      either*: the snapshot never moves underneath us.
-  3. **Own the engine source** — for true engine features (renderer/input internals: shadow focus,
-     bloom, binding additions), bring draum's source into this repo and build it here. D8 called a
-     fork "the most expensive ongoing tax" because of live-upstream merge discipline; that tax is
-     gone, so a source fork is now a legitimate option rather than a last resort. Decision point:
-     the first engine feature actually scheduled — not before, because forking the Vite/TS toolchain
-     is real work and nothing is scheduled yet.
+  3. **Own the engine source — DONE (C1, 2026-12-16).** draum's source now lives in `engine/` and
+     skap's in `skap/`; both build in-tree (`npm install && npm run build`), `vendor-engine`
+     snapshots from `engine/dist`, and the gates run through it. Engine features (shadow focus,
+     bloom, binding additions) are now edits to source we own — not upstream asks, and not a future
+     decision point. D8's "most expensive ongoing tax" (live-upstream merge discipline) is gone.
 
 ## 3. Topology
 

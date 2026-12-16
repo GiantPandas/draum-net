@@ -1,0 +1,24 @@
+<!-- The HUD. Scripts write it through tree.ui: health (#hp-fill width, #hp), #kills, #time, #alive, and the end banners. -->
+<style>
+  .hud { position: absolute; left: 24px; top: 18px; display: flex; flex-direction: column; gap: 8px;
+         font: 600 20px system-ui, sans-serif; color: #f4efe6; text-shadow: 0 2px 5px #000a }
+  .bar { position: relative; width: 300px; height: 22px; border-radius: 6px; background: #1b1d24cc;
+         border: 2px solid #f4efe6aa; overflow: hidden }
+  #hp-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; background: linear-gradient(#e85a4f, #a8261e) }
+  .bar .label { position: absolute; inset: 0; display: grid; place-items: center; font-size: 14px; letter-spacing: 1px }
+  .stats { position: absolute; right: 24px; top: 18px; text-align: right; font: 600 20px system-ui, sans-serif;
+           color: #f4efe6; text-shadow: 0 2px 5px #000a; line-height: 1.45 }
+  .stats b { color: #ffd166; font-size: 26px }
+  .banner { position: absolute; inset: 0; display: grid; place-items: center; font: 800 64px system-ui, sans-serif;
+            color: #fff; text-shadow: 0 4px 14px #000c; background: #0006 }
+</style>
+<div class="hud">
+  <div class="bar"><div id="hp-fill"></div><div class="label"><div>HP <span id="hp">100</span></div></div></div>
+</div>
+<div class="stats">
+  <div>Kills <b id="kills">0</b></div>
+  <div>Time <b id="time">0.0</b> / 60 s</div>
+  <div>Horde <b id="alive">0</b></div>
+</div>
+<div id="died" class="banner" style="display: none">You fell.</div>
+<div id="survived" class="banner" style="display: none">Survived!</div>
