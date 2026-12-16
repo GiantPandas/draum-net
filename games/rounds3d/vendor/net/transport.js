@@ -10,6 +10,13 @@ export function setNetConfig(cfg) {
   CONFIG = cfg && typeof cfg === 'object' ? cfg : null;
 }
 
+/** The active ICE/broker overrides (features like voice build their own RTCPeerConnections with these). */
+export function netConfig() {
+  const out = {};
+  if (Array.isArray(CONFIG?.iceServers) && CONFIG.iceServers.length) out.iceServers = CONFIG.iceServers;
+  return out;
+}
+
 function peerArgs(id) {
   const options = {};
   if (CONFIG?.broker) Object.assign(options, CONFIG.broker);
@@ -69,7 +76,7 @@ export async function dialRoom(code, { attempts = 40, delayMs = 500 } = {}) {
         for (const other of Object.values(peer.connections ?? {})) {
           if (other !== conn && other.open) other.close();
         }
-        return conn;
+        return { conn, peer };
       }
       await new Promise((r) => setTimeout(r, delayMs));
     }
@@ -78,4 +85,13 @@ export async function dialRoom(code, { attempts = 40, delayMs = 500 } = {}) {
   }
   peer.destroy();
   throw new Error(`could not reach room ${code}`);
+}
+
+/** Open a direct data connection to another member's broker id (feature plugins: voice pairs). */
+export function directConnect(peer, remoteId) {
+  return new Promise((resolve, reject) => {
+    const dc = peer.connect(remoteId, { serialization: 'raw', reliable: true });
+    dc.once('open', () => resolve(dc));
+    dc.once('error', (e) => reject(e instanceof Error ? e : new Error(String(e))));
+  });
 }
