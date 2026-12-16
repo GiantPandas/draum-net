@@ -1,11 +1,11 @@
 # Handoff: upstream draum-net work (as of commit 1e1d2d6, 2026-12-16)
 
 Written by the template session so this clone can catch up. The upstream repo is
-`github.com/GiantPandas/draum-net`; this folder shares its history. **Verified at 1e1d2d6: two
+`github.com/GiantPandas/draum-net`; this folder shares its history. **Verified at 66a39a2: two
 trivial conflicts — `package.json` scripts and `README.md` (resolutions below). Everything else
-auto-merges.** Upstream gates at this commit: 32/32 unit, mp check clean, coin-rally e2e 16/16,
-voice e2e 9/9, 8-tab load gate green (default soak; the 10-minute acceptance run was in flight when
-this was written — results land in `load-result.json` upstream).
+auto-merges.** Upstream gates at this commit, all green: 32/32 unit, mp check clean, coin-rally e2e
+16/16, voice e2e 9/9, and the phase-4 acceptance — `LOAD_SOAK_MS=600000 npm run test:load` — passed
+(10-minute 8-tab soak: 576 pickups decided, roster converged everywhere, zero page errors).
 
 ## How to catch up
 
