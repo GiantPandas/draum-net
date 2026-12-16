@@ -3,7 +3,8 @@ import { hostGame, joinGame, moveVector, setNetConfig } from '../vendor/net/inde
 import { createBody, stepBody } from '../vendor/features/controller/index.js';
 import { attachVoice } from '../vendor/features/voice/index.js';
 import { AuthorityChat, chatLine, CHAT_BACKLOG } from '../vendor/features/chat/index.js';
-import { SPEED, MOVE, FIELD, PICKUP, WIN_SCORE, SNAP_HZ, INPUT_HZ, SPAWNS } from './level.js';
+import { SPEED, MOVE, FIELD, PICKUP, WIN_SCORE, COIN_RESPAWN_MS, SNAP_HZ, INPUT_HZ, SPAWNS } from './level.js';
+import { scanPickup, pickRespawnSpot } from './rules.js';
 
 /**
  * The game's net glue and rules. Role comes from the URL (?host=CODE / ?join=CODE&name=) or the menu.
@@ -39,13 +40,13 @@ export class RallyGame extends Node3D {
     this.actors = this.tree.getNodesInGroup('player').sort((a, b) => a.index - b.index);
     this.coinNodes = this.tree.getNodesInGroup('coin');
     for (const coin of this.coinNodes) {
-      this.coinState.set(coin.coinId, { x: coin.position.x, z: coin.position.z, active: true });
+      this.coinState.set(coin.coinId, { x: coin.position.x, z: coin.position.z, active: true, respawnIn: -1 });
     }
 
     this.diag = {
       role: null, code: null, youId: null, connected: false, memberCount: 0,
       scores: {}, movedFrom: null, coinsCollected: 0, seesBaseline: 0, sounds: 0, ping: null,
-      chats: 0, errors: this.errors,
+      chats: 0, respawns: 0, errors: this.errors,
     };
     window.__rally = this.diag;
 
@@ -222,28 +223,53 @@ export class RallyGame extends Node3D {
       this._integrate(this._actorFor(id), moveVector(input?.move), dt);
     }
 
-    // pickups: proximity only the authority checks, then one broadcast event
-    for (const coin of this.coinNodes) {
-      const st = this.coinState.get(coin.coinId);
-      if (!st.active) continue;
-      for (const id of this.members.keys()) {
-        const actor = this._actorFor(id);
-        const d = Math.hypot(actor.position.x - coin.position.x, actor.position.z - coin.position.z);
-        if (d >= PICKUP) continue;
-        st.active = false;
-        coin.visible = false;
-        const member = this.members.get(id);
-        member.score += 1;
-        this.diag.scores[id] = member.score;
-        this.diag.coinsCollected += 1;
-        this._playCoin(coin.coinId); // the host plays its own pickups from this tick
-        this.host.broadcast({ t: 'event', kind: 'coin', coin: coin.coinId, by: id, name: member.name, score: member.score });
-        if (member.score >= WIN_SCORE) {
-          this.host.broadcast({ t: 'event', kind: 'won', id, name: member.name });
-          this.resetIn = 3;
-        }
-        break;
+    // pickups: proximity only the authority checks (pure rules.scanPickup), one broadcast per coin
+    const positions = new Map();
+    for (const id of this.members.keys()) {
+      const actor = this._actorFor(id);
+      positions.set(id, [actor.position.x, actor.position.z]);
+    }
+    const coins = [...this.coinState].map(([id, st]) => ({ id, x: st.x, z: st.z, active: st.active }));
+    for (const hit of scanPickup(positions, coins, PICKUP)) {
+      const st = this.coinState.get(hit.coinId);
+      st.active = false;
+      st.respawnIn = COIN_RESPAWN_MS / 1000;
+      const node = this.coinNodes.find((n) => n.coinId === hit.coinId);
+      if (node) node.visible = false;
+      const member = this.members.get(hit.playerId);
+      member.score += 1;
+      this.diag.scores[hit.playerId] = member.score;
+      this.diag.coinsCollected += 1;
+      this._playCoin(hit.coinId); // the host plays its own pickups from this tick
+      this.host.broadcast({ t: 'event', kind: 'coin', coin: hit.coinId, by: hit.playerId, name: member.name, score: member.score });
+      if (member.score >= WIN_SCORE) {
+        this.host.broadcast({ t: 'event', kind: 'won', id: hit.playerId, name: member.name });
+        this.resetIn = 3;
       }
+    }
+
+    // respawns: after COIN_RESPAWN_MS a taken coin returns at an authority-chosen spot — picked
+    // clear of live players and other coins, then announced with coordinates so every tab moves it
+    for (const [id, st] of this.coinState) {
+      if (st.active || st.respawnIn < 0) continue;
+      st.respawnIn -= dt;
+      if (st.respawnIn > 0) continue;
+      st.respawnIn = -1;
+      st.active = true;
+      const taken = [];
+      for (const [oid, os] of this.coinState) if (os.active && oid !== id) taken.push([os.x, os.z]);
+      for (const pos of positions.values()) taken.push(pos);
+      const [x, z] = pickRespawnSpot(taken);
+      st.x = x;
+      st.z = z;
+      const node = this.coinNodes.find((n) => n.coinId === id);
+      if (node) {
+        node.position.x = x;
+        node.position.z = z;
+        node.visible = true;
+      }
+      this.diag.respawns += 1;
+      this.host.broadcast({ t: 'event', kind: 'respawn', coin: id, x, z });
     }
 
     if (this.resetIn > 0) {
@@ -251,7 +277,7 @@ export class RallyGame extends Node3D {
       if (this.resetIn <= 0) {
         this.resetIn = -1;
         for (const coin of this.coinNodes) coin.visible = true;
-        for (const st of this.coinState.values()) st.active = true;
+        for (const st of this.coinState.values()) { st.active = true; st.respawnIn = -1; }
         for (const member of this.members.values()) member.score = 0;
         this.leftMembers.clear(); // old scores mean nothing after a reset — resumed seats join at 0
         this.diag.scores = Object.fromEntries([...this.members.keys()].map((id) => [id, 0]));
@@ -290,7 +316,7 @@ export class RallyGame extends Node3D {
   }
 
   _coinSnapshot() {
-    return [...this.coinState.entries()].map(([id, st]) => ({ id, active: st.active }));
+    return [...this.coinState.entries()].map(([id, st]) => ({ id, active: st.active, x: st.x, z: st.z }));
   }
 
   // ---- client -------------------------------------------------------------------------------------------------------
@@ -319,9 +345,16 @@ export class RallyGame extends Node3D {
     }
     for (const c of w.coins) {
       const st = this.coinState.get(c.id);
-      if (st) st.active = c.active;
+      if (st) { st.active = c.active; st.x = c.x; st.z = c.z; }
       const node = this.coinNodes.find((n) => n.coinId === c.id);
-      if (node) node.visible = c.active;
+      if (node) {
+        // a late joiner must see the coin where the authority last moved it, not the scene default
+        if (node.position.x !== c.x || node.position.z !== c.z) {
+          node.position.x = c.x;
+          node.position.z = c.z;
+        }
+        node.visible = c.active;
+      }
     }
     this.diag.seesBaseline = w.players.length;
     this.diag.memberCount = w.players.length;
@@ -361,9 +394,19 @@ export class RallyGame extends Node3D {
       }
       for (const c of msg.coins) {
         const st = this.coinState.get(c.id);
-        if (st) st.active = c.active;
+        if (!st) continue;
+        const moved = st.x !== c.x || st.z !== c.z; // snapshots resync respawned coins cheaply
+        st.active = c.active;
+        st.x = c.x;
+        st.z = c.z;
         const node = this.coinNodes.find((n) => n.coinId === c.id);
-        if (node) node.visible = c.active;
+        if (node) {
+          if (moved) {
+            node.position.x = c.x;
+            node.position.z = c.z;
+          }
+          node.visible = c.active;
+        }
       }
       this._updateHud();
       return;
@@ -391,11 +434,21 @@ export class RallyGame extends Node3D {
       this.diag.scores[msg.by] = msg.score;
       this.diag.coinsCollected += 1;
       this._playCoin(msg.coin); // clients play the sound the authority's event triggered
+    } else if (msg.kind === 'respawn') {
+      const st = this.coinState.get(msg.coin);
+      if (st) { st.active = true; st.x = msg.x; st.z = msg.z; st.respawnIn = -1; }
+      const node = this.coinNodes.find((n) => n.coinId === msg.coin);
+      if (node) {
+        node.position.x = msg.x; // the authority chose this spot; clients only mirror it
+        node.position.z = msg.z;
+        node.visible = true;
+      }
+      this.diag.respawns += 1; // every tab counts: authority picks, clients receive
     } else if (msg.kind === 'won') {
       this._banner(`${msg.name} wins the round!`);
     } else if (msg.kind === 'round') {
       for (const coin of this.coinNodes) coin.visible = true;
-      for (const st of this.coinState.values()) st.active = true;
+      for (const st of this.coinState.values()) { st.active = true; st.respawnIn = -1; }
       for (const id of Object.keys(this.diag.scores)) this.diag.scores[id] = 0;
       this._hideBanner();
     }

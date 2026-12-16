@@ -61,7 +61,7 @@ const readDiag = () => {
     role: d.role, code: d.code, youId: d.youId, connected: d.connected, memberCount: d.memberCount,
     scores: d.scores, movedFrom: d.movedFrom, positions: d.positions ?? null,
     coinsCollected: d.coinsCollected, seesBaseline: d.seesBaseline, sounds: d.sounds ?? 0,
-    ping: d.ping ?? null, chats: d.chats ?? 0, errors: d.errors,
+    ping: d.ping ?? null, chats: d.chats ?? 0, respawns: d.respawns ?? 0, errors: d.errors,
   };
 };
 
@@ -110,6 +110,9 @@ try {
   await bob.page.evaluate(() => window.__rallyChat.send('gg well played'));
   await ada.page.waitForFunction(() => window.__rally?.chats > 0, { timeout: 5000 });
 
+  // respawns: taken coins return at authority-chosen spots a few seconds later
+  await ada.page.waitForFunction(() => window.__rally?.respawns > 0, { timeout: 15000 });
+
   // third peer mid-run: welcome baseline must carry the room that already exists
   const cleo = await open(`join=${ROOM}&name=Cleo&auto=coin`);
   await cleo.page.waitForFunction(() => window.__rally?.connected === true, { timeout: 25000 });
@@ -140,6 +143,7 @@ try {
     [`Bob measures the round trip (${b.ping} ms)`, typeof b.ping === 'number' && b.ping >= 0],
     [`authority routed Bob's chat and echoed it locally`, a.chats >= 1],
     [`Cleo received the chat backlog on join (${c.chats} lines)`, c.chats >= 1],
+    [`authority respawned collected coins at chosen spots (${a.respawns})`, a.respawns >= 1],
     [`third peer got a welcome baseline (${c.seesBaseline} players before him)`, c.seesBaseline >= 2],
     [`authority now holds 3 members`, a.memberCount === 3],
     [`Bob reclaimed his seat after a refresh (youId ${b.youId} -> ${b2.youId})`, b2.connected === true && b2.youId === b.youId],

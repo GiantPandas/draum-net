@@ -10,11 +10,11 @@
       true
     ],
     [
-      "Bob moved 9.65u from his spawn under authority integration",
+      "Bob moved 9.59u from his spawn under authority integration",
       true
     ],
     [
-      "authority decided a coin pickup (scores: {\"0\":0,\"1\":10,\"2\":0})",
+      "authority decided a coin pickup (scores: {\"0\":0,\"1\":11,\"2\":0})",
       true
     ],
     [
@@ -26,7 +26,7 @@
       true
     ],
     [
-      "Bob measures the round trip (33 ms)",
+      "Bob measures the round trip (17 ms)",
       true
     ],
     [
@@ -35,6 +35,10 @@
     ],
     [
       "Cleo received the chat backlog on join (1 lines)",
+      true
+    ],
+    [
+      "authority respawned collected coins at chosen spots (6)",
       true
     ],
     [
@@ -71,7 +75,7 @@
       "memberCount": 3,
       "scores": {
         "0": 0,
-        "1": 10,
+        "1": 11,
         "2": 0
       },
       "movedFrom": [
@@ -84,19 +88,16 @@
           -8
         ],
         "1": [
-          -1.1007745111485767,
-          5.366833950457949
-        ],
-        "2": [
-          -6,
-          -6
+          -2.965209826992429,
+          5.495175976687845
         ]
       },
-      "coinsCollected": 10,
+      "coinsCollected": 11,
       "seesBaseline": 0,
-      "sounds": 10,
+      "sounds": 11,
       "ping": null,
       "chats": 1,
+      "respawns": 6,
       "errors": []
     },
     "bob": {
@@ -117,8 +118,9 @@
       "coinsCollected": 7,
       "seesBaseline": 2,
       "sounds": 7,
-      "ping": 33,
+      "ping": 17,
       "chats": 0,
+      "respawns": 1,
       "errors": []
     },
     "bobAfterRefresh": {
@@ -142,6 +144,7 @@
       "sounds": 0,
       "ping": null,
       "chats": 1,
+      "respawns": 0,
       "errors": []
     },
     "cleo": {
@@ -152,7 +155,7 @@
       "memberCount": 3,
       "scores": {
         "0": 0,
-        "1": 10,
+        "1": 11,
         "2": 0
       },
       "movedFrom": [
@@ -165,6 +168,7 @@
       "sounds": 0,
       "ping": null,
       "chats": 1,
+      "respawns": 0,
       "errors": []
     }
   },
