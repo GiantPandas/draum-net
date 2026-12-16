@@ -7,6 +7,8 @@
  * Proves at full table size: membership converges for everyone, the room keeps deciding pickups,
  * RTT telemetry stays alive on every client and no tab errors under load. Default soak is 15 s;
  * the honest phase-4 acceptance (10 minutes stable) is `LOAD_SOAK_MS=600000 npm run test:load`.
+ * Floor warning: very short soaks (~5 s) can end before late joiners' first RTT measurement lands —
+ * the ping check then fails without anything being wrong. Keep soaks >= 10 s.
  * Shared plumbing lives in e2e-lib.mjs.
  */
 import { openHarness, sleep, stamp, realErrors, report } from './e2e-lib.mjs';
