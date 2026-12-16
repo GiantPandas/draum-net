@@ -3,13 +3,20 @@
 //   game/    the game folder, vendor included — every file the boot manifest lists
 //   play.html + index.html   a generated boot page: relative import map + frozen file manifest
 // No server anywhere: the room lives in the host player's tab (PLAN.md D1/D5).
+// GAME=<folder> picks which game under games/ the site serves (default coin-rally).
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = path.join(root, 'dist-site');
-const gameDir = path.join(root, 'games', 'coin-rally');
+const gameName = process.env.GAME ?? 'coin-rally';
+const gameDir = path.join(root, 'games', gameName);
+if (!fs.existsSync(path.join(gameDir, 'game.js'))) {
+  console.error(`no game at games/${gameName} (set GAME=<folder>)`);
+  process.exit(1);
+}
+const gameHeader = (await import(pathToFileURL(path.join(gameDir, 'game.js')).href)).game;
 const draumDir = process.env.DRAUM_DIR ?? path.join(root, '..', 'draum');
 // vendor/engine mirrors the server's URL space (lib/, node_modules/, skap/); a bare dist/lib copy
 // serves only engine chunks, which is enough when the game imports nothing else.
@@ -102,7 +109,7 @@ const page = `<!doctype html>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Coin Rally — draum-net</title>
+    <title>${gameHeader.name ?? gameName} — draum-net</title>
     <style>html,body{background:#0e0f11;height:100%;margin:0;overflow:hidden}#stage{position:absolute;top:0;left:0}</style>
     <script type="importmap">${importMap}</script>
     ${boot}

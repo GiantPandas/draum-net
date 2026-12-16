@@ -19,6 +19,7 @@ it lists the multiplayer invariants that keep authority honest.
 | `spike/` | The phase-0 proof (two tabs, one authority) — kept as reference and regression harness |
 | `tests/` | node:test unit tests for the protocol |
 | `scripts/e2e.mjs` | Two- and three-tab browser end-to-end run against the demo game |
+| `docs/new-game.md` | **Start here to spin a new game off this template** |
 
 ## Requires
 

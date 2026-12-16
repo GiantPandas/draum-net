@@ -1,7 +1,7 @@
 # AGENTS.md — draum-net operating manual
 
 Read this fully before changing code. The invariants below are the point of the whole template;
-everything else is style.
+everything else is style. Starting a **new game** on this template? `docs/new-game.md` first.
 
 ## The invariants (authority is truth)
 
