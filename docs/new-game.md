@@ -59,10 +59,13 @@ that should live on its own. Same commands; re-point `.github/workflows/pages.ym
      form controls need `pointer-events: auto`, and every input needs a keydown `stopPropagation`
      listener or bound WASD keys get eaten while typing.
 2. `npm run sync` — copies `packages/net` + the PeerJS bundle into the game's `vendor/`.
-3. `npm test && npm run check` — unit tests and `mp check` (header parses, scene imports resolve,
+3. **The person plays via the studio** (`npm run dev` → `draum dev games/<name>`): their pinned
+   notes land in `games/<name>/game.feedback.md` — read that file when working on any game here;
+   it is the standing feedback channel.
+4. `npm test && npm run check` — unit tests and `mp check` (header parses, scene imports resolve,
    vendor fresh). Wire a new game into any per-game assertions you need in `scripts/e2e.mjs`
    (copy its three-tab pattern: host, joining bot via `?auto=`, mid-run third peer).
-4. Rules of the wire (AGENTS.md invariants, short form): clients send **inputs only**; the
+5. Rules of the wire (AGENTS.md invariants, short form): clients send **inputs only**; the
    authority integrates and decides everything; versioned explicit JSON on every channel; action
    requests deduplicated by id; protocol changes bump `PROTO_VERSION` and tests together.
 
