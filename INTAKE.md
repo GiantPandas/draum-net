@@ -53,9 +53,11 @@ red gate; `declined` entries are answers, not silences — the filing session re
   (note #5: bullet over heads → e2e drives the genuine cursor path, dummy HP drops). One engine
   helper covering view↔canvas AND world→screen through the live camera retires the math in UI and
   gate code alike.
-- STATUS: triaged — accepted as an engine ask; queued in PLAN.md phase 5 (draum is a separate
-  upstream; nothing to build template-side until then, and both workarounds are documented in
-  docs/new-game.md + AGENTS.md so no game re-derives them).
+- STATUS: triaged — accepted; re-triaged 2026-12-16 under **D9** (OG draum frozen, draum-net owns
+  the stack): no longer "queued as a draum-engine ask". Coordinate helper is **plugin-eligible** —
+  camera projection + canvas rect is pure three math, so it ships as `packages/features/<name>` when
+  scheduled, no engine fork needed. Workarounds stay documented in docs/new-game.md + AGENTS.md so
+  no game re-derives them meanwhile.
 
 ---
 
@@ -82,3 +84,10 @@ Filing sessions read this to catch up without a conversation.
   (coordinate helper, both directions — C-4 extension transcribed from their roadmap; their session
   still routes engine asks through PLUGIN-ROADMAP/PLAN "per established practice", the board is the
   new practice). Unit 69/69 with rounds3d's tests included.
+- 2026-12-16 — **D9 pivot: OG draum is frozen; draum-net owns the stack.** Owner directive: stop
+  operating as if draum is a live upstream. PLAN.md header + D8 banner + phase 5 rewritten; D8's
+  "ask upstream → patch-on-vendor → fork-last-resort" ladder replaced by: plugin/package first →
+  patch-on-vendor → own the engine source when a true engine feature is scheduled (the live-upstream
+  merge tax D8 feared no longer exists). REQ-001 re-triaged: plugin-eligible (pure three math), not
+  an engine ask. The `../draum` checkout remains only as a frozen tool bin (vendor snapshots, e2e
+  playwright/tsx borrowing) — never as an authority to wait on.

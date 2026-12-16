@@ -4,8 +4,9 @@
 > record* — where a request's full story lives. New requests and bug reports for draum-net route
 > through **`INTAKE.md`** at the repo root (append-only ticket board with statuses and a session
 > log; `AGENTS.md` documents the protocol). File a ticket there, link this file's section for
-> detail. The C-4 extension below was transcribed as **REQ-001** (triaged: accepted, queued in
-> PLAN.md phase 5 as a draum-engine ask) — that is what consumption looks like.
+> detail. The C-4 extension below was transcribed as **REQ-001** — re-triaged under PLAN.md **D9**
+> (OG draum frozen, draum-net owns the stack): it is plugin-eligible, not an engine ask. That is
+> what consumption looks like.
 
 > **Upstream dispositions (draum-net template session, 2026-12-16):** A-1 `interp` **landed**
 > (`abe1c95`, plugin + 8 unit tests + coin-rally adoption), A-2 `vfx` **landed** (`abe1c95`, lifted

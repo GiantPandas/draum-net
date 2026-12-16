@@ -123,8 +123,8 @@ synthesizes the mic (init-script override); don't fight fake-device flags.
   (`'pad:a'`, `'pad:lb'`, …), stick halves with built-in deadzones (`'pad:lx-'` and friends) and the
   D-pad (`'pad:left'`). Movement actions gain gamepad support by adding bindings — zero code change
   (coin-rally `game.js` demonstrates). Hold-to-press on-screen buttons: `data-action` HUD elements.
-- **Pad-complete input recipes** (rounds3d's controller pass, engine asks C-5/C-6/C-7 queued in
-  PLAN.md — these workarounds ship today):
+- **Pad-complete input recipes** (rounds3d's controller pass; engine-side asks C-5/C-6/C-7 are
+  draum-net backlog per PLAN.md D9 — these workarounds ship today):
   - **Twin-stick aim without a cursor**: bind the right stick's half-axes as four pseudo-actions
     (`aimleft/aimright/aimup/aimdown` ← `pad:rx-/rx+/ry-/ry+`), compose with
     `Input.getVector('aimleft','aimright','aimup','aimdown')`, and map through the same camera basis

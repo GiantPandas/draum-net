@@ -15,11 +15,11 @@ declare-once sync and HUD store, RaverRounds3D's interp/vfx/harness rigs. A new 
 site the same day. The product promise: **rapid web-based game development that AI agents can drive
 end to end** — author, gate, playtest and ship without ever touching server infrastructure.
 
-The relationship to draum is a **layer, not a fork** (decision D8 below): this repo owns scenes,
-plugins, the bridge, gates and docs; the engine arrives as a build-time snapshot of upstream draum
-(`npm run vendor-engine` stamps its git HEAD). Engine changes needed for multiplayer go **upstream**
-first — they help single-player games too — and only become local patches if upstream declines and
-the gap blocks a real game (queue lives in §8 phase 5).
+The relationship to draum (decision D9): **OG draum is treated as frozen — draum-net is its own
+thing.** The engine arrives as a build-time snapshot (`npm run vendor-engine` stamps its git HEAD)
+and this repo owns the full stack from there: engine-level needs are implemented here — as plugins
+where possible, as documented patches or an owned engine fork when the need is truly engine-internal
+(§8 phase 5 is this repo's backlog, not an upstream queue).
 
 **The completeness bar is friend-ready distribution, not feature count.** The intended user is a
 friend who downloads the folder, has never used git, and makes games by talking to their AI agent.
@@ -97,7 +97,9 @@ same convention as draum↔skap). Games opt in through conventions:
 - node types declare synced state once (§4.2).
 
 draum itself stays untouched through phases 0–2. Where hooks prove necessary, keep them minimal and
-propose them upstream afterwards — draum's roadmap wants multiplayer anyway.
+propose them upstream afterwards — draum's roadmap wants multiplayer anyway. *(Superseded by D9: no
+upstream proposal path exists anymore; necessary hooks land as patch-on-vendor or in an owned
+engine fork.)*
 
 ### D3 — Declare-once sync (the MavonEngine pattern)
 
@@ -129,7 +131,7 @@ already make initial worlds identical across peers, so snapshots only correct dr
 | Mode | Authority | Infra | Who can join | When |
 | --- | --- | --- | --- | --- |
 | **pages** (primary) | host player's browser | GitHub Pages static files + public PeerJS broker + STUN (TURN optional via `config.json`) | direct-connectable peers only | phases 0–2 |
-| **node** (later) | one Node process | any host (Render/Docker/VPS) | everyone | phase 5+ — needs draum core running in Node (upstream work) or Chromium-in-Docker; decided then |
+| **node** (later) | one Node process | any host (Render/Docker/VPS) | everyone | phase 5+ — needs draum core running in Node (**this repo's work per D9**, no upstream) or Chromium-in-Docker; decided then |
 
 Mode detection copies friendslop: probe `healthz` next to the page; static hosts 404 → p2p mode;
 `?net=` forces a mode for testing both against one dev server.
@@ -155,6 +157,11 @@ site's `config.json` are the mitigation (§9 R2). HTTPS is required for micropho
 Pages provides it, so this works out of the box.
 
 ### D8 — Product scope & the fork question: a studio layer on draum, not a fork (2026-12-16)
+
+> **Superseded in part by D9 (2026-12-16):** D8 assumed a *live* draum upstream to ask first and
+> stay current with. The owner froze that assumption — OG draum is treated as abandoned, and
+> draum-net is its own thing. D8's facts (snapshot vendoring, bridge outside the engine, roll-in
+> pipeline) still hold; its "ask upstream first" ladder does not. See D9.
 
 The scope grew from "multiplayer template" to "**the multiplayer-ready draum studio**": take draum's
 agent-first authoring model, make it online-multiplayer capable, and roll in the family's proven
@@ -193,6 +200,38 @@ sync`. Landed so far: controller, voice, chat, interp, vfx (interp/vfx proven in
 coin-rally and RaverRounds3D). Still owed by the "complete package" bar: sandbox, cosmetics, sound
 normalization helper, rig-avatar (asset ownership is the only blocker — an MIT GLB copied into this
 repo clears it).
+
+### D9 — OG draum is frozen; draum-net owns the whole stack (2026-12-16)
+
+Owner directive: **operate as if OG draum is abandoned and draum-net is its own thing.** This
+supersedes D8's escalation ladder (ask upstream → patch-on-vendor → fork-only-if-declined). What
+changes and what doesn't:
+
+- **Still true:** the runtime is the vendored snapshot (`vendor/engine/`, VERSION-stamped); zero
+  engine source is edited in-tree *today*; distribution is already self-contained (Pages site +
+  release zip need nothing but Node).
+- **Dead:** "engine changes go upstream first", the phase-5 queue as an *upstream filing cabinet*,
+  and any planning that assumes draum will change to unblock us. There is no upstream conversation
+  to have.
+- **The `../draum` checkout is now a frozen tool bin, not an authority.** Two incidental uses
+  remain: `npm run vendor-engine` snapshots its `dist/` (a freeze point, re-run only if *we*
+  choose), and the e2e harnesses borrow playwright/tsx/server from its `node_modules` (dev-tool
+  borrowing, not an architectural dependency). Both are fine to keep; neither is a reason to wait
+  on draum.
+- **New policy when an engine-level change becomes necessary** (the ladder D8 wrote is replaced):
+  1. **Plugin/package first** — if the need can be met from game-side code + three's public API,
+     ship it as `packages/features/<name>` (precedent: the sounds normalization). REQ-001's
+     coordinate helper is this kind — camera projection + canvas rect is pure three math, no engine
+     surgery needed.
+  2. **Patch-on-vendor** — artifact-level fixes to the snapshot (precedent: the rapier wasm fix).
+     One documented script, reviewable, no merge tax — and with no upstream, *no re-application tax
+     either*: the snapshot never moves underneath us.
+  3. **Own the engine source** — for true engine features (renderer/input internals: shadow focus,
+     bloom, binding additions), bring draum's source into this repo and build it here. D8 called a
+     fork "the most expensive ongoing tax" because of live-upstream merge discipline; that tax is
+     gone, so a source fork is now a legitimate option rather than a last resort. Decision point:
+     the first engine feature actually scheduled — not before, because forking the Vite/TS toolchain
+     is real work and nothing is scheduled yet.
 
 ## 3. Topology
 
@@ -537,19 +576,23 @@ decision code should not need a browser), 9 chat plugin beyond the checklist (ra
 sender stamping), 10 ping HUD + talk-indicator relay.
 
 ### Phase 5 — options (decide with real games in hand)
-Node deploy mode (draum core in Node, or Chromium-in-Docker on Render); soft local prediction (D4 v1);
-binary protocol if JSON bandwidth hurts; upstream PRs to draum and back-ports from friendslop as
-games demand. **Engine asks queued from rounds3d's experience** (their PLUGIN-ROADMAP §C): shadow
-focus/range control for big arenas (camera-derived focus point falls off the island → far half loses
-shadows), an optional bloom/post-FX toggle, audio docs for the ZzFX master-scale omission (or a
-normalized-table helper), and a stage-transform + world→screen projection helper so HUD *and*
-e2e-harness code stop hand-rolling letterbox math (rounds3d's `__screenOf` QA hook hand-rolls the
-world→client-px direction to put the real cursor on a world target — note #5 proof, 2026-12-16).
-**Added from rounds3d's controller pass (2026-12-16, wishlist update):** C-5 a `wheel:+/-` input
-binding (today: canvas wheel listener with passive:false); C-6 raw stick reads / bindable stick-vector
-action (today: 4 pseudo-actions through `Input.getVector`); C-7 engine-level DOM-overlay pad
-navigation tokens (today: digit bindings + keydown `stopPropagation` guards + URL-param entry). All
-three workarounds are documented in docs/new-game.md so template games ship without waiting.
+
+Node deploy mode (draum core in Node — **now this repo's work, not upstream's**, per D9 — or
+Chromium-in-Docker on Render); soft local prediction (D4 v1); binary protocol if JSON bandwidth
+hurts; back-ports from friendslop as games demand. **Engine asks from rounds3d's experience** (their
+PLUGIN-ROADMAP §C) — per D9 these are *draum-net backlog items*, triaged through the ladder:
+shadow focus/range control for big arenas (camera-derived focus point falls off the island → far half
+loses shadows; engine-internal), an optional bloom/post-FX toggle (engine-internal), audio docs for
+the ZzFX master-scale omission (covered template-side by the `sounds` plugin + lint), and the
+stage-transform + world→screen projection helper so HUD *and* e2e-harness code stop hand-rolling
+letterbox math (REQ-001 — **plugin-eligible**: camera projection + canvas rect is pure three math,
+no engine surgery; build it as `packages/features/<name>` when scheduled). **From rounds3d's
+controller pass (2026-12-16):** C-5 a `wheel:+/-` input binding (today: canvas wheel listener with
+passive:false); C-6 raw stick reads / bindable stick-vector action (today: 4 pseudo-actions through
+`Input.getVector`); C-7 engine-level DOM-overlay pad navigation tokens (today: digit bindings +
+keydown `stopPropagation` guards + URL-param entry). All three workarounds are documented in
+docs/new-game.md so template games ship without waiting; the engine-internal ones (C-5/6/7 touch
+draum's input module) follow the ladder when a game actually needs them clean.
 
 ## 9. Risks & open questions
 
