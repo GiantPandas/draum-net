@@ -10,7 +10,7 @@
       true
     ],
     [
-      "Bob moved 14.42u from his spawn under authority integration",
+      "Bob moved 9.58u from his spawn under authority integration",
       true
     ],
     [
@@ -18,11 +18,11 @@
       true
     ],
     [
-      "Bob mirrors the collection (coinsCollected=8)",
+      "Bob mirrors the collection (coinsCollected=7)",
       true
     ],
     [
-      "Bob played the pickup sound locally (sounds=8)",
+      "Bob played the pickup sound locally (sounds=7)",
       true
     ],
     [
@@ -68,8 +68,8 @@
           -8
         ],
         "1": [
-          1.431808029291149,
-          0.3606791501088206
+          -0.3009935427684429,
+          5.329553084184443
         ],
         "2": [
           -6,
@@ -89,16 +89,16 @@
       "memberCount": 2,
       "scores": {
         "0": 0,
-        "1": 8
+        "1": 7
       },
       "movedFrom": [
         6,
         -6
       ],
       "positions": null,
-      "coinsCollected": 8,
+      "coinsCollected": 7,
       "seesBaseline": 2,
-      "sounds": 8,
+      "sounds": 7,
       "errors": []
     },
     "cleo": {

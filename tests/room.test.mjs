@@ -1,8 +1,8 @@
-// AuthorityRoom behaviour with fake PeerJS peers/connections: the abuse bounds and input
-// freshness that protect a room from stalled or flooding clients (ported from friendslop).
+// AuthorityRoom + RoomSession behaviour with fake PeerJS peers/connections: the abuse bounds,
+// input freshness, reconnect tokens and RTT telemetry that protect a room (ported from friendslop).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AuthorityRoom } from '../packages/net/src/room.js';
+import { AuthorityRoom, RoomSession } from '../packages/net/src/room.js';
 
 function fakeConn(peerId) {
   const handlers = {};
@@ -21,9 +21,10 @@ function makeRoom() {
   let onConn = null;
   const peer = { on(ev, fn) { if (ev === 'connection') onConn = fn; } };
   const seen = [];
+  const joins = [];
   const room = new AuthorityRoom(peer, {
     onMessage: (id, msg) => seen.push({ id, msg }),
-    onPeerJoin: () => {},
+    onPeerJoin: (member, info) => joins.push({ member, info }),
     onPeerLeave: () => {},
   });
   const connect = (peerId) => {
@@ -31,7 +32,7 @@ function makeRoom() {
     onConn(c);
     return c;
   };
-  return { room, seen, connect };
+  return { room, seen, joins, connect };
 }
 
 const wire = (msg) => JSON.stringify({ v: 1, ...msg });
@@ -65,8 +66,61 @@ test('inputs are deduped by seq with a bounded lookahead', () => {
 test('message rate is capped per connection (excess dropped, session lives)', () => {
   const { seen, connect } = makeRoom();
   const c = connect('p1');
-  for (let i = 0; i < 200; i++) c.emit('data', wire({ t: 'ping' }));
+  // pings are consumed by the bridge now — the cap must be proven on game-routed messages
+  for (let i = 0; i < 200; i++) c.emit('data', wire({ t: 'chat', text: `m${i}` }));
   assert.equal(seen.length, 160); // MSG_RATE_CAP per window; the rest silently dropped
+});
+
+test('ping is answered with a pong echo and never reaches the game', () => {
+  const { seen, connect } = makeRoom();
+  const c = connect('p1');
+  c.emit('data', wire({ t: 'ping', time: 12345 }));
+  assert.equal(seen.length, 0); // telemetry stays in the bridge
+  const pong = JSON.parse(c.sent.at(-1));
+  assert.equal(pong.t, 'pong');
+  assert.equal(pong.time, 12345);
+});
+
+test('a reconnect token reclaims the reserved seat with its old member id', () => {
+  const { room, joins, connect } = makeRoom();
+  const c1 = connect('p1');
+  c1.emit('data', wire({ t: 'hello', name: 'Bob' }));
+  const id = [...room.members.keys()][0];
+  const token = room.members.get(id).token;
+  assert.ok(typeof token === 'string' && token.length > 0, 'members carry a seat token');
+  c1.emit('close');
+  assert.equal(room.members.size, 0);
+
+  const c2 = connect('p2');
+  c2.emit('data', wire({ t: 'hello', name: 'Bob', token }));
+  assert.equal(joins.at(-1).info.resumed, true);
+  assert.deepEqual([...room.members.keys()], [id], 'the seat came back under the same id');
+  assert.notEqual(room.members.get(id).token, token, 'a fresh secret guards the reclaimed seat');
+});
+
+test('a wrong or missing token joins fresh instead of hijacking a seat', () => {
+  const { room, joins, connect } = makeRoom();
+  const c1 = connect('p1');
+  c1.emit('data', wire({ t: 'hello', name: 'Bob' }));
+  const id = [...room.members.keys()][0];
+  c1.emit('close');
+
+  const c2 = connect('p2');
+  c2.emit('data', wire({ t: 'hello', name: 'Mallory', token: 'not-the-token' }));
+  assert.equal(joins.at(-1).info.resumed, false);
+  assert.notEqual([...room.members.keys()][0], id, 'no seat was reclaimed');
+});
+
+test('session measures RTT from pong echoes and hides telemetry from the game', () => {
+  const conn = fakeConn('p1');
+  const seen = [];
+  const session = new RoomSession(conn, { onMessage: (msg) => seen.push(msg) });
+  assert.equal(session.rtt, null);
+  conn.emit('data', wire({ t: 'welcome', youId: 7 }));
+  assert.equal(session.youId, 7);
+  conn.emit('data', wire({ t: 'pong', time: Date.now() - 80 }));
+  assert.ok(session.rtt >= 70 && session.rtt < 5000, `rtt measured (${session.rtt})`);
+  assert.equal(seen.length, 0); // pongs never surface as game messages
 });
 
 test('sends are skipped for channels falling behind (backpressure gate)', () => {
