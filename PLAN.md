@@ -1,6 +1,6 @@
 # draum-net — a multiplayer web-game template
 
-**Status:** plan approved; **Phase 0 spike PASSED (2026-12-15)**, **Phase 1 template + demo game PASSED (2026-12-15)**, **Phase 2 Pages deploy: workflow in repo, first deploy pending push** — see §8. Phases 3+ not built yet.
+**Status:** plan approved; **Phase 0 spike PASSED (2026-12-15)**, **Phase 1 template + demo game PASSED (2026-12-15)**, **Phase 2 Pages deploy PASSED — live at https://giantpandas.github.io/draum-net/ (2026-12-16)** — see §8. Phases 3+ not built yet.
 **Working name:** `draum-net` (rename freely before publishing).
 
 A template repo for building **2–8 player browser multiplayer games**, authored the draum way
@@ -294,7 +294,12 @@ pages.yml workflow, config.json, mode detection, invite links, deployment doc wi
 networks** join and play (or hit the documented TURN fallback path, verified with free Metered.ca
 creds at least once).
 
-#### Phase 2 build results — static gate PASSED (2026-12-15), live deploy pending first push
+#### Phase 2 build results — PASSED, live (2026-12-16)
+
+Repo public at `github.com/GiantPandas/draum-net`; Pages deploys via Actions from `main`. First run
+green; **the three-tab e2e passes against the live site (10/10)** — join-from-link proven end to end.
+Remaining acceptance leg ("two people on different home networks") needs real machines and friends;
+the TURN path stays documented in `public/config.json` for when NAT bites.
 
 - The draum runtime is **vendored** (`scripts/vendor-engine.mjs` → `vendor/engine/`, pinned to the
   checkout's commit): it mirrors the server's `/lib` URL space (engine chunks, three, rapier + its
