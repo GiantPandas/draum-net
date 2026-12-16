@@ -40,7 +40,10 @@ That shapes what "done" means here:
 
 This is also *why* feature requests arrive from RaverRounds3D: every rig proven in a real game is a
 capability a friend's agent should be able to reach on day one, not something they must rediscover.
-The roll-in pipeline (D8) is the delivery mechanism for that promise.
+The roll-in pipeline (D8) is the delivery mechanism for that promise. **Backlog cleared 2026-12-16:**
+sounds (`31eff57`), cosmetics (`767201a`), sandbox (`3b1bd2a`) and rig (`c0799af`, GLB copied in —
+asset ownership was the only blocker) all landed with gates; the studio also ships as a downloadable
+zip (`npm run release`) so "download and make games locally" is one file, not a repo tour.
 
 Decisions already made (2026-12-15):
 

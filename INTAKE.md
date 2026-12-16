@@ -52,3 +52,11 @@ Filing sessions read this to catch up without a conversation.
 - 2026-12-16 — board created with the studio release (`2658b5d` era). Pre-board history lives in
   PLAN.md §8 and RaverRounds3D's PLUGIN-ROADMAP.md dispositions (interp/vfx/e2e-lib landed,
   docs batch folded, C-5/6/7 engine asks queued upstream).
+- 2026-12-16 — **complete-package batch**: intake protocol + credits/provenance ledger (`d3d9898`);
+  backlog cleared — sounds (`31eff57`, ZzFX master-scale normalization + lint), cosmetics
+  (`767201a`, sanitize + locker economy), sandbox (`3b1bd2a`, test-range plumbing), rig
+  (`c0799af`, common-worker avatar + GLB, coin-rally adopts, proven in dev **and** a headless boot
+  of the built Pages site). Gate found and fixed: game-side bare imports were never walked into
+  vendor/engine — addons like three/addons GLTFLoader shipped missing from dist-site while dev
+  worked (latent for any future addon import). Friend distribution: `npm run play` + QUICKSTART.md
+  (`2658b5d`), one-file studio zip via `npm run release`. e2e now 19 checks; unit 56+.

@@ -1,4 +1,5 @@
 node_modules/
 .draum/
 dist-site/
+releases/
 *.log

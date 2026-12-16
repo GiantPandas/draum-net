@@ -49,6 +49,7 @@ Internet is needed for the PeerJS cloud broker (signaling only) — game data ne
 npm run play          # BUILD + SERVE locally: the friend loop (QUICKSTART.md)
 npm run serve         # serve an already-built dist-site/ (PORT=<n> to change port)
 npm run build:site    # assemble the static site from games/<name> (GAME=<folder>)
+npm run release       # bundle the downloadable studio zip into releases/ (the friend handoff)
 npm run sync          # refresh each game's vendor/ from packages/net
 npm run dev           # sync + draum studio for coin-rally (maintainer tier; needs ../draum)
 npm test              # protocol unit tests
