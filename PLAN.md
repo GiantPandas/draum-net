@@ -98,17 +98,25 @@ already make initial worlds identical across peers, so snapshots only correct dr
 Mode detection copies friendslop: probe `healthz` next to the page; static hosts 404 → p2p mode;
 `?net=` forces a mode for testing both against one dev server.
 
-### D6 — Voice staged, not big-bang
+### D6 — Voice staged, not big-bang (superseded at landing by D7)
 
 friendslop's voice is excellent but elaborate (pair-state machine, WebCodecs-vs-WASM Opus probing,
 relay priming, HRTF). Staged:
 
-- **v1 (phase 3):** push-to-talk + mute, Opus packets relayed by the authority over an unordered
-  per-pair data channel. Works wherever the game works; simple lifecycle.
-- **v2:** direct WebRTC peer voice with relay fallback and upgrade confirmation (friendslop's
-  DIRECT/RELAY/UPGRADING lifecycle), then HRTF spatialization + proximity gain.
+- ~~v1: push-to-talk + mute, Opus packets relayed by the authority over unordered channels~~
+- ~~v2: direct WebRTC with relay fallback and upgrade confirmation, then HRTF spatialization~~
 
-HTTPS is required for microphone access — GitHub Pages provides it, so this works out of the box.
+**D7 (landed with phase 3): voice is native WebRTC audio from day one.** The relay plan assumed a
+star topology through a server socket; draum-net is full-mesh PeerJS, so pairs establish media
+directly and the browser does Opus/jitter/playout — no codec workers, no packet relay, far less code
+for the same friendslop lifecycle shape. Signaling rides the **existing room channel** (friendslop's
+own choice): `{t:'voice', to, data}` with the authority stamping `from` — no new peer connections are
+ever needed (a PeerJS inbound conn from the room peer would be accepted by AuthorityRoom as a *new
+member* — that collision is what killed direct-dial signaling). PTT gates at the media layer via
+`track.enabled`; speaking uses an RMS meter with hangover; proximity is an HRTF panner fed from
+snapshot positions. Relay fallback for unusable NATs is **not built** — TURN credentials via the
+site's `config.json` are the mitigation (§9 R2). HTTPS is required for microphone access — GitHub
+Pages provides it, so this works out of the box.
 
 ## 3. Topology
 
@@ -317,19 +325,114 @@ the TURN path stays documented in `public/config.json` for when NAT bites.
   verification need two real machines — deferred to the first live push smoke test.
 
 ### Phase 3 — proximity voice
-v1: PTT + mute, Opus relayed by authority over unordered channels, ticket auth, mic gating.
-v2: direct peer voice with relay fallback (friendslop lifecycle), proximity gain, HRTF.
+
+~~v1: PTT + mute, Opus relayed by authority over unordered channels, ticket auth, mic gating.~~
+Superseded by D7: native WebRTC pair audio, room-channel signaling, PTT gate, HRTF proximity —
+landed as the opt-in `voice` plugin (`packages/features/voice/`).
 
 **Accept:** two tabs on different machines hear each other spatially; relay fallback proven by
 forcing one peer relayed; diagnostics show pair state.
 
-### Phase 4 — hardening + tooling polish
-Rate limits and queue caps everywhere; reconnect tokens; protocol versioning test matrix; bot load
-test (8 bots, tick-cost report); cross-peer traces in `mp playtest`; Mavon-pattern ports that earn
-their place (particles-as-events, HUD store).
+#### Phase 3 results — voice plugin PASS locally (2026-12-16)
 
-**Accept:** 8-bot soak run stable for 10 minutes; `mp playtest` output readable enough for an agent
+`npm run test:e2e:voice`: two headless tabs, synthesized mics (oscillator → MediaStream — the
+headless shell has **no** getUserMedia at all, fake-device flags are useless; see the machine's
+AGENT_FRUSTRATIONS.md). 6/6 green: mic captured on both, WebRTC pair connected both sides, audio
+flowed B→A (+10.2 KB in 2.5 s), PTT gate collapsed transmission (375 B muted vs 10.2 KB talking —
+absolute thresholds are flaky here: `track.enabled=false` leaves ~4% Opus silence residue and
+getStats lags up to 500 ms, so the gate is proven by proportional collapse), no page errors.
+Main e2e stayed 10/10 with the wiring in place (voice inert without `?voice=1`).
+
+Gate-found bugs, recorded so they are never re-found:
+
+1. **Signaling must never be dropped on arrival order.** An offer that arrives before the receiver's
+   first pair tick found no pair record and was silently dropped → pairs hung at `"new"` forever
+   (no re-send existed). Fix: early signals queue per peer id (bounded, 16) and flush when the pair
+   is built; the queue is cleared on drop so stale SDP can't leak into a recreated pair.
+2. **The authority's own messages need stamping too.** Clients route voice by `msg.from`; the
+   authority's direct `sendTo` initially omitted it, and its self-addressed traffic (`to: 0`) has no
+   room-channel path at all — both fixed in the game glue (stamp `from: 0`; deliver `to === 0`
+   straight into `voice.handle`). The plugin itself stays game-agnostic; every game must replicate
+   this glue (documented in its header).
+3. **Headless media capture doesn't exist** — synthesize the mic (init-script getUserMedia
+   replacement), don't fight the flags.
+4. **Plugin callbacks passed on the game object were silently dead.** `Voice` read `onStatus`/
+   `onSpeaking` from *opts* while the documented contract (and coin-rally) pass them on the *game*
+   argument — so the voice-status HUD never updated and nothing complained (static placeholder text
+   masked it). Found only because the talk-relay gate asserted a flag that required the callback.
+   Fix: constructor falls back to `game.onStatus`/`game.onSpeaking`; the voice gate now asserts the
+   status string reaches the game. Lesson: every plugin callback the game passes must have a gate
+   that proves it fired — no assertion, no proof.
+
+Not yet proven (honest scope): different-machine pairs, TURN-mediated NATs, 8-player mesh load.
+The e2e runs on one machine; cross-machine verification happens when a real game plays over the
+live Pages deploy.
+
+### Phase 4 — hardening + tooling polish
+
+Landed 2026-12-16: **reconnect tokens** (seat reservation + welcome token, session storage keeps a
+refresh in the same seat; score continuity is game-side), **ping/RTT telemetry** (bridge-owned
+ping/pong, `client.rtt()`, HUD readout), **chat plugin** (sanitize, per-sender token bucket,
+authority-stamped relay, bounded backlog), **coin respawn coordinates** (audit 4), **pure rules
+module + unit lane** (audit 8, substituted for a draum-playtest fixture — plain-node tests beat
+browser fixtures for decision code), **ping HUD** (audit 10), **talk-indicator relay**, and the
+**8-tab load gate** (`npm run test:load`; default 15 s soak, `LOAD_SOAK_MS` for the 10-minute
+acceptance).
+
+Remaining: ticket auth for hello (tokens guard seats only — names are still unauthenticated claims);
+protocol versioning test matrix; tick-cost report inside the load gate; cross-peer traces in
+`mp playtest`; Mavon-pattern ports that earn their place (particles-as-events on the respawn
+coordinates, HUD store). The 10-minute soak acceptance **passed** (576 pickups, no errors, 8 tabs).
+
+**Accept:** ~~8-bot soak run stable for 10 minutes~~ — **met 2026-12-16**: `LOAD_SOAK_MS=600000
+npm run test:load` passed at full table size (576 pickups decided, roster converged on every tab,
+RTT alive everywhere, zero page errors). Remaining: `mp playtest` output readable enough for an agent
 to debug a gameplay bug without a browser.
+
+#### Engine/demo audit findings folded in here (2026-12-16)
+
+Audit of `draum` + `MavonEngine/orb-arena` against this template produced these additions, ordered
+by value (all invariant-clean unless noted):
+
+1. **Stale-input expiry (core bridge)** — a stalled tab keeps its last input forever and slides on
+   (friendslop zeroes movement after 250 ms; orb-arena re-sends held input every 200 ms + server
+   timeout). Authority-side zeroing belongs in the bridge/glue, not a plugin.
+2. **Sounds (doc note + coin-rally)** — draum ships `tree.playSound(name, {at, volume, pitch})` and
+   ZzFX param arrays (`draum/src/engine/audio.ts`, reference: `templates/references/hud-and-sound.md`);
+   the template's `sounds = {}` is never exercised or documented. Local-only cosmetics triggered by
+   authority events — invariant-safe. Headless runs count sounds in traces, so e2e can assert them.
+3. **Gamepad/mouse bindings (doc note)** — draum input bindings accept `pad:a`, stick halves with
+   deadzones, `mouse:left`, and `data-action` HUD buttons (`draum/src/engine/input.ts`). Movement
+   actions gain pad support with zero code changes; document it in new-game.md.
+4. **Event payloads should carry where things happened** — orb-arena collect events include `{x,y,z}`
+   so every client can burst particles at the spot. coin-rally coin events currently carry no
+   coordinates; adding them (authority-produced, cosmetic-only) feeds the particle-burst port.
+5. **Camera patterns (doc note or shared script)** — follow-camera from `draum/templates/starter/`,
+   damped orbit rig from orb-arena's PlayerController. Camera is pure client state, never synced.
+6. **Physics gameplay doc note** — `CharacterBody3D.moveAndSlide`, `Area3D` triggers, raycasts exist
+   in draum; in a networked game only the authority runs them and client overlap results are action
+   *requests*. Worth a sharp-edges bullet in new-game.md/AGENTS.md.
+7. **Hot-reload sharp edge** — `draum dev` hot-swaps scripts per tab independently; editing files
+   during a live room desyncs roles (authority reload reboots the room). Document: restart all tabs
+   to test flows. No code fix intended (host migration is explicitly out of scope).
+8. **Playtest lane for game rules** — `draum playtest` already works per-game; add one starter
+   playtest to coin-rally using its solo bot (`?auto=coin`). Multi-peer playtesting stays `mp playtest`.
+9. **Chat design input (later phase)** — Mavon's chat plugin README is a protections checklist worth
+   stealing: length+rate limits, control-char stripping, text-only, proximity range, join/leave
+   notices, recent history on connect, sender-stamped relay (same stamping rule as voice).
+10. **Ping/network-state HUD** — player-visible RTT/pair-state overlay; defer with reconnect tickets.
+
+Explicitly skipped: node deploy mode (contradicts the no-server identity), synced particles/effects
+(violates invariant 5 — bursts must be triggered by authority events and stay local), client-side
+physics as truth (invariant 2).
+
+Status 2026-12-16: **all ten items landed or substituted** — 1 stale-input expiry (bridge, unit-tested),
+2 coin sound + e2e assertion, 3 pad bindings + doc notes, 4 respawn coordinates (authority-chosen
+spots, `{kind:'respawn', coin, x, z}` + coin positions in snapshots), 5 camera patterns (doc note),
+6 physics-authority edge (AGENTS.md), 7 hot-reload edge (AGENTS.md), 8 pure rules module with a
+plain-node unit lane (`tests/rules.test.mjs` — substituted for the draum-playtest fixture because
+decision code should not need a browser), 9 chat plugin beyond the checklist (rate buckets, backlog,
+sender stamping), 10 ping HUD + talk-indicator relay.
 
 ### Phase 5 — options (decide with real games in hand)
 Node deploy mode (draum core in Node, or Chromium-in-Docker on Render); soft local prediction (D4 v1);

@@ -1,0 +1,50 @@
+{
+  "ok": true,
+  "checks": [
+    [
+      "mic captured on Ada",
+      true
+    ],
+    [
+      "mic captured on Bob",
+      true
+    ],
+    [
+      "pair connected on both sides",
+      true
+    ],
+    [
+      "audio flowed B→A (+10125 bytes in 2.5s)",
+      true
+    ],
+    [
+      "Ada's voice status reached the HUD (\"Voice on — hold v to talk, m mute\"?)",
+      true
+    ],
+    [
+      "authority relayed Bob's speaking flag ({\"0\":true,\"1\":true})",
+      true
+    ],
+    [
+      "Bob sees the authority talking ({\"0\":true,\"1\":true})",
+      true
+    ],
+    [
+      "PTT gate collapses transmission (369 B muted vs 10125 B talking)",
+      true
+    ],
+    [
+      "no page errors on Ada",
+      true
+    ],
+    [
+      "no page errors on Bob",
+      true
+    ]
+  ],
+  "note": "",
+  "errors": {
+    "ada": [],
+    "bob": []
+  }
+}

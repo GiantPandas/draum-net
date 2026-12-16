@@ -10,15 +10,35 @@
       true
     ],
     [
-      "Bob moved 13.50u from his spawn under authority integration",
+      "Bob moved 14.69u from his spawn under authority integration",
       true
     ],
     [
-      "authority decided a coin pickup (scores: {\"0\":0,\"1\":10,\"2\":0})",
+      "authority decided a coin pickup (scores: {\"0\":0,\"1\":11,\"2\":0})",
       true
     ],
     [
-      "Bob mirrors the collection (coinsCollected=9)",
+      "Bob mirrors the collection (coinsCollected=8)",
+      true
+    ],
+    [
+      "Bob played the pickup sound locally (sounds=8)",
+      true
+    ],
+    [
+      "Bob measures the round trip (17 ms)",
+      true
+    ],
+    [
+      "authority routed Bob's chat and echoed it locally",
+      true
+    ],
+    [
+      "Cleo received the chat backlog on join (1 lines)",
+      true
+    ],
+    [
+      "authority respawned collected coins at chosen spots (6)",
       true
     ],
     [
@@ -27,6 +47,10 @@
     ],
     [
       "authority now holds 3 members",
+      true
+    ],
+    [
+      "Bob reclaimed his seat after a refresh (youId 1 -> 1)",
       true
     ],
     [
@@ -51,7 +75,7 @@
       "memberCount": 3,
       "scores": {
         "0": 0,
-        "1": 10,
+        "1": 11,
         "2": 0
       },
       "movedFrom": [
@@ -64,12 +88,16 @@
           -8
         ],
         "1": [
-          2.8201554159636095,
-          2.196760565305359
+          -1.8868170010186147,
+          -9.11075991236011
         ]
       },
-      "coinsCollected": 10,
+      "coinsCollected": 11,
       "seesBaseline": 0,
+      "sounds": 11,
+      "ping": null,
+      "chats": 1,
+      "respawns": 6,
       "errors": []
     },
     "bob": {
@@ -80,15 +108,43 @@
       "memberCount": 2,
       "scores": {
         "0": 0,
-        "1": 9
+        "1": 8
       },
       "movedFrom": [
         6,
         -6
       ],
       "positions": null,
-      "coinsCollected": 9,
+      "coinsCollected": 8,
       "seesBaseline": 2,
+      "sounds": 8,
+      "ping": 17,
+      "chats": 0,
+      "respawns": 1,
+      "errors": []
+    },
+    "bobAfterRefresh": {
+      "role": null,
+      "code": null,
+      "youId": 1,
+      "connected": true,
+      "memberCount": 3,
+      "scores": {
+        "0": 0,
+        "1": 0,
+        "2": 0
+      },
+      "movedFrom": [
+        6,
+        -6
+      ],
+      "positions": null,
+      "coinsCollected": 0,
+      "seesBaseline": 3,
+      "sounds": 0,
+      "ping": null,
+      "chats": 1,
+      "respawns": 0,
       "errors": []
     },
     "cleo": {
@@ -99,7 +155,7 @@
       "memberCount": 3,
       "scores": {
         "0": 0,
-        "1": 10,
+        "1": 11,
         "2": 0
       },
       "movedFrom": [
@@ -109,6 +165,10 @@
       "positions": null,
       "coinsCollected": 0,
       "seesBaseline": 3,
+      "sounds": 0,
+      "ping": null,
+      "chats": 1,
+      "respawns": 0,
       "errors": []
     }
   },

@@ -48,11 +48,13 @@ Code under `packages/net` must stay browser-safe (no node APIs): it runs inside 
 
 ```bash
 npm run sync && npm test && npm run check   # after any change to the package or a game
-npm run test:e2e                            # the real proof: tabs join, move, collect, resync
+npm run test:e2e                            # the real proof: tabs join, move, collect, resync, reconnect
+npm run test:e2e:voice                      # mic synth, pair connect, audio flow, PTT gate, talk relay
+npm run test:load                           # 8-tab soak; LOAD_SOAK_MS=600000 for the 10-minute acceptance
 ```
 
-`test:e2e` launches headless Chromium through the draum checkout (`DRAUM_DIR`, default `../draum`).
-It is the acceptance gate for phases 1–3; treat a red e2e as a stopped release.
+`test:e2e*` and `test:load` launch headless Chromium through the draum checkout (`DRAUM_DIR`,
+default `../draum`). They are the acceptance gates; treat a red gate as a stopped release.
 
 ## Sharp edges
 
@@ -71,6 +73,15 @@ It is the acceptance gate for phases 1–3; treat a red e2e as a stopped release
   form controls need an explicit `pointer-events: auto` in ui.html CSS. And the engine preventDefaults
   bound action keys on window keydown, so typing "Adam" into a name field eats the `a`/`d`: stop
   propagation on `keydown` at every input (see coin-rally `_wireMenu`). Both found live 2026-12-16.
+- **Physics is authority-side truth.** draum ships `CharacterBody3D`, `Area3D` triggers and raycasts;
+  static geometry lives in the shared scene file (identical in every tab — nothing to sync). A
+  client's local overlap/collision result is an action *request* the authority validates, never a
+  truth claim (invariant 1); client-side character movement would be prediction, which v1 excludes.
+- **Hot reload during a live room desyncs roles.** `draum dev` hot-swaps scripts/scenes per tab
+  independently; editing game files while a room is running reloads each tab on its own schedule —
+  an authority-tab reload reboots the whole room (the host tab *is* the room) while client tabs may
+  hot-swap into a stale connection. When testing any flow, restart all tabs; never "fix" this with
+  host migration (explicitly out of scope, PLAN.md D1).
 
 ## Testing style
 

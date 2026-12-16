@@ -1,8 +1,10 @@
 // Level + rules constants shared by the scene (layout) and the game scripts (rules). One source of truth.
-export const SPEED = 6;      // units per second; the authority integrates everyone at this speed
+export const SPEED = 6;      // units per second; top speed everyone integrates at
+export const MOVE = { approach: 18, walk: SPEED, sprint: SPEED, crouch: SPEED * 0.5 }; // controller plugin tuning (friendslop motor model)
 export const FIELD = 19;     // playfield half-size; positions clamp to +/-FIELD
 export const PICKUP = 1.2;   // horizontal pickup radius, checked by the authority only
 export const WIN_SCORE = 10; // coins to win a round
+export const COIN_RESPAWN_MS = 5000; // taken coins return after this, at an authority-chosen spot
 export const SNAP_HZ = 20;
 export const INPUT_HZ = 30;
 

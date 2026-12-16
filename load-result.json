@@ -1,0 +1,188 @@
+{
+  "ok": true,
+  "checks": [
+    [
+      "authority holds the full table (8)",
+      true
+    ],
+    [
+      "every bot converged on the roster",
+      true
+    ],
+    [
+      "the room keeps deciding pickups under load (collected=576)",
+      true
+    ],
+    [
+      "bots keep scoring across rounds",
+      true
+    ],
+    [
+      "every bot measures the round trip",
+      true
+    ],
+    [
+      "no page errors across 8 tabs",
+      true
+    ]
+  ],
+  "tabs": {
+    "ada": {
+      "role": "authority",
+      "connected": true,
+      "memberCount": 8,
+      "youId": null,
+      "scores": {
+        "0": 0,
+        "1": 15,
+        "2": 0,
+        "3": 0,
+        "4": 0,
+        "5": 0,
+        "6": 0,
+        "7": 0
+      },
+      "coinsCollected": 576,
+      "ping": null,
+      "errors": []
+    },
+    "bots": [
+      {
+        "role": null,
+        "connected": true,
+        "memberCount": 8,
+        "youId": 1,
+        "scores": {
+          "0": 0,
+          "1": 15,
+          "2": 0,
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "6": 0,
+          "7": 0
+        },
+        "coinsCollected": 576,
+        "ping": 100,
+        "errors": []
+      },
+      {
+        "role": null,
+        "connected": true,
+        "memberCount": 8,
+        "youId": 2,
+        "scores": {
+          "0": 0,
+          "1": 15,
+          "2": 0,
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "6": 0,
+          "7": 0
+        },
+        "coinsCollected": 573,
+        "ping": 17,
+        "errors": []
+      },
+      {
+        "role": null,
+        "connected": true,
+        "memberCount": 8,
+        "youId": 3,
+        "scores": {
+          "0": 0,
+          "1": 15,
+          "2": 0,
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "6": 0,
+          "7": 0
+        },
+        "coinsCollected": 566,
+        "ping": 17,
+        "errors": []
+      },
+      {
+        "role": null,
+        "connected": true,
+        "memberCount": 8,
+        "youId": 4,
+        "scores": {
+          "0": 0,
+          "1": 15,
+          "2": 0,
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "6": 0,
+          "7": 0
+        },
+        "coinsCollected": 562,
+        "ping": 100,
+        "errors": []
+      },
+      {
+        "role": null,
+        "connected": true,
+        "memberCount": 8,
+        "youId": 5,
+        "scores": {
+          "0": 0,
+          "1": 15,
+          "2": 0,
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "6": 0,
+          "7": 0
+        },
+        "coinsCollected": 556,
+        "ping": 33,
+        "errors": []
+      },
+      {
+        "role": null,
+        "connected": true,
+        "memberCount": 8,
+        "youId": 6,
+        "scores": {
+          "0": 0,
+          "1": 15,
+          "2": 0,
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "6": 0,
+          "7": 0
+        },
+        "coinsCollected": 549,
+        "ping": 17,
+        "errors": []
+      },
+      {
+        "role": null,
+        "connected": true,
+        "memberCount": 8,
+        "youId": 7,
+        "scores": {
+          "0": 0,
+          "1": 15,
+          "2": 0,
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "6": 0,
+          "7": 0
+        },
+        "coinsCollected": 539,
+        "ping": 50,
+        "errors": []
+      }
+    ]
+  },
+  "errors": {},
+  "note": "",
+  "soakMs": 600000
+}

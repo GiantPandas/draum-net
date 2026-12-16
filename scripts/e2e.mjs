@@ -60,7 +60,8 @@ const readDiag = () => {
   return {
     role: d.role, code: d.code, youId: d.youId, connected: d.connected, memberCount: d.memberCount,
     scores: d.scores, movedFrom: d.movedFrom, positions: d.positions ?? null,
-    coinsCollected: d.coinsCollected, seesBaseline: d.seesBaseline, errors: d.errors,
+    coinsCollected: d.coinsCollected, seesBaseline: d.seesBaseline, sounds: d.sounds ?? 0,
+    ping: d.ping ?? null, chats: d.chats ?? 0, respawns: d.respawns ?? 0, errors: d.errors,
   };
 };
 
@@ -99,14 +100,32 @@ try {
     { timeout: 30000 },
   );
   a = await ada.page.evaluate(readDiag);
-  let b = await bob.page.evaluate(readDiag);
+  // wait on Bob's own page rather than racing the mirror: his sound counter proves the local
+  // playSound call fired when the authority's coin event arrived
+  await bob.page.waitForFunction(() => window.__rally?.coinsCollected > 0, { timeout: 10000 });
+  const b = await bob.page.evaluate(readDiag);
   const collectedOk = Object.values(b.scores ?? {}).some((s) => s > 0) && b.coinsCollected > 0;
+
+  // chat: Bob sends one line; the authority stamps + relays it, and Cleo will receive it in her backlog
+  await bob.page.evaluate(() => window.__rallyChat.send('gg well played'));
+  await ada.page.waitForFunction(() => window.__rally?.chats > 0, { timeout: 5000 });
+
+  // respawns: taken coins return at authority-chosen spots a few seconds later
+  await ada.page.waitForFunction(() => window.__rally?.respawns > 0, { timeout: 15000 });
 
   // third peer mid-run: welcome baseline must carry the room that already exists
   const cleo = await open(`join=${ROOM}&name=Cleo&auto=coin`);
   await cleo.page.waitForFunction(() => window.__rally?.connected === true, { timeout: 25000 });
+  await cleo.page.waitForFunction(() => window.__rally?.chats > 0, { timeout: 5000 }); // chat backlog
   const c = await cleo.page.evaluate(readDiag);
   a = await ada.page.evaluate(readDiag);
+
+  // reconnect: Bob's tab refresh must reclaim his seat with the welcome token (same member id)
+  await bob.page.reload({ waitUntil: 'domcontentloaded' });
+  await bob.page.waitForFunction(() => window.draumReady !== undefined, { timeout: 30000 });
+  await bob.page.waitForFunction(() => window.__rally?.connected === true, { timeout: 25000 });
+  const b2 = await bob.page.evaluate(readDiag);
+  log(`Bob refreshed; seat reclaimed as member ${b2.youId} (was ${b.youId})`);
 
   await sleep(2000);
   await ada.page.screenshot({ path: path.join(here, '..', 'e2e-ada.png') });
@@ -120,14 +139,20 @@ try {
     [`Bob moved ${moved.toFixed(2)}u from his spawn under authority integration`, moved > 1.5],
     [`authority decided a coin pickup (scores: ${JSON.stringify(a.scores)})`, Object.values(a.scores).some((s) => s > 0)],
     [`Bob mirrors the collection (coinsCollected=${b.coinsCollected})`, collectedOk],
+    [`Bob played the pickup sound locally (sounds=${b.sounds})`, b.sounds >= 1],
+    [`Bob measures the round trip (${b.ping} ms)`, typeof b.ping === 'number' && b.ping >= 0],
+    [`authority routed Bob's chat and echoed it locally`, a.chats >= 1],
+    [`Cleo received the chat backlog on join (${c.chats} lines)`, c.chats >= 1],
+    [`authority respawned collected coins at chosen spots (${a.respawns})`, a.respawns >= 1],
     [`third peer got a welcome baseline (${c.seesBaseline} players before him)`, c.seesBaseline >= 2],
     [`authority now holds 3 members`, a.memberCount === 3],
+    [`Bob reclaimed his seat after a refresh (youId ${b.youId} -> ${b2.youId})`, b2.connected === true && b2.youId === b.youId],
     [`no page errors on Ada`, real(ada.errors).length === 0],
     [`no page errors on Bob`, real(bob.errors).length === 0],
     [`no page errors on Cleo`, real(cleo.errors).length === 0],
   ];
   verdict.ok = verdict.checks.every(([, pass]) => pass);
-  verdict.tabs = { ada: a, bob: b, cleo: c };
+  verdict.tabs = { ada: a, bob: b, bobAfterRefresh: b2, cleo: c };
   verdict.errors = { ada: ada.errors.slice(0, 10), bob: bob.errors.slice(0, 10), cleo: cleo.errors.slice(0, 10) };
 } catch (e) {
   verdict.note = String(e?.stack ?? e?.message ?? e);

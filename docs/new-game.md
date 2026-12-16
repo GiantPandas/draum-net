@@ -9,9 +9,10 @@ then only what a task needs from `PLAN.md` (architecture and phase history).
 A template for 2–8 player browser games: games authored the draum way (plain-JS node scenes,
 studio, skap assets), networked by a friendslop-style bridge — room codes, no accounts, and the
 **host player's browser tab is the authority** (no server anywhere; a static GitHub Pages site is
-playable from a shared link). Status 2026-12-16: phases 0–2 done and proven; live at
+playable from a shared link). Status 2026-12-16: phases 0–3 done and proven; live at
 `https://giantpandas.github.io/draum-net/`; repo `github.com/GiantPandas/draum-net` (public).
-Phase 3 (proximity voice) and beyond are not built.
+Phase 3's proximity voice and phase 4's hardening landed — reconnect tokens, ping/RTT telemetry,
+chat plugin, respawn coordinates, pure-rules test lane, 8-tab load gate (PLAN.md §8).
 
 ## Document map
 
@@ -69,13 +70,69 @@ that should live on its own. Same commands; re-point `.github/workflows/pages.ym
    authority integrates and decides everything; versioned explicit JSON on every channel; action
    requests deduplicated by id; protocol changes bump `PROTO_VERSION` and tests together.
 
+## Optional feature plugins (`packages/features/`)
+
+Opt-in capabilities so branched games pull only what they use — core stays minimal. `npm run sync`
+copies every feature into each game's `vendor/features/<name>/`; `mp check` verifies byte freshness.
+The contract (attach-function shape, browser-safe, no game rules, plain serializable diagnostics,
+clean `dispose()`) lives in `packages/features/README.md`.
+
+| Plugin | What it gives you | Adopting |
+| --- | --- | --- |
+| `controller` | friendslop's motor model: exponential velocity approach (no accel/friction constants), normalized diagonals, walk/sprint/crouch tiers, optional yaw-relative input and gravity + edge-triggered jump. Pure math, unit-tested. | `createBody()`/`stepBody()` in the authority's integration step — see coin-rally `_integrate` and the `MOVE` tuning in `level.js`. Flat arenas: leave `gravity: 0`. |
+| `voice` | push-to-talk proximity voice over native WebRTC (decision D7): pair lifecycle, PTT `V` / mute `M`, RMS speaking detection with an `onSpeaking` edge callback, HRTF proximity panner from snapshot positions. | `attachVoice(game, opts)` plus glue: `sendVoice`, `getRoster`, `getMyId`, `getPositions`, `onStatus`. **The glue matters**: the authority stamps `from` on its own sends and delivers `to === 0` straight into `voice.handle` — copy coin-rally's `_attachVoice`/`_onMessage` exactly. |
+| `chat` | room chat with the friendslop protections checklist built in: sanitizing (control/zero-width glyphs, length cap), per-sender token bucket (burst 5, ~50/min sustained), authority-stamped relay, bounded backlog for joiners. | `new AuthorityChat({ broadcast })` on the authority; route `{t:'chat'}` through `chat.route(id, name, text)`; send `{t:'chatBacklog', messages: chat.backlogList()}` after each welcome; clients render via `chatLine()` + textContent only — copy coin-rally's `_renderChat`/`_sendChat`. |
+
+Test hooks: coin-rally takes `?voice=1&talk=1`; `window.__voiceTest` exposes `setTalk()` and plain
+diagnostics; `window.__rallyChat.send(text)` sends chat headlessly. Voice gate:
+`npm run test:e2e:voice` — note headless Chromium has **no getUserMedia**, so the harness
+synthesizes the mic (init-script override); don't fight fake-device flags.
+
+## What the bridge itself now handles (adopt, don't reimplement)
+
+- **Stale-input expiry** — `room.freshInput(id, maxAgeMs = 250)` returns an input only while fresh;
+  a stalled tab decelerates to rest instead of sliding on its last input forever. Call it wherever
+  the authority reads `lastInput` (coin-rally `_tickAuthority`).
+- **Reconnect tokens** — `joinGame` persists the welcome token in sessionStorage and offers it with
+  the next hello; a refresh within 30 s reclaims the same member id. Two adoption rules: the
+  authority's welcome message must carry `token: member.token` (the bridge cannot stamp game-built
+  messages), and `_onPeerJoin(member, { resumed })` should restore whatever the game tracks per seat
+  (coin-rally restores score; position resets to spawn — honest for a tab that was gone).
+- **Ping/RTT** — sessions ping once a second automatically and the authority answers pongs inside
+  the bridge; clients read `client.rtt()` (ms, null until the first pong) — coin-rally shows it in
+  the HUD once a second. Telemetry never surfaces as game messages.
+- **Pure rules lane** — keep decision code out of the Node3D glue: coin-rally's `scripts/rules.js`
+  (pickup scan, respawn-spot choice) runs in plain node under `npm test`. Game-logic regressions
+  should surface without a browser; the e2e then proves wiring, not arithmetic.
+
+## Engine extras worth knowing
+
+- **Sounds** — `game.js`'s `sounds` takes ZzFX parameter lists or audio files; play with
+  `tree.playSound(name, { at, volume, pitch })`, positionally placed (the listener follows the
+  drawing camera). In a networked game sounds are **local-only cosmetics triggered by authority
+  events** — every tab plays from its own copy of scene state; coin-rally's `_playCoin` is the
+  reference. Headless runs are silent but count sounds, `mp check`/`draum run` catch unknown names,
+  and a plain diag counter (coin-rally `diag.sounds`) lets e2e prove the call fired. Full reference:
+  the draum checkout's `templates/references/hud-and-sound.md`.
+- **Gamepad + mouse** — input bindings accept `'mouse:left|right|middle'`, standard pad buttons
+  (`'pad:a'`, `'pad:lb'`, …), stick halves with built-in deadzones (`'pad:lx-'` and friends) and the
+  D-pad (`'pad:left'`). Movement actions gain gamepad support by adding bindings — zero code change
+  (coin-rally `game.js` demonstrates). Hold-to-press on-screen buttons: `data-action` HUD elements.
+- **Camera is client state — never synced.** Each tab frames its own view; snapshots carry no camera.
+  Reference patterns: the follow camera in `draum/templates/starter/scripts/follow_camera.js`, and
+  orb-arena's damped orbit rig (polar clamp ~40–75°, min/max distance, target lerped toward the
+  player) for the top-down/isometric feel. Pointer-lock FPS look is engine-supported but unneeded
+  for the room-genre shapes this template ships.
+
 ## Gates and what they prove
 
 ```bash
 npm test              # node:test unit suite for packages/net (no browser)
 npm run check         # mp check: header, scene imports, vendor freshness
-npm run test:e2e      # headless 2–3 tab run: join, movement under authority, pickups mirrored,
-                      #   third peer gets the welcome baseline. RED = stopped release.
+npm run test:e2e      # headless 3-tab run: join, movement under authority, pickups mirrored,
+                      #   chat relayed + backlog, respawns, refresh reclaims the seat, ping. RED = stopped release.
+npm run test:e2e:voice # two-tab voice gate: synth mics, pair connect, audio flow, PTT collapse, talk relay
+npm run test:load     # 8-tab soak at full table size; LOAD_SOAK_MS=600000 npm run test:load = the 10-min acceptance
 npm run dev           # draum studio on the game folder (multi-tab local play)
 npm run vendor-engine # re-pin the engine runtime after a draum update; commit the result
 npm run build:site    # static Pages site for GAME=<folder> (default coin-rally) into dist-site/

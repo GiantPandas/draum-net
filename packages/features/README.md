@@ -1,0 +1,55 @@
+# Feature plugins
+
+Optional capabilities that wire into a game's net glue without touching the core bridge or each
+other. The core (`packages/net`) stays minimal and generic; everything beyond membership, routing
+and encoding lives here — games import **only what they use**, so unused plugins are pure disk.
+
+## The contract
+
+A feature is a folder with an `index.js` exporting one attach function:
+
+```js
+// packages/features/<name>/index.js
+export function attach<Name>(game, opts) {
+  // game: the game's net-glue object (role, code, members, host/client handles, positions…)
+  // opts: feature-specific options from the game
+  return { diag, dispose }; // plain-object diagnostics + teardown
+}
+```
+
+Rules (same invariants as the core, AGENTS.md):
+
+1. **Browser-safe** — no node APIs; runs inside a game tab.
+2. **No game rules** — a feature never decides scores, wins or pickups; it transports capability
+   (voice audio, controller movement) and reports through plain diagnostics.
+3. **Inputs, not positions** — anything a feature sends over the wire follows the same
+   authority-first validation as game messages (versioned via the core protocol helpers).
+4. **Plain diagnostics** — `diag` must be serializable; harnesses read it through `page.evaluate`.
+5. **Dispose cleanly** — closing connections/timers so a room teardown leaks nothing.
+6. **Callbacks live on both sides** — opts may override, but the documented default is the game
+   object (`game.onStatus`, …): a callback that never fires is invisible unless a gate asserts it
+   (PLAN.md phase-3 bug 4: voice status sat silently dead until the talk-relay gate caught it).
+
+## Using one in a game
+
+```js
+import { attachVoice } from '../vendor/features/voice/index.js';
+// in the net glue, once the room handle exists:
+this.voice = attachVoice(this, { pttKey: 'KeyV', range: 12 });
+```
+
+`npm run sync` copies every feature folder into each game's `vendor/features/`; `mp check` verifies
+byte-freshness. The feature imports whatever core API it needs from `../../net/src/index.js`
+resolved relatively inside vendor (`../net/index.js` after sync).
+
+## Existing and planned features
+
+| Feature | What it adds | Status |
+| --- | --- | --- |
+| `voice` | push-to-talk proximity voice over native WebRTC: pair lifecycle, mic gating, PTT/mute, RMS speaking edges, HRTF gain by distance | landed — gate green (`test:e2e:voice`) |
+| `controller` | friendslop motor model (exponential velocity approach, tiers, gravity/jump) for authority integration; pure math | landed — unit-tested |
+| `chat` | sanitized, rate-limited, sender-stamped room chat with a bounded join backlog (`AuthorityChat`, not an attach function — the game owns the wire) | landed — gate green (`test:e2e`) |
+
+Reconnect tokens, ping/RTT and stale-input expiry are **core bridge** behavior (packages/net), not
+plugins — safety applies to every game. Remaining ideas: particles-as-events on authority coordinates,
+HUD store pattern (Mavon ports that earn their place).

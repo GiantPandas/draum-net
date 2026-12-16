@@ -52,6 +52,31 @@ for (const game of fs.readdirSync(gamesDir, { withFileTypes: true })) {
   if (!fs.existsSync(path.join(dir, 'vendor', 'peerjs.esm.js'))) {
     problems.push(`${game.name}: vendor/peerjs.esm.js missing — run npm run sync`);
   }
+
+  // feature plugins: every packages/features/* must be byte-identical in the game's vendor/
+  const featuresSrc = path.join(root, 'packages', 'features');
+  if (fs.existsSync(featuresSrc)) {
+    for (const feature of fs.readdirSync(featuresSrc, { withFileTypes: true })) {
+      if (!feature.isDirectory()) continue;
+      const srcDir = path.join(featuresSrc, feature.name);
+      const vendorDir = path.join(dir, 'vendor', 'features', feature.name);
+      const walk = (d, rel) => {
+        for (const entry of fs.readdirSync(d, { withFileTypes: true })) {
+          const r = rel ? `${rel}/${entry.name}` : entry.name;
+          if (entry.isDirectory()) walk(path.join(d, entry.name), r);
+          else {
+            const a = path.join(d, entry.name);
+            const b = path.join(vendorDir, r);
+            if (!fs.existsSync(b)) problems.push(`${game.name}: vendor/features/${r} missing — run npm run sync`);
+            else if (!fs.readFileSync(a).equals(fs.readFileSync(b))) {
+              problems.push(`${game.name}: vendor/features/${r} stale — run npm run sync`);
+            }
+          }
+        }
+      };
+      walk(srcDir, '');
+    }
+  }
   notes.push(`${game.name}: ${gameHeader?.name ?? game.name} checked`);
 }
 
