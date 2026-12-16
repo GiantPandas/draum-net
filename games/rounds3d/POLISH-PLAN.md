@@ -5,6 +5,26 @@ Rules that shape every item here: VFX are **local cosmetics** (never synced stat
 position an FX needs on a client comes from an authoritative snapshot row or broadcast event, and the
 gates (`npm run check`, `npm run test:e2e:rounds`) stay green per commit.
 
+## L. Multiple arenas — [x] done (6 levels, host-picked)
+
+Player ask: "a few more levels". Layout lives in `scripts/levels.js` as pure data — island, satellites,
+pillars, spawn ring per level; `level.js` exposes the live footprint as bindings (`ISLAND`/`SATS`/
+`PILLARS`/`SPAWNS`) that `setActiveLevel(id)` swaps.
+
+- [x] 6 arenas: The Ring (original), Crossfire (compass sats), The Maze (lane walls, no sats),
+      Highlands (throne + far platforms), Fortress (wide keep, corner bastions), Quarry (rim cover ring)
+      — every spawn ring verified against pillar boxes + player radius; jump gaps ≤ 4.5u everywhere
+- [x] Scene builds EVERY variant once under the `arena` group, hidden except the active one; swapping
+      is visibility + `setActiveLevel`, driven by ONE additive snapshot scalar (`lv`) — no per-node
+      layout sync, all tabs derive identical geometry from identical data (invariant 5)
+- [x] Host menu arena picker + `?level=` URL param + localStorage persistence alongside wins/offers;
+      clients adopt `lv` with the same clamp-on-receipt discipline as match settings
+- [x] e2e: sandbox boots on `?level=quarry` (non-default proves the swap end-to-end), authority and
+      client mirror the same `lv` value
+- [ ] Arena-specific card interactions or hazards (moving platforms, portals) — that's sim territory,
+      its own design pass; today every level is pure walkable-jump-cover geometry the sim already speaks
+- [ ] Per-level ambience (sky/fog tint per arena id) — cosmetic, cheap, wants a playtest look first
+
 ## K. Card expansion batch — [x] done (pool 13 → 27)
 
 Player ask: "lots and lots of cards" — roster cross-surveyed from ROUNDS-cardmod/INSPIRATION.md

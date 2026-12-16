@@ -82,7 +82,7 @@ const readDiag = () => {
     phase: d.phase, roundN: d.roundN, wins: d.wins, hp: d.hp, builds: d.builds, kills: d.kills,
     bulletsFired: d.bulletsFired, maxBulletsSeen: d.maxBulletsSeen, seesBaseline: d.seesBaseline,
     caught: d.caught ?? 0, blocks: d.blocks ?? 0, reloads: d.reloads ?? 0, lastJoinPhase: d.lastJoinPhase ?? null,
-    wn: d.wn ?? null, of: d.of ?? null,
+    wn: d.wn ?? null, of: d.of ?? null, lv: d.lv ?? null,
     movedFrom: d.movedFrom, positions: d.positions ?? null, spect: d.spect, talkers: d.talkers, cos: d.cos, bucks: d.bucks,
     warpMax: d.warpMax, interpMax: d.interpMax ?? 0, movedPath: d.movedPath ?? {},
     sandbox: d.sandbox === true, dummies: d.dummies ?? 0,
@@ -224,7 +224,8 @@ try {
   // panel grants cards instantly (authority-local — no wire involved). auto=fight makes the sandbox
   // player a bot that fights the dummies — sustained combat longer than one magazine, so the reload
   // cycle is proven where the fight leg's short rounds cannot reach it.
-  const sandbox = await open('sandbox=1&auto=fight&name=Tester');
+  // arena param swaps the whole level (geometry + physics bindings) — prove a non-default one here
+  const sandbox = await open('sandbox=1&auto=fight&level=quarry&name=Tester');
   await sandbox.page.waitForFunction(() => window.__rounds3d?.phase === 'round' && (window.__rounds3d?.dummies ?? 0) >= 4, { timeout: 25000 });
   await sandbox.page.evaluate(() => document.querySelector('#scards button')?.click());
   // grant one card from the expanded pool through its data-card handle — proves every new entry is
@@ -256,6 +257,8 @@ try {
     [`authority now holds 3 members`, a.memberCount === 3],
     // match settings ride every snapshot (additive): clients mirror the host's first-to and offer count
     [`clients mirror the match settings (first to ${a.wn}, ${a.of} offers)`, b.wn === a.wn && b.of === a.of],
+    // arena: one scalar swaps geometry + physics in lockstep — clients render the authority's level
+    [`authority runs level '${a.lv}', Bob mirrors it`, a.lv !== null && b.lv === a.lv],
     // late-join seating is decided authority-side AT JOIN (round/end/draft → spectator, intro/lobby
     // → seated player for the coming round). Which branch fires depends on fight tempo, so the gate
     // proves the mirroring: Cleo's tab must agree with the authority's recorded join-phase decision.
@@ -276,6 +279,7 @@ try {
     [`test range boots into a fight with dummies (${s.dummies} on ${s.memberCount} members)`, s.sandbox === true && s.dummies >= 4 && s.memberCount >= 5 && s.phase === 'round'],
     [`sandbox card grants apply instantly (${JSON.stringify(s.builds)})`, Object.values(s.builds ?? {}).some((x) => (x?.length ?? 0) > 0)],
     [`the expanded pool's grant path works (moonboots in build)`, (s.builds?.[0] ?? []).includes('moonboots')],
+    [`?level= swapped the sandbox arena to quarry ('${s.lv}')`, s.lv === 'quarry'],
     // faces: every pool card renders a chip in the sandbox panel; clients render full card faces on offers
     [`every pool card renders a face chip (${chips})`, chips >= 27],
     [`draft overlays render full card faces (${bobFaces} svg on Bob's tab)`, bobFaces >= 1],

@@ -4,7 +4,10 @@ import { BulletView } from '../scripts/bullet_view.js';
 import { RoundsGame } from '../scripts/rounds_game.js';
 import { Decor } from '../scripts/decor.js';
 import { Vfx } from '../vendor/features/vfx/index.js'; // upstream plugin — lifted from this game's rig
-import { ISLAND, SATS, PILLARS, SPAWNS, SLOT_COLORS, MAX_BULLETS, WEAPON, CAM_DIST, CAM_HEIGHT } from '../scripts/level.js';
+import { LEVELS } from '../scripts/levels.js';
+// SPAWNS is a live binding now (the arena can swap mid-session) — the rig pool pre-places on the
+// default level's slots; scripts move rigs to live spawns at runtime anyway.
+import { SPAWNS, SLOT_COLORS, MAX_BULLETS, WEAPON, CAM_DIST, CAM_HEIGHT } from '../scripts/level.js';
 
 // The arena is the same file in every tab, so layout agrees everywhere without sync. Player slots and
 // the bullet pool are pre-placed and hidden; rooms are bounded by the scene (AGENTS.md invariant 5).
@@ -27,33 +30,31 @@ export default node(Node3D, { name: 'Main' }, [
   // on the engine's fixed 2048 map, fine for these stylized shapes.
   node(DirectionalLight3D, { energy: 2.6, shadowRange: 50 }),
 
-  // The floating island: textured grassy disc with a faceted rocky underside; walkable top at y = 0.
-  node(Node3D, { name: 'Island' }, [
-    node(MeshInstance3D, { mesh: { shape: 'cylinder', radius: ISLAND.r, height: 1.6 }, position: [0, -0.8, 0], material: GRASS }),
-    node(MeshInstance3D, { mesh: { shape: 'cone', radius: ISLAND.r * 0.72, height: 9, segments: 10 }, position: [0, -6.1, 0], rotation: [Math.PI, 0, 0], material: ROCK }),
-    // rim curb: reads the arena edge at a glance — the ring-out boundary is now visible, not implied
-    node(MeshInstance3D, { name: 'IslandRim', mesh: { shape: 'torus', radius: ISLAND.r - 0.15, tube: 0.3, segments: 64 }, position: [0, 0.02, 0], material: STONE }),
+  // Arena variants: EVERY level exists in the scene once, hidden except the active one. The game
+  // swaps visibility off the snapshot's `lv` scalar and calls setActiveLevel — same data in every
+  // tab, so layout is shared truth without per-node sync (AGENTS.md invariant 5).
+  ...LEVELS.map((lv) => node(Node3D, { name: `Arena_${lv.id}`, groups: ['arena'], visible: lv.id === 'ring' }, [
+    // the island: textured grassy disc with a faceted rocky underside; walkable top at y = 0
+    node(MeshInstance3D, { mesh: { shape: 'cylinder', radius: lv.island.r, height: 1.6 }, position: [lv.island.x, -0.8, lv.island.z], material: GRASS }),
+    node(MeshInstance3D, { mesh: { shape: 'cone', radius: lv.island.r * 0.72, height: 9, segments: 10 }, position: [lv.island.x, -6.1, lv.island.z], rotation: [Math.PI, 0, 0], material: ROCK }),
+    // rim curb: reads the arena edge at a glance — the ring-out boundary is visible, not implied
+    node(MeshInstance3D, { mesh: { shape: 'torus', radius: lv.island.r - 0.15, tube: 0.3, segments: 64 }, position: [lv.island.x, 0.02, lv.island.z], material: STONE }),
     // spawn pads: each slot's colour on the ground so players find their bodies fast
-    ...SPAWNS.map((spawn, i) =>
-      node(MeshInstance3D, { name: `Pad${i + 1}`, mesh: { shape: 'cylinder', radius: 0.85, height: 0.06 }, position: [spawn[0], 0.01, spawn[1]], material: { color: PLAYER_COLORS[i % PLAYER_COLORS.length], roughness: 0.7 } })),
-  ]),
-
-  // Satellite platforms: reachable only by jumping the 4u gaps — miss and it's a ring-out.
-  ...SATS.map((s, i) =>
-    node(Node3D, { name: `Sat${i + 1}` }, [
+    ...lv.spawns.map((spawn, i) =>
+      node(MeshInstance3D, { mesh: { shape: 'cylinder', radius: 0.85, height: 0.06 }, position: [spawn[0], 0.01, spawn[1]], material: { color: PLAYER_COLORS[i % PLAYER_COLORS.length], roughness: 0.7 } })),
+    // satellites: reachable only by jumping the gap — miss and it's a ring-out
+    ...lv.sats.map((s) => node(Node3D, {}, [
       node(MeshInstance3D, { mesh: { shape: 'cylinder', radius: s.r, height: 1.2 }, position: [s.x, -0.6, s.z], material: GRASS_SAT }),
       node(MeshInstance3D, { mesh: { shape: 'cone', radius: s.r * 0.7, height: 3.5, segments: 8 }, position: [s.x, -2.95, s.z], rotation: [Math.PI, 0, 0], material: ROCK }),
       node(MeshInstance3D, { mesh: { shape: 'torus', radius: s.r - 0.12, tube: 0.22, segments: 48 }, position: [s.x, 0.02, s.z], material: STONE }),
     ])),
-
-  // Ricochet pillars: solid boxes bullets bounce off; too tall to jump over. Stone with a plinth and
-  // cap so they read as built cover rather than floating crates.
-  ...PILLARS.map((p, i) =>
-    node(Node3D, { name: `Pillar${i + 1}` }, [
+    // pillars: solid boxes bullets bounce off; too tall to jump over — cover, not platforms
+    ...lv.pillars.map((p) => node(Node3D, {}, [
       node(MeshInstance3D, { mesh: { shape: 'box', size: [p.hw * 2, p.h, p.hd * 2] }, position: [p.x, p.h / 2, p.z], material: { map: 'textures/stone.png', repeat: [1, 2], roughness: 0.8 } }),
       node(MeshInstance3D, { mesh: { shape: 'box', size: [p.hw * 2 + 0.34, 0.3, p.hd * 2 + 0.34] }, position: [p.x, p.h - 0.15, p.z], material: { color: '#b9c1cd', roughness: 0.7 } }),
       node(MeshInstance3D, { mesh: { shape: 'box', size: [p.hw * 2 + 0.34, 0.36, p.hd * 2 + 0.34] }, position: [p.x, 0.18, p.z], material: { color: '#7d8695', roughness: 0.8 } }),
     ])),
+  ])),
 
   // Ambient drift below the island + pooled combat VFX (both purely local cosmetics — never synced)
   node(Decor, { name: 'Decor' }),

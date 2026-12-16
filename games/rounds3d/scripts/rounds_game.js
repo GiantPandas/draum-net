@@ -7,8 +7,9 @@ import {
   SPEED, GRAV, JUMP_V, PLAYER_R, PLAYER_H, GUN_Y, AIM_PLANE_Y, KILL_Y, HP, WEAPON,
   ROUND_TIME, WINS_NEEDED, OFFERS_DEFAULT, INTRO_TIME, END_TIME, DRAFT_TIME, MATCH_RESET, SUDDEN_DPS, SOLO_WAIT,
   POISON_DPS, POISON_TIME, EXPLODE_R, HOMING_TIME, HOMING_TURN, BLOCK, angleDelta,
-  SNAP_HZ, INPUT_HZ, MAX_BULLETS, CAM_DIST, CAM_HEIGHT, CAM_SPEED, SPAWNS, slotColor, onIsland, resolvePillars, pillarNormal,
+  SNAP_HZ, INPUT_HZ, MAX_BULLETS, CAM_DIST, CAM_HEIGHT, CAM_SPEED, SPAWNS, slotColor, onIsland, resolvePillars, pillarNormal, setActiveLevel,
 } from './level.js';
+import { LEVELS, levelById } from './levels.js';
 import { CARD_POOL, computeStats } from './cards.js';
 import { cardArt, cardChip } from './card_face.js';
 import { kindColor } from './bullet_view.js';
@@ -96,7 +97,7 @@ export class RoundsGame extends Node3D {
     this.diag = {
       role: null, code: null, youId: null, connected: false, memberCount: 0,
       phase: 'menu', roundN: 0, wins: {}, hp: {}, builds: {}, kills: 0,
-      bulletsFired: 0, maxBulletsSeen: 0, seesBaseline: 0, movedFrom: null, positions: null, caught: 0, blocks: 0, reloads: 0, lastJoinPhase: null, wn: null, of: null,
+      bulletsFired: 0, maxBulletsSeen: 0, seesBaseline: 0, movedFrom: null, positions: null, caught: 0, blocks: 0, reloads: 0, lastJoinPhase: null, wn: null, of: null, lv: null,
       spect: null, pickAckOk: 0, pickAckNo: 0, rigsBuilt: 0, rigsFailed: 0, rigsLastError: null, talkers: {}, cos: {}, bucks: 0, warpMax: 0, interpMax: 0, movedPath: {}, sandbox: false, dummies: 0, errors: this.errors,
     };
     window.__rounds3d = this.diag;
@@ -117,11 +118,17 @@ export class RoundsGame extends Node3D {
     this.cfg = {
       wins: cfgNum(params.get('wins') ?? savedCfg?.wins, WINS_NEEDED, 1, 10),
       offers: cfgNum(params.get('offers') ?? savedCfg?.offers, OFFERS_DEFAULT, 1, 6),
+      level: levelById(params.get('level') ?? savedCfg?.level).id, // unknown ids fall back to the first level
     };
     this.diag.wn = this.cfg.wins;
     this.diag.of = this.cfg.offers;
     this.sandbox = false; // test range: solo authority, dummy targets, instant cards, no round flow
     window.__testDraft = null; // set in _sandboxStart: render real card faces without a live draft
+    // arena: this tab starts on the Ring (the scene's default variant); the authority's pick applies
+    // immediately and clients adopt it from the snapshot `lv` scalar — same data, same swap everywhere
+    this.arenaNodes = this.tree.getNodesInGroup('arena') ?? [];
+    this._arenaId = null;
+    this._applyArena(this.cfg.level);
     this.canvas = document.querySelector('canvas');
     // RMB is the block button: never let the browser menu steal it mid-duel
     this.canvas?.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -213,6 +220,16 @@ export class RoundsGame extends Node3D {
     } catch (e) {
       if (this.errors.length < 8) this.errors.push(`tick: ${e?.message ?? e}`);
     }
+  }
+
+  /** Swap the live arena: physics bindings + scene visibility, both from the shared level data —
+   *  one scalar crosses the wire (`lv`), no per-node sync (invariant 5). Unknown ids degrade to the
+   *  first level identically in every tab. */
+  _applyArena(id) {
+    const lv = setActiveLevel(id);
+    this._arenaId = lv.id;
+    for (const n of this.arenaNodes) n.visible = n.name === `Arena_${lv.id}`;
+    this.diag.lv = lv.id;
   }
 
   // ---- local cosmetics: the orbit camera (each tab turns its own view; nothing is networked) ----
@@ -1241,6 +1258,7 @@ export class RoundsGame extends Node3D {
       t: 'snap', seq: ++this.snapSeq, ph: this.phase, n: this.roundN,
       tm: R2(Math.max(0, this.phase === 'round' ? this.roundT : this.phaseT)), sd: this.sudden,
       wn: this.cfg.wins, of: this.cfg.offers, // match settings ride every snapshot (additive): late joiners learn the rules
+      lv: this._arenaId ?? 'ring',            // active arena id — clients swap geometry + physics off this one scalar
       players, bullets,
     });
     // the authority never receives its own broadcasts: drive the host tab's HUD from the same state
@@ -1316,11 +1334,13 @@ export class RoundsGame extends Node3D {
       // match settings mirror: clamped again on receipt — defence in depth, same discipline as cosmetics
       if (Number.isFinite(msg.wn) || Number.isFinite(msg.of)) {
         const clamp = (v, dflt, lo, hi) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : dflt);
-        this.cfg = { wins: clamp(msg.wn, WINS_NEEDED, 1, 10), offers: clamp(msg.of, OFFERS_DEFAULT, 1, 6) };
+        this.cfg = { ...this.cfg, wins: clamp(msg.wn, WINS_NEEDED, 1, 10), offers: clamp(msg.of, OFFERS_DEFAULT, 1, 6) };
         this.diag.wn = this.cfg.wins;
         this.diag.of = this.cfg.offers;
         this._cfgHint();
       }
+      // arena swap: one scalar, same data — geometry visibility + physics bindings move together
+      if (typeof msg.lv === 'string' && msg.lv !== this._arenaId) this._applyArena(msg.lv);
       if (msg.bullets && msg.bullets.length > this.diag.maxBulletsSeen) this.diag.maxBulletsSeen = msg.bullets.length;
       for (const p of msg.players) this._applySnapPlayer(p, false);
       this._respawnSnap = false; // consumed: only the ONE snapshot after round_start snaps to spawns
@@ -1708,13 +1728,25 @@ export class RoundsGame extends Node3D {
     const setOffers = $('setOffers');
     if (setWins) setWins.value = this.cfg.wins;
     if (setOffers) setOffers.value = this.cfg.offers;
+    // arena picker: every level in the data, named and described; the host's choice rules the room
+    const arenaSel = $('setArena');
+    if (arenaSel) {
+      for (const lv of LEVELS) {
+        const opt = document.createElement('option');
+        opt.value = lv.id;
+        opt.textContent = lv.name;
+        opt.title = lv.desc;
+        arenaSel.append(opt);
+      }
+      arenaSel.value = this.cfg.level;
+    }
     for (const el of [setWins, setOffers]) el?.addEventListener('keydown', (e) => e.stopPropagation());
     const readCfg = () => {
       const num = (el, dflt, lo, hi) => {
         const n = Math.round(Number(el?.value));
         return el && Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt;
       };
-      this.cfg = { wins: num(setWins, WINS_NEEDED, 1, 10), offers: num(setOffers, OFFERS_DEFAULT, 1, 6) };
+      this.cfg = { ...this.cfg, wins: num(setWins, WINS_NEEDED, 1, 10), offers: num(setOffers, OFFERS_DEFAULT, 1, 6), level: levelById(arenaSel?.value).id };
       try { localStorage.setItem('rounds3d_cfg', JSON.stringify(this.cfg)); } catch { /* private mode */ }
       this.diag.wn = this.cfg.wins;
       this.diag.of = this.cfg.offers;

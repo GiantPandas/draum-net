@@ -2,6 +2,8 @@
 // Arena: a floating circular island with three jump-only satellite platforms, two ricochet pillars,
 // open edges — knockback or a missed jump means a fall death (ring-out).
 
+import { LEVELS, levelById } from './levels.js';
+
 export const SPEED = 8;        // units per second ground speed; the authority integrates everyone
 export const GRAV = -25;       // m/s², negative is down (engine-style sign)
 export const JUMP_V = 9.5;     // jump launch velocity; apex ≈ 1.8u, airtime ≈ 0.76s — clears the 4u gaps
@@ -70,25 +72,26 @@ export const CAM_DIST = 34;
 export const CAM_HEIGHT = 24;
 export const CAM_SPEED = 2.4;    // rad/s while Q or E is held
 
-// Arena footprint. Everything is walkable ground at y=0 inside these circles.
-export const ISLAND = { x: 0, z: 0, r: 12 };
-export const SATS = [
-  { x: 16.9, z: 9.75, r: 3.5 },
-  { x: -16.9, z: 9.75, r: 3.5 },
-  { x: 0, z: -19.5, r: 3.5 },
-];
+// Arena footprint. Everything is walkable ground at y=0 inside these circles. The live arena is a
+// BINDING (let, not const): the scene builds every level from levels.js as a hidden variant group,
+// and the authority swaps one by broadcasting its id (snapshot scalar `lv`, additive) — each tab runs
+// setActiveLevel off the same data, so layout never syncs per-node (shared truth, invariant 5).
 
-// Solid pillars on the main island: tall enough that jumps cannot clear them, box colliders bullets bounce off.
-export const PILLARS = [
-  { x: 7.5, z: -6, hw: 0.9, hd: 0.9, h: 4.5 },
-  { x: -9, z: 6, hw: 0.9, hd: 0.9, h: 4.5 },
-];
+let active = LEVELS[0];
+export let ISLAND = active.island; // main walkable circle
+export let SATS = active.sats;     // jump-only satellites
+export let PILLARS = active.pillars; // solid boxes: bullets bounce, players push out (below h)
+export let SPAWNS = active.spawns;   // ring slots; ids map modulo the list length
 
-// Spawn slots on a ring of the main island (ids map to slots modulo the list length).
-export const SPAWNS = [
-  [7.86, 3.25], [3.25, 7.86], [-3.25, 7.86], [-7.86, 3.25],
-  [-7.86, -3.25], [-3.25, -7.86], [3.25, -7.86], [7.86, -3.25],
-];
+/** Swap the live arena bindings to level `id` (unknown ids fall back to the first level). */
+export function setActiveLevel(id) {
+  active = levelById(id);
+  ISLAND = active.island;
+  SATS = active.sats;
+  PILLARS = active.pillars;
+  SPAWNS = active.spawns;
+  return active;
+}
 
 // Slot colors — the scene paints rigs and spawn pads with these; scripts tint VFX (death bursts)
 // from the same table so a client can render its own effects without any synced color state.

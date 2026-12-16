@@ -15,7 +15,7 @@ anything: it lists the multiplayer invariants that keep authority honest.
 | `packages/net/` | The bridge: protocol, PeerJS transport, room/authority session logic, reconnect tokens, ping/RTT (plain ESM, no build step) |
 | `packages/features/` | opt-in plugins: `voice`, `controller`, `chat` — games import only what they use |
 | `packages/cli/` | `mp check` and friends |
-| `games/rounds3d/` | **The game**: isometric arena shooter — elimination rounds, losers draft cards, first to 3 wins the match |
+| `games/rounds3d/` | **The game**: isometric arena shooter — elimination rounds, losers draft cards (27-card pool with painted faces), first to N wins across 6 arenas; host picks arena, rounds-to-win and offers per pick (`?level=`, `?wins=`, `?offers=`) |
 | `games/coin-rally/` | The template's demo game: reference shape and e2e fixture |
 | `scripts/sync-vendor.mjs` | Copies `packages/net` + the PeerJS bundle into each game's `vendor/` (draum serves game folders; bare imports don't reach npm) |
 | `spike/` | The phase-0 proof (two tabs, one authority) — kept as reference and regression harness |
