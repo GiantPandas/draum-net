@@ -1,0 +1,128 @@
+# Plugin extraction & engine feature roadmap
+
+Tracking file for turning what Rounds 3D proved out into **draum-net feature plugins** (so no game
+re-invents a wheel or re-squashes a bug) and for the **feature requests** owed to the draum-net and
+draum engine devs. Written from `games/rounds3d` after its style/VFX/sandbox pass (Dec 2026).
+
+Upstream contract reminder (`packages/features/README.md`): one folder per feature exporting
+`attach<Name>(game, opts) → { diag, dispose }`; browser-safe; no game rules; plain serializable diag;
+clean dispose. `npm run sync` vendors features into each game.
+
+Status legend: `[ ]` idea, `[~]` scoped, `[x]` proven in rounds3d and ready to lift, `[!]` bug class
+worth recording upstream so the next project doesn't pay for it again.
+
+---
+
+## A. Plugin candidates — `packages/features/<name>`
+
+### 1. `interp` — snapshot interpolation for remote actors · `[~]` high value
+- **Today:** `PlayerActor.ibuf` + `INTERP_DELAY` in rounds3d (`scripts/player_actor.js`, `level.js`):
+  clients render *between the last two received snapshots*, ~80ms behind, clamped at buffer ends,
+  teleports clear the buffer. Pure math, zero rules, browser-safe — a textbook plugin (or even a
+  `packages/net` helper, since every game needs it).
+- **Plugin shape:** `attachInterp(game, { delay })` → `feed(actorId, {t,x,y,z,yaw})`, `clear(actorId)`,
+  `sample(now)` returning the interpolated pose; diag `{ ibufMax }`. The game maps sampled poses onto
+  its actors.
+- **Why upstream:** this is THE client-smoothness bug (chasing a 20Hz target with an exponential lerp
+  pulses velocity on every arrival — "P1 buttery, P2 jittery"). Every draum-net game will hit it;
+  rounds3d paid two debugging sessions for it. Exponential chase should not be the default anyone writes.
+- **Invariant note:** interpolation only renders *received* states — invariant 2 safe by construction.
+
+### 2. `vfx` — pooled particles, rings and world-space numbers · `[~]` high value
+- **Today:** `scripts/vfx.js` (140 additive sprites, 10 shockwave rings, 28 damage-number sprites,
+  capped text-canvas cache) + `scripts/bullet_view.js` (kind-tinted tracers). All local cosmetics fed
+  by authoritative facts (positions from events/snapshots, HP-drop inference) — exactly the
+  "particles-as-events on authority coordinates" idea upstream already lists as planned.
+- **Plugin shape:** `attachVfx(game)` → `{ muzzle(x,y,z,dx,dz,color), impact(...), explosion(...),
+  burst(...), number(x,y,z,text,color), drip(...), dispose }`; diag `{ poolExhausted }`. No game
+  knowledge inside: the game decides *when* (from its authoritative events) and calls the API.
+- **Why upstream:** every arena/party game wants juice; the pooling, additive blending, text caching
+  and "drop rather than grow" discipline are reusable and bug-free as proven.
+
+### 3. `rig-avatar` — friendslop common-worker rig integration · `[ ]` medium value
+- **Today:** `scripts/avatar.js`: GLB template load + skeleton-safe cloning, per-player tint recipe
+  (jacket/nose/mouth from one color), driven-bone repose/hinge pattern, jaw babble from voice levels,
+  procedural hats, hit-flash + poison tints, and the animation-feel stack (airborne/walk hysteresis,
+  eased timeScale, run lean, recoil twitch).
+- **Plugin shape:** `attachRig(game, { template })` — heavier lift (asset ownership, three import);
+  worth it once a SECOND game uses the rig, then extract with both callers in view.
+- **Why upstream:** prevents the material-array-invisibility trap and the clip-thrash class
+  (no hysteresis → Idle↔Jump strobe at interpolation boundaries).
+
+### 4. `cosmetics` — sanitized looks + locker economy · `[ ]` medium value
+- **Today:** `scripts/cosmetics.js` (catalogue + `sanitizeCosmetics`), the `{t:'cos'}` request with
+  authority sanitization, snapshot `cos` field, and the local-storage locker UI pattern (bucks, buy/equip).
+- **Plugin shape:** authority half is plugin-shaped (`attachCosmetics(game, { catalogue })` — sanitize,
+  stamp, ride snapshots); the HTML locker panel stays a documented ui.html recipe since each game's
+  styling differs.
+- **Why upstream:** the sanitization discipline (never trust client look claims) is invariant work
+  every game should not re-derive.
+
+### 5. `sandbox` — dummy targets & instant-grant dev harness · `[ ]` medium value
+- **Today:** the test range in `rounds_game.js` (`_sandboxStart`, respawn timers, card panel wiring):
+  solo authority session, pre-placed dummy members on free slots, auto-respawn, no round flow.
+- **Plugin shape:** `attachSandbox(game, { slots, respawnT })` → spawns dummy members the game's sim
+  treats as ordinary targets; the grant UI is a recipe. Proves playtest tooling that every game needs
+  before its first online playtest.
+
+### 6. HUD letterbox mapping — NOT a plugin: an engine/UI helper or doc line · `[~]`
+- **Today:** the reticle maps client px → view units through `canvas.getBoundingClientRect()` because
+  the engine letterboxes + transform-scales the stage (1280×720 view ≠ client px in any non-16:9 window).
+- **Request instead:** see C below — this belongs in the engine (a mapping helper) or as a one-line
+  doc addition to the ui traps section, not a feature folder.
+
+---
+
+## B. Feature requests for draum-net dev
+
+1. **`interp` plugin/helper** (A-1) — the strongest candidate; propose it lands in `packages/net` if
+   a plugin feels heavy for ~60 lines of pure math.
+2. **Shared e2e harness lib** — every game gate re-boots playwright + draum server + diag allowlist +
+   synth-mic init (`scripts/e2e-*.mjs` each carry ~80 lines of identical scaffolding). Propose
+   `scripts/e2e-lib.mjs` exporting `openTab(url)`, `readDiag(allowlist)`, `watch(page)`. rounds3d's
+   gate would shrink by a third.
+3. **Additive wire-field policy documented** — rounds3d added render-only fields (`po` on player rows,
+   `x/y/z` on `die`, a new `boom` event kind) with NO version bump: old peers ignore unknown fields and
+   unknown kinds safely. This deserves one paragraph in AGENTS.md/protocol docs so future games make
+   the same call deliberately instead of nervously bumping PROTO_VERSION every cosmetic addition.
+4. **Normalized sound preset convention** — the engine's `buildSamples()` skips ZzFX's 0.3 master
+   scale, so a naive `[1.4, …]` table clips ("ears don't bleed" report). Propose either a docs note in
+   the game.js guide or an exported `normalizedSounds(table, peak)` helper games can apply at boot.
+5. **Sandbox/dummy pattern** (A-5) — cheap to extract now that it's proven; big playtest value.
+
+## C. Feature requests for draum engine dev
+
+1. **Shadow focus control for big arenas** — the light shadow box follows `cameraPos + forward×12`
+   with default `shadowRange 20`; an isometric arena camera put that focus point *off the island*, and
+   the far half lost all shadows (gap swung around with Q/E orbit). rounds3d patched with
+   `shadowRange: 50` per game. Better engine answers: derive the range from scene bounds, or accept a
+   `shadowFocus`/`shadowRadius` override. This bit us once and will bite every arena game.
+2. **Optional bloom/post-FX toggle** — emissive materials currently read flat; tracer/explosion VFX
+   would pop much harder with a cheap bloom pass behind a scene flag.
+3. **Audio docs: master-scale omission** — document (or expose) that `play()` gain is the only scale
+   applied; ZzFX volume params land raw. One line in the guide prevents a whole clipping session.
+4. **HUD coordinate helper** — expose the stage transform (`game.view` ↔ canvas rect mapping) so UI
+   code stops hand-rolling letterbox math for reticles/cursor overlays.
+
+## D. `[!]` Bug classes rounds3d paid for — candidates for upstream PLAN.md §8-style entries
+
+| Bug class | One-liner for the catalog |
+| --- | --- |
+| Unconsumed phase flag | `round_start` set a "snap once" flag nothing cleared → every client snapshot hard-snapped actors at 20Hz for the whole round. Consume one-shot flags where they fire. |
+| High-water masks regression | a diag max filled during the lobby passed a gate that should have proven combat behavior — count high-waters only in the phase under test. |
+| Index-keyed pooled views | matching pooled visuals by list index warps them map-wide on any reorder; key by id, snap-on-assign, smooth-tracked. |
+| Camera-focus shadow drift | engine centers shadow boxes on a camera-derived point; big arenas need explicit range/focus (see C-1). |
+| Material array invisibility | assigning `mesh.material = [m]` without geometry groups silently deletes the mesh (three.js trap). |
+| HUD key/pointer traps | engine re-enables pointer events only on buttons/`.interactive`, and preventDefaults action keys — inputs need both fixes or they're click-dead/typing-eaten. |
+| Letterbox HUD units | client px ≠ view units under stage scaling; map through the canvas rect. |
+| Chasing snapshots | exponential-lerp toward 20Hz targets pulses velocity (the jitter report); interpolate between the last two instead (A-1). |
+
+---
+
+## Suggested order of attack (for whoever picks this up)
+
+1. `interp` (B-1) — smallest code, highest pain prevented; gate alongside with a warp-style assertion.
+2. e2e lib (B-2) — pure win, zero risk.
+3. `vfx` (A-2) — matches an idea already on the upstream wishlist; lift rounds3d's pool + API shape.
+4. Docs batch (B-3, B-4, C-1, C-3, D table) — one PR of paragraphs and catalog lines.
+5. `rig-avatar` / `cosmetics` / `sandbox` — extract when a second game asks for them.
