@@ -56,7 +56,7 @@ test('the backlog is bounded and newest messages win', () => {
   hub.route(2, 'Cleo', 'final'); // a fresh sender is not rate-limited; this push trips the trim
   assert.equal(hub.backlog.length, CHAT_BACKLOG);
   assert.equal(hub.backlog.at(-1).text, 'final');
-  assert.equal(hub.backlog[0].text, '10'); // the ten oldest were shifted off
+  assert.equal(hub.backlog[0].text, 'm11'); // 36 in, cap 25: the eleven oldest were shifted off
 });
 
 test('forget clears a departed sender so buckets stay bounded', () => {
