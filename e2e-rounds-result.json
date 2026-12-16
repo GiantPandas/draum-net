@@ -10,11 +10,11 @@
       true
     ],
     [
-      "Bob traveled 12.79u under authority integration",
+      "Bob traveled 12.46u under authority integration",
       true
     ],
     [
-      "authority fired bullets (bulletsFired=36)",
+      "authority fired bullets (bulletsFired=24)",
       true
     ],
     [
@@ -30,15 +30,15 @@
       true
     ],
     [
-      "the round ended in a kill/draft (kills=4)",
+      "the round ended in a kill/draft (kills=3)",
       true
     ],
     [
-      "card picks applied to builds ({\"0\":[\"beetle\",\"vengeance\"],\"1\":[\"moonboots\",\"fastball\"]})",
+      "card picks applied to builds ({\"1\":[\"explosive\",\"targetbounce\"]})",
       true
     ],
     [
-      "loop closed: round 4 is running after the draft",
+      "loop closed: round 3 is running after the draft",
       true
     ],
     [
@@ -82,7 +82,7 @@
       true
     ],
     [
-      "bullet views never warp on the client tab (warpMax=3.26u/hop)",
+      "bullet views never warp on the client tab (warpMax=1.31u/hop)",
       true
     ],
     [
@@ -114,7 +114,7 @@
       true
     ],
     [
-      "pad left stick moves and trigger fires (1.07u, bullets=4)",
+      "pad left stick moves and trigger fires (0.93u, bullets=4)",
       true
     ],
     [
@@ -130,7 +130,7 @@
       true
     ],
     [
-      "draft overlays render full card faces (3 svg on Bob's tab)",
+      "draft overlays render full card faces (3 svg on the drafted tab's page, drafted=[[1]])",
       true
     ],
     [
@@ -169,30 +169,26 @@
       "youId": null,
       "connected": true,
       "memberCount": 3,
-      "phase": "round",
-      "roundN": 5,
+      "phase": "matchend",
+      "roundN": 3,
       "wins": {
-        "0": 2,
-        "1": 2,
+        "0": 3,
+        "1": 0,
         "2": 0
       },
       "hp": {
-        "0": 51,
-        "1": 50,
-        "2": 50
+        "0": 100,
+        "1": 0,
+        "2": 100
       },
       "builds": {
-        "0": [
-          "beetle",
-          "vengeance"
-        ],
         "1": [
-          "moonboots",
-          "fastball"
+          "explosive",
+          "targetbounce"
         ]
       },
-      "kills": 4,
-      "bulletsFired": 36,
+      "kills": 3,
+      "bulletsFired": 24,
       "maxBulletsSeen": 0,
       "seesBaseline": 0,
       "caught": 0,
@@ -208,15 +204,15 @@
       ],
       "positions": {
         "0": [
-          10.36,
-          6.32
+          -3.36,
+          3.08
         ],
         "1": [
-          3.74,
-          10.3
+          4.38,
+          2.31
         ],
         "2": [
-          -4.4,
+          -3.25,
           7.85
         ]
       },
@@ -229,13 +225,12 @@
         "1": "melon:cap",
         "2": "classic:-"
       },
-      "bucks": 200,
+      "bucks": 550,
       "warpMax": 0,
       "interpMax": 0,
       "movedPath": {
-        "0": 45.22,
-        "1": 45.35,
-        "2": 1.17
+        "0": 37.6,
+        "1": 36.97
       },
       "sandbox": false,
       "dummies": 0,
@@ -250,18 +245,14 @@
       "youId": 1,
       "connected": true,
       "memberCount": 3,
-      "phase": "round",
-      "roundN": 5,
+      "phase": "matchend",
+      "roundN": 3,
       "wins": {},
       "hp": {},
       "builds": {
-        "0": [
-          "beetle",
-          "vengeance"
-        ],
         "1": [
-          "moonboots",
-          "fastball"
+          "explosive",
+          "targetbounce"
         ]
       },
       "kills": 0,
@@ -281,15 +272,15 @@
       ],
       "positions": {
         "0": [
-          10.37,
-          6.12
+          -3.36,
+          3.08
         ],
         "1": [
-          4.07,
-          11.06
+          4.38,
+          2.31
         ],
         "2": [
-          -4.5,
+          -3.25,
           7.85
         ]
       },
@@ -302,8 +293,8 @@
         "1": "melon:cap",
         "2": "classic:-"
       },
-      "bucks": 700,
-      "warpMax": 3.26,
+      "bucks": 500,
+      "warpMax": 1.31,
       "interpMax": 3,
       "movedPath": {},
       "sandbox": false,
@@ -320,21 +311,18 @@
       "connected": true,
       "memberCount": 3,
       "phase": "end",
-      "roundN": 4,
+      "roundN": 3,
       "wins": {},
       "hp": {},
       "builds": {
-        "0": [
-          "beetle"
-        ],
         "1": [
-          "moonboots",
-          "fastball"
+          "explosive",
+          "targetbounce"
         ]
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 2,
+      "maxBulletsSeen": 5,
       "seesBaseline": 3,
       "caught": 0,
       "blocks": 0,
@@ -349,12 +337,12 @@
       ],
       "positions": {
         "0": [
-          9.02,
-          8.1
+          -3.36,
+          3.08
         ],
         "1": [
-          1.83,
-          11.71
+          4.38,
+          2.31
         ],
         "2": [
           -3.25,

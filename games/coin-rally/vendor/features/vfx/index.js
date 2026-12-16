@@ -147,6 +147,23 @@ export class Vfx extends Node3D {
     this._spark(x, y, z, 0, 0.6, 0, '#ffffff', { life: 0.12, grav: 0, drag: 6, s0: 0.8, s1: 0.2 });
   }
 
+  /** Impact burst that scales with the round's damage threat (t = damage ÷ base − 1, clamped to ×3):
+   *  heavier rounds scatter more sparks, faster and fatter, bloom a wider white core, and once the
+   *  hit is clearly above base (t ≥ 0.4) add a ground shockwave ring — big hits LOOK like big hits.
+   *  The crit multiplier rides in through the caller's threat value, so crits pop harder too. */
+  hitPop(x, y, z, color, threat = 1) {
+    const t = Math.min(2, Math.max(0, threat - 1));
+    const n = Math.round(6 + 7 * t);
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = (3.5 + Math.random() * 4.5) * (1 + 0.35 * t);
+      this._spark(x, y, z, Math.cos(a) * sp, 2 + Math.random() * 3.5, Math.sin(a) * sp, color,
+        { life: 0.32 + Math.random() * 0.2, s0: 0.4 + 0.18 * t, s1: 0.04 });
+    }
+    this._spark(x, y, z, 0, 0.6, 0, '#ffffff', { life: 0.14, grav: 0, drag: 6, s0: 0.8 + 0.7 * t, s1: 0.2 });
+    if (t >= 0.4) this._ring(x, 0, z, color, { life: 0.4, s0: 0.5, s1: 2.6 + 2 * t, o0: 0.7 });
+  }
+
   /** Detonation: bloom, ground shockwave, a proper scatter of hot debris. */
   explosion(x, y, z) {
     this._spark(x, y, z, 0, 0, 0, '#fff3c0', { life: 0.22, grav: 0, drag: 0, s0: 2.2, s1: 7.5, o0: 1 });

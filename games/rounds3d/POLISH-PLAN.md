@@ -253,7 +253,11 @@ Spawned per tab from authoritative facts; nothing FX-related ever rides client�
   every bullet carries a threat scalar `th` = damage ÷ base (`dm` additive snapshot field); the view
   grows it up to +50%, lerps its tint toward ember red (capped 45% so kind colors stay legible),
   brightens emissive/halo and quickens its pulse — all clamped past ×3 so stacked builds stay
-  dramatic, never strobing. Probe-proven with a Glass grant; Vengeance returns re-read heavier too
+  dramatic, never strobing. Probe-proven with a Glass grant; Vengeance returns re-read heavier too —
+  and the HIT burst scales with the same scalar: the vfx plugin's `hitPop` throws more/faster/fatter
+  sparks + a wider white core than base impact, plus a ground shockwave ring once t ≥ 0.4 (Glass+),
+  so big hits LOOK like big hits; crits ride through the effective damage and pop harder too
+  (`diag.hitFx` is the harness hook)
 - [x] Pillar pops: rounds dying on pillars burst in their own kind tint (parried gold chips gold);
   ricochets get a small chip pop too — bounces were silent. Count scales with threat. Client tabs
   never simulate bullets, so the pop rides an additive `chip` event (coords + color + count computed
@@ -269,7 +273,12 @@ Spawned per tab from authoritative facts; nothing FX-related ever rides client�
 
 ## Later ideas (not scheduled)
 
-- Hitmarker on the attacker's reticle when THEIR bullet lands (needs a small authoritative `hitfx` echo — decide after playtest whether damage numbers suffice)
+- [~] Reticle hitmarker when THEIR bullet lands — REJECTED by author 2026-12-16 ("we dont need a hit
+  marker, dont add that"). Do not schedule it without a new ask. (The `hitfx` event machinery below
+  would have been the transport if it ever returned.)
+- [ ] Client-tab combat-feedback parity: hit sparks + damage numbers are authority-local today
+  (clients see hp drop, not the pop) — same shape as the `chip` event would fix it; bundle with the
+  hitmarker decision above
 - [x] Tracer bounce sparkle on ricochet impacts — DONE under F above: authority chip pop + additive
   `chip` event so every tab renders it; the "decide later" was answered by making the client path
   part of the first version (it's one small event)

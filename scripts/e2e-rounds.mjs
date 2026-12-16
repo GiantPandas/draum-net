@@ -169,9 +169,15 @@ try {
   // capture the moment the loop closed — later phases (another round ending) must not fail this check
   const closed = await ada.page.evaluate(readDiag);
 
-  // card faces: by draft time both losers received offers and rendered their overlays; the faces
-  // stay in the DOM after the overlay hides (bots pick instantly), so this is tempo-independent
-  const bobFaces = await bob.page.evaluate(() => document.querySelectorAll('#drow .cf svg').length);
+  // card faces: whoever LOST the round was dealt real offers and rendered them; faces stay in #drow
+  // after the overlay hides (bots pick instantly, idle humans auto-pick at timeout), so at round-2
+  // time the drafted tab's DOM still carries the svgs. The old check assumed Bob always lost —
+  // when the fight bot rings itself out, Ada is the loser and Bob is legitimately undrafted (the
+  // 2026-12-16 face-check failure). Assert against `drafted` (the authority's record of who got
+  // offers) instead of betting on a tempo: at least one fighter is always dealt, every time.
+  const drafted = await ada.page.evaluate(() => window.__rounds3d?.drafted ?? []);
+  const draftTab = drafted.includes(await bob.page.evaluate(() => window.__rounds3d?.youId ?? -1)) ? bob : ada;
+  const bobFaces = await draftTab.page.evaluate(() => document.querySelectorAll('#drow .cf svg').length);
 
   // third peer mid-run: welcome baseline must carry the room that already exists; his seating
   // mirrors the authority's join-phase decision (asserted with `a` below)
@@ -359,7 +365,7 @@ try {
     [`pad talk/mute drives the voice gate (talk ${vBefore.talk}→${talkHeld}→${vAfter.talk}, mute flipped)`, talkHeld === true && vAfter.talk === false && vAfter.muted !== vBefore.muted],
     // faces: every pool card renders a chip in the sandbox panel; clients render full card faces on offers
     [`every pool card renders a face chip (${chips})`, chips >= 27],
-    [`draft overlays render full card faces (${bobFaces} svg on Bob's tab)`, bobFaces >= 1],
+    [`draft overlays render full card faces (${bobFaces} svg on the drafted tab's page, drafted=[${JSON.stringify(drafted)}])`, bobFaces >= 1],
     [`no script errors on the test-range tab`, (s.errors ?? []).length === 0],
     [`no page errors on the test-range tab`, real(sandbox.errors).length === 0],
     [`reticle lands under the cursor in a letterboxed window (${ret.left.toFixed(0)},${ret.top.toFixed(0)} of ${ret.vw}×${ret.vh})`,

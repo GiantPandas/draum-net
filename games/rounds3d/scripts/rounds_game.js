@@ -1122,9 +1122,11 @@ export class RoundsGame extends Node3D {
     if (owner && owner.stats.p.lifetap > 0) {
       owner.hp = Math.min(owner.mhp, owner.hp + owner.stats.p.lifetap);
     }
-    // combat feedback: sparks at the impact, a damage number (gold for crits), and the victim flashing white
+    // combat feedback: sparks at the impact (scaled by effective threat — crits and heavy rounds
+    // visibly land harder), a damage number (gold for crits), and the victim flashing white
     const kb = (b.ex ? 1 : 0) | (b.hom ? 2 : 0) | (b.poi ? 4 : 0);
-    this.vfx?.impact(b.x, b.y, b.z, kindColor(kb), crit ? 10 : 6);
+    this.vfx?.hitPop(b.x, b.y, b.z, kindColor(kb), dmg / WEAPON.dmg);
+    this.diag.hitFx = (this.diag.hitFx ?? 0) + 1; // QA hook: harnesses prove hit juice fires
     this.vfx?.number(f.x, f.y + PLAYER_H + 0.35, f.z, `-${Math.round(dmg)}`, crit ? '#ffe066' : (b.ex ? '#ff9a3c' : '#ffffff'));
     this._actorFor(fid).flash();
     // floor hp across the session for MY fighter only — QA/e2e reads this to prove "nothing ever
@@ -1238,6 +1240,9 @@ export class RoundsGame extends Node3D {
       this.offers.set(id, cards);
       this.host.broadcast({ t: 'event', kind: 'offer', by: id, cards });
     }
+    // QA hook: who got offered THIS draft — the e2e face check asserts against a tab that was
+    // actually dealt (whoever loses depends on fight tempo; a bot ring-out makes the host the loser)
+    this.diag.drafted = [...this.offers.keys()];
     this.phase = 'draft';
     this.phaseT = DRAFT_TIME;
     // a human host drafts through the same overlay clients get — show it locally
