@@ -3,6 +3,10 @@
 Read this fully before changing code. The invariants below are the point of the whole template;
 everything else is style. Starting a **new game** on this template? `docs/new-game.md` first.
 
+> **Upstream update (2026-12-16):** the template gained a plugin system (`packages/features/`),
+> a controller plugin, authority hardening, and new pair APIs — read **`HANDOFF-draum-net.md`**
+> in this folder's root before pulling or building on the bridge.
+
 ## The invariants (authority is truth)
 
 1. **Clients send inputs, never positions.** A client may send movement vectors, look angles and
