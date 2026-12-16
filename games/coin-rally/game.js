@@ -19,6 +19,9 @@ export const input = {
 
 // ZzFX parameter lists (design at https://killedbyapixel.github.io/ZzFX/). Sounds are local-only
 // cosmetics triggered by authority decisions — they never cross the wire (invariant 5).
+// Volumes are pre-normalized: draum builds ZzFX samples at gain 1 while upstream zzfx() applies a
+// 0.3 master scale as playback gain, so author tables through normalizedSounds() (vendor/features/
+// sounds) and paste the result — the raw design value here was 1.4, which lands raw and clips.
 export const sounds = {
-  coin: [1.4, , 1046, , 0.03, 0.18, 1, 1.4, , , 520, 0.05],
+  coin: [0.42, , 1046, , 0.03, 0.18, 1, 1.4, , , 520, 0.05],
 };

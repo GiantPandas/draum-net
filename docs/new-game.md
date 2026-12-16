@@ -144,8 +144,10 @@ synthesizes the mic (init-script override); don't fight fake-device flags.
   for the room-genre shapes this template ships.
 - **Sounds: normalize before you ship a table.** The engine's sample builder skips ZzFX's 0.3 master
   scale, so a naive `[1.4, …]` volume lands raw and clips ("ears don't bleed" — rounds3d's report).
-  Either scale volumes by ~0.3 when writing the table or apply one normalization pass at boot; keep
-  peaks under ~0.9. Full audio reference: the draum checkout's `templates/references/hud-and-sound.md`.
+  `packages/features/sounds` is the fix: author the table through `normalizedSounds()`, paste the
+  result into game.js (the header is a static literal tools read), and `soundTableProblems()` lints it
+  — a unit test gates coin-rally's real table. Full audio reference: the draum checkout's
+  `templates/references/hud-and-sound.md`.
 - **HUD coordinate math goes through the canvas rect.** The stage is letterboxed and transform-scaled,
   so client px ≠ view units in any non-16:9 window; project via `canvas.getBoundingClientRect()`
   (AGENTS.md sharp edge — this bit rounds3d once so the next game doesn't have to).
