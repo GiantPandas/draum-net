@@ -4,8 +4,9 @@ Read this fully before changing code. The invariants below are the point of the 
 everything else is style. Starting a **new game** on this template? `docs/new-game.md` first.
 
 > **Upstream update (2026-12-16):** the template gained a plugin system (`packages/features/`),
-> a controller plugin, authority hardening, and new pair APIs — read **`HANDOFF-draum-net.md`**
-> in this folder's root before pulling or building on the bridge.
+> a controller plugin, an opt-in proximity-voice plugin (green e2e), authority hardening, and new
+> pair APIs — read **`HANDOFF-draum-net.md`** in this folder's root before pulling or building on
+> the bridge. One known merge conflict: `package.json` scripts (resolution documented there).
 
 ## The invariants (authority is truth)
 

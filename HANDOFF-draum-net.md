@@ -1,19 +1,21 @@
-# Handoff: upstream draum-net work (as of commit 97fba6b, 2026-12-16)
+# Handoff: upstream draum-net work (as of commit f09c19f, 2026-12-16)
 
 Written by the template session so this clone can catch up. The upstream repo is
-`github.com/GiantPandas/draum-net`; this folder shares its history. **Verified: merging origin/main
-into this branch has zero conflicts (merge-tree dry run at 97fba6b).**
+`github.com/GiantPandas/draum-net`; this folder shares its history. **Verified at f09c19f: one
+trivial conflict — `package.json` scripts (resolution below). Everything else merges clean.**
 
 ## How to catch up
 
 ```bash
-git pull origin main     # clean merge; your rounds3d commits stay yours
+git pull origin main     # conflicts in package.json only; then:
 npm run sync             # refresh games/*/vendor from the updated packages/
 npm test && npm run check
 ```
 
-If this session modified anything under `packages/net` or `scripts/`, expect the merge to be clean
-but re-run the gates before building on it.
+**package.json conflict resolution** — both sides edited `scripts`. Keep ALL of these:
+- `"dev"`: keep **yours** (`draum dev games/rounds3d`) — that's this repo's game.
+- add upstream's `"test:e2e:voice": "node ../draum/node_modules/tsx/dist/cli.mjs scripts/e2e-voice.mjs"`.
+- everything else is identical; don't drop your `test:e2e:rounds`.
 
 ## What landed upstream (all green: 11/11 unit tests, mp check clean, coin-rally e2e 10/10)
 
@@ -37,26 +39,35 @@ Friendslop's abuse checklist, ported: 160 msg/s per-connection rate cap (drops e
 input seq dedup + bounded lookahead (+240), backpressure send gate (skips sends when a channel is
 >128 KB behind). No game changes needed.
 
-### 4. New core API for paired features — `packages/net/src/{index,transport}.js`
-- `hostGame()` now returns `peers()` (member id → broker peer id) and `connect(peerId)` (direct data
-  connection to a member — voice pairs ride these).
-- `joinGame()` returns `connect(peerId)` too; `close()` now destroys the whole peer.
-- `netConfig()` exposes the active ICE overrides (from the site's `config.json`) for anything that
-  builds its own `RTCPeerConnection`.
+### 4. New core API — `packages/net/src/{index,transport}.js`
+- `hostGame()` returns `peers()` (member id → broker peer id) and `connect(peerId)` (direct data
+  connection to a member). `joinGame()` returns `connect(peerId)` too; its `close()` destroys the peer.
+- `netConfig()` exposes the active ICE overrides (site `config.json`) for anything building its own
+  `RTCPeerConnection` — the voice plugin uses this.
 
-## In flight upstream — do NOT build on this yet
+### 5. Voice plugin — `packages/features/voice/` — LANDED AND GREEN (commit c159aaa)
+Push-to-talk proximity voice, ready to adopt. Architecture (PLAN.md D7): **native WebRTC audio** —
+the browser does Opus/jitter/playout; no codec workers, no packet relay. Signaling rides the
+existing room channel: `{t:'voice', to, data}` with the authority stamping `from` (never dial new
+PeerJS connections for signaling — inbound conns from a room peer would be accepted as new members).
 
-### Voice plugin (`packages/features/voice/`) — code landed, inert
-Pair-lifecycle proximity voice over **native WebRTC audio** (decision D7: browser handles Opus/
-jitter/HRTF; signaling rides a direct PeerJS data connection between the pair — no server relay).
-PTT = `V`, mute = `M`, HRTF panner fed from snapshot positions, plain-serializable diagnostics
-(`inBytes` per pair via `getStats`). **Not wired to any game and not e2e-tested yet** — the upstream
-session is finishing coin-rally wiring + a fake-mic e2e script next. Watch for that commit before
-adopting voice into rounds3d, or wire it yourself against the contract in `packages/features/README.md`
-(`attachVoice(game, { connect, getRoster, getMyId, getPositions, pttKey?, range? })`). Note: the
-roster plumbing pattern (how a client learns everyone's broker peer ids via welcome/join messages)
-will be demonstrated by the coin-rally wiring commit.
+What you get from `attachVoice(game, opts)`: pair lifecycle on range (hysteresis), PTT `V` / mute `M`
+gating at the media layer (`track.enabled`), blur releases PTT, RMS speaking detection with hangover,
+HRTF proximity panner fed from snapshot positions, plain-serializable `diag` for harnesses.
 
-## Still roadmap upstream (phase 4+)
-Reconnect tokens/slot reservation, binary protocol v2, ping/pong telemetry, chat — all listed in the
-upstream `PLAN.md`; none exist yet, so don't wait on them for rounds3d.
+**Adoption for rounds3d — copy coin-rally's glue exactly** (`games/coin-rally/scripts/rally_game.js`):
+- `_attachVoice()`: implements the game contract (`sendVoice`, `getRoster`, `getMyId`,
+  `getPositions`, `onStatus`) + HUD enable button; test params `?voice=1&talk=1`.
+- `_onMessage` (authority side): stamp `from: 0` on your own voice sends, and deliver `to === 0`
+  straight into `this.voice.handle(id, msg.data)` — the host is member 0 and has no room channel.
+- `_onServerMessage` (client side): route `{t:'voice'}` messages into `this.voice.handle(msg.from, msg.data)`.
+Gate: `npm run test:e2e:voice` (synthesized mics — headless Chromium has **no getUserMedia at all**;
+the harness proves pairing, audio flow and PTT collapse). Note the gate runs against coin-rally,
+which this repo kept; your rounds3d adoption is proven by its own e2e tab params.
+
+## Still roadmap upstream (phase 4, now itemized in PLAN.md)
+The engine/demo audit (draum + orb-arena) folded ten findings into PLAN.md phase 4. Nearest-term:
+**stale-input expiry** (a stalled tab keeps sliding on its last input — friendslop zeroes movement
+after 250 ms; core bridge change coming), sounds + gamepad-binding doc notes, event payloads
+carrying coordinates. Reconnect tokens, chat, ping HUD, binary protocol: planned, not built —
+don't wait on them for rounds3d.
