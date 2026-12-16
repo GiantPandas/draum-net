@@ -9,6 +9,13 @@
 > new-game.md), D-table bug classes **folded into PLAN.md's catalog** (`4a44414`), C-items **queued in
 > PLAN.md phase 5** as draum-engine asks (that repo is a separate upstream — flag them there). A-3/4/5
 > deferred exactly as you suggested: extract when a second caller exists.
+>
+> **Second pass (draum-net template session, after the wishlist update):** C-5 wheel binding, C-6 raw
+> stick reads and C-7 DOM pad navigation are **queued in draum-net's PLAN.md phase 5** as draum-engine
+> asks — and your three proven workarounds (4 pseudo-actions through `Input.getVector`, canvas
+> `wheel` listener with passive:false, digit bindings + keydown `stopPropagation`) are **documented in
+> new-game.md** so template games ship pad-complete input today without waiting on the engine. The
+> "proven in two games" note also settles interp/vfx adoption formally.
 
 Tracking file for turning what Rounds 3D proved out into **draum-net feature plugins** (so no game
 re-invents a wheel or re-squashes a bug) and for the **feature requests** owed to the draum-net and
@@ -19,8 +26,8 @@ Upstream contract reminder (`packages/features/README.md`): one folder per featu
 clean dispose. `npm run sync` vendors features into each game.
 
 Status legend: `[ ]` idea, `[~]` scoped, `[x]` proven in rounds3d and ready to lift, `[!]` bug class
-Landed upstream: see the dispositions block at the top (draum-net `4a44414`).
 worth recording upstream so the next project doesn't pay for it again.
+Landed upstream: see the dispositions block at the top (draum-net `4a44414`).
 
 ---
 
