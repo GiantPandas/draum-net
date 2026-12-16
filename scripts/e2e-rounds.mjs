@@ -245,25 +245,40 @@ try {
   // input runs live authority-side. Proof points: left stick moves + right trigger fires (bindings),
   // right stick swings the aim vector (the twin-stick mapping), pad x/select drive the voice gate (shim).
   // parry mechanics ride this human-input page: no bot, so the player stands still and the shooter
-  // dummy's fixed-cadence volleys land on a stationary target — sandbox refill (0.2s) means a 250ms
-  // pulse loop keeps the bubble essentially always live, and a caught round lands within the first
-  // volley or two. Geometry-guaranteed; nothing here depends on combat tempo.
+  // dummy's fixed-cadence volleys walk into live bubbles. Sandbox refill (0.2s) + a FAST pulse
+  // cadence keeps charged bubbles overlapping even when frame rate lags wall clock (duty >100%:
+  // worst case gap ≈ refill + pulse spacing < the 0.35s window). Once catches are proven, the panel's
+  // shooter toggle silences the range — the gamepad leg then runs against a quiet target, so no
+  // volley can kill the player mid-leg (a death freezes aim0 and reads as a swing failure) and the
+  // zero-hit assertion stays meaningful across the whole page.
+  // NOTE on the assertion below: minHp is player-scoped ON PURPOSE — in sandbox the shooter dummy
+  // dies to its own parried round every ~4s (a caught round relaunching point-blank is correct
+  // game behavior); a global floor would read that suicide as "the bubble bit the catcher".
   const pad = await open('sandbox=1&name=Padder');
   await pad.page.waitForFunction(() => window.__rounds3d?.phase === 'round' && (window.__rounds3d?.dummies ?? 0) >= 4, { timeout: 25000 });
   await pad.page.evaluate(() => {
-    window.__blockPulse = setInterval(() => { window.__forceBlock = true; }, 250);
+    window.__blockPulse = setInterval(() => { window.__forceBlock = true; }, 100);
   });
-  await pad.page.waitForFunction(() => (window.__rounds3d?.caught ?? 0) >= 1, { timeout: 25000 });
+  await pad.page.waitForFunction(() => (window.__rounds3d?.caught ?? 0) >= 3, { timeout: 25000 }); // several volleys, not one
+  const padHp = await pad.page.evaluate(() => ({ hp: window.__rounds3d.hp?.['0'] ?? null, minHp: window.__rounds3d.minHp ?? null, caught: window.__rounds3d.caught ?? 0 }));
   await pad.page.evaluate(() => clearInterval(window.__blockPulse));
+  await pad.page.evaluate(() => { // dogfood the test-range toggle: quiet range for the pad leg below
+    const el = document.getElementById('sShooter');
+    if (el) { el.checked = false; el.dispatchEvent(new Event('change')); }
+  });
   await pad.page.evaluate(() => {
     const g = { buttons: Array.from({ length: 17 }, () => ({ value: 0 })), axes: [0, 0, 0, 0] };
     window.__gpad = g;
     navigator.getGamepads = () => [g];
   });
   const padStart = await pad.page.evaluate(() => window.__rounds3d.positions?.[0]);
-  // left stick right (lx+) + fire trigger (rt), held ~1.2s: movement integrates, the magazine drains
+  // left stick right (lx+) + fire trigger (rt) held ~0.3s: movement integrates and the magazine
+  // drains, but the run stays well inside the island — spawns sit on a ring at r=8.5 of a r=12
+  // island, so a 0.3s hold (~2.4u worst case outward) cannot walk off the rim into a ring-out
+  // death (a dead player freezes aim0 → both aim reads identical → a phantom swing failure).
   await pad.page.evaluate(() => { window.__gpad.axes[0] = 1; window.__gpad.buttons[7].value = 1; });
-  await new Promise((r) => setTimeout(r, 1200));
+  await new Promise((r) => setTimeout(r, 300));
+  await pad.page.evaluate(() => { window.__gpad.axes[0] = 0; window.__gpad.buttons[7].value = 0; }); // recentre: no drift into the aim window
   const p = await pad.page.evaluate(readDiag);
   // aim steering: right stick hard left then hard right — authority-side aim must swing across both
   await pad.page.evaluate(() => { window.__gpad.axes[0] = 0; window.__gpad.axes[2] = -1; });
@@ -328,7 +343,12 @@ try {
     [`?level= swapped the sandbox arena to quarry ('${s.lv}')`, s.lv === 'quarry'],
     // parry mechanics with guaranteed geometry (vs the fight leg's transport-only proof) — the pad
     // page is human-input, so the player stands still and dummy volleys walk into live bubbles
-    [`caught rounds parry back at their shooter (caught=${p.caught})`, p.caught >= 1],
+    [`caught rounds parry back at their shooter (caught=${padHp.caught})`, padHp.caught >= 3],
+    // ownership regression net: volleys were caught by a live bubble, so NOTHING may ever have hit
+    // MY fighter — minHp is player-scoped (dummy suicides don't pollute it), only written by
+    // _hitPlayer, so any value here means a relaunched round bit its own owner (the 2026-12-16
+    // owner-swap bug) or a duty gap leaked a volley through
+    [`a live bubble never bites its own catcher (hp=${padHp.hp}, player minHp=${padHp.minHp})`, padHp.minHp === null],
     // gamepad: fake-hardware stub drives the real input path — bindings, twin-stick aim mapping, voice shim
     [`pad left stick moves and trigger fires (${padMoved.toFixed(2)}u, bullets=${p.bulletsFired})`, padMoved > 0.5 && p.bulletsFired >= 1],
     [`right stick swings the authority aim vector (dot=${aimDot})`, aimDot !== null && aimDot < 0],

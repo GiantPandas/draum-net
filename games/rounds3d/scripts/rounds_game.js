@@ -919,7 +919,7 @@ export class RoundsGame extends Node3D {
     this.host.broadcast({ t: 'event', kind: 'block', by: id, x: R2(m.x), y: R2(m.y), z: R2(m.z) });
   }
 
-  _parryBullet(b, blocker) {
+  _parryBullet(b, blocker, id) {
     const foe = this.pstate.get(b.o); // the attacker, if they are still around
     let dir;
     if (foe && foe.alive && !foe.spect) {
@@ -935,7 +935,11 @@ export class RoundsGame extends Node3D {
     const w = blocker.stats.w;
     const spd = Math.max(w.speed, Math.hypot(b.vx, b.vz)) * BLOCK.speedMul;
     b.id = this.nextBid++;
-    b.o = blocker.id;
+    // The catcher owns it: the pstate MAP KEY is the id — member records carry no `.id` field.
+    // Reading one here silently set `o` to undefined, which defeated both the shooter skip below
+    // and the owner lookup in _hitPlayer: the relaunch landed 0.6u ahead (a collider's width away),
+    // hit its own catcher on the next substep, and shoved them toward the shooter mid-block.
+    b.o = id;
     b.x = blocker.x + dir[0] * 0.6;
     b.y = blocker.y + GUN_Y;
     b.z = blocker.z + dir[1] * 0.6;
@@ -948,9 +952,9 @@ export class RoundsGame extends Node3D {
     this.diag.caught += 1;
     this.tree.playSound('catch', { at: [px, py, pz], volume: 0.45 });
     this.vfx?.impact(px, py, pz, '#9fd8ff', 4); // shield-blue catch sparks at the stop point
-    const actor = this._actorFor(blocker.id);
+    const actor = this._actorFor(id);
     if (actor) actor.recoil(); // every tab sees where it stuck and which way it flew: sparks + tok at the catch, pop of the relaunch
-    this.host.broadcast({ t: 'event', kind: 'blockhit', by: blocker.id, x: R2(px), y: R2(py), z: R2(pz), dx: R2(dir[0]), dz: R2(dir[1]) });
+    this.host.broadcast({ t: 'event', kind: 'blockhit', by: id, x: R2(px), y: R2(py), z: R2(pz), dx: R2(dir[0]), dz: R2(dir[1]) });
   }
 
   _simBullets(dt) {
@@ -1013,7 +1017,7 @@ export class RoundsGame extends Node3D {
           const dy = b.y - (bm.y + GUN_Y * 0.8);
           const dz = b.z - bm.z;
           if (dx * dx + dy * dy + dz * dz > br * br) continue;
-          this._parryBullet(b, bm);
+          this._parryBullet(b, bm, bid);
           break; // relaunched: nothing more to simulate for it this tick
         }
 
@@ -1102,7 +1106,10 @@ export class RoundsGame extends Node3D {
     this.vfx?.impact(b.x, b.y, b.z, kindColor(kb), crit ? 10 : 6);
     this.vfx?.number(f.x, f.y + PLAYER_H + 0.35, f.z, `-${Math.round(dmg)}`, crit ? '#ffe066' : (b.ex ? '#ff9a3c' : '#ffffff'));
     this._actorFor(fid).flash();
-    this.diag.minHp = Math.min(this.diag.minHp ?? Infinity, R2(f.hp));
+    // floor hp across the session for MY fighter only — QA/e2e reads this to prove "nothing ever
+    // hit the player". Scoped to member 0 deliberately: dummies dying (e.g. to their own parried
+    // round) must not pollute the assertion with somebody else's damage ledger.
+    if (fid === 0) this.diag.minHp = Math.min(this.diag.minHp ?? Infinity, R2(f.hp));
     if (b.ex) this._explode(b, fid);
     if (f.hp <= 0) this._kill(fid, b.ex ? 'boom' : 'shot', b.o);
   }

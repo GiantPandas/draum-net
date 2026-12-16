@@ -141,8 +141,22 @@ events — no PROTO_VERSION bump, invariant 6 policy).
   9 authority-side bubbles), parry mechanics work when a round arrives inside the live window
   (sandbox economy proof). The loop's honesty: bank 1 + 5s refill = most presses land on an empty bank;
   a charged press covers only 0.35s — a round arriving after the shell fades hits you, by design.
-  OPEN: "shunted in the direction of the shooter" on hit does not match the code (knockback always
-  pushes along travel, away from the shooter) — needs the reporter's exact repro to chase
+- [x] "Shunted in the direction of the shooter" — ROOT-CAUSED AND FIXED (2026-12-16): the reporter's
+  instinct ("as if it is getting parried, but still hits me on its way back") was exact. `_parryBullet`
+  swapped ownership with `b.o = blocker.id`, but pstate member records carry no `.id` — the id lives
+  only as the map key. The swap silently set `o: undefined`: the collision skip never fired, the
+  relaunch spawned 0.6u ahead (a collider's width from the chest), hit its OWN catcher on the next
+  substep, and knocked them along travel — toward whoever was shooting them. E2e missed it because
+  `caught` increments either way; probe-shield reproduced it deterministically (hp 100→50 with
+  `parried:true`, no owner) and confirmed the fix (0 hits over 25s, 12 catches). The gate now asserts
+  it: an always-live bubble must record zero hits.
+- [x] First version of that net was itself buggy twice over (both fixed same day) — the traps are
+  worth remembering: (1) `diag.minHp` was GLOBAL, so the shooter dummy dying to its own parried
+  round (~every 4s — correct game behavior at point-blank) read as "the bubble bit the catcher";
+  it is now player-scoped. (2) The pad leg's movement hold ran off the island rim (spawn ring
+  r=8.5 on a r=12 island; a 1.2s hold is 9.7u — into the void), and the ring-out death froze aim0,
+  reading as a phantom right-stick failure; the hold is now 0.3s (~2.4u) with a recentre before
+  aim. Lesson for future gate work: assert per-player truth on quiet ranges, and know where the rim is.
 - [x] Shooter dummy toggle (player ask): panel checkbox gates the practice fire without killing the target
 - [ ] Block cards proper (longer window / faster reload / +1 bank) in CARD_POOL — computeStats hooks done
       ✅ first of the family shipped: **Battery** (+1 block charge per weapon reload, `p.reloadCharge`)
