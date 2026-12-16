@@ -1,5 +1,5 @@
 {
-  "ok": false,
+  "ok": true,
   "checks": [
     [
       "authority hosts and claims the code",
@@ -10,31 +10,31 @@
       true
     ],
     [
-      "Bob traveled 6.04u under authority integration",
+      "Bob traveled 9.03u under authority integration",
       true
     ],
     [
-      "authority fired bullets (bulletsFired=43)",
+      "authority fired bullets (bulletsFired=38)",
       true
     ],
     [
-      "Bob mirrors bullets in snapshots (maxBulletsSeen=7)",
+      "Bob mirrors bullets in snapshots (maxBulletsSeen=6)",
       true
     ],
     [
-      "block bubbles pop authority-side over the wire (blocks=0)",
-      false
+      "block bubbles pop authority-side over the wire (blocks=1)",
+      true
     ],
     [
       "magazines drain and auto-reload in sustained combat (reloads=1)",
       true
     ],
     [
-      "the round ended in a kill/draft (kills=6)",
+      "the round ended in a kill/draft (kills=5)",
       true
     ],
     [
-      "card picks applied to builds ({\"0\":[\"deadeye\"],\"1\":[\"bigshield\"]})",
+      "card picks applied to builds ({\"0\":[\"killer\"],\"1\":[\"deadeye\"]})",
       true
     ],
     [
@@ -126,7 +126,7 @@
       true
     ],
     [
-      "pad left stick moves and trigger fires (0.80u, bullets=6)",
+      "pad left stick moves and trigger fires (2.00u, bullets=6)",
       true
     ],
     [
@@ -142,7 +142,7 @@
       true
     ],
     [
-      "draft overlays render full card faces (3 svg on the drafted tab's page, drafted=[[1]])",
+      "draft overlays render full card faces (3 svg on the drafted tab's page, drafted=[[0]])",
       true
     ],
     [
@@ -190,23 +190,23 @@
       },
       "hp": {
         "0": 100,
-        "1": 0,
+        "1": 50,
         "2": 100
       },
       "builds": {
         "0": [
-          "deadeye"
+          "killer"
         ],
         "1": [
-          "bigshield"
+          "deadeye"
         ]
       },
-      "kills": 6,
-      "bulletsFired": 43,
+      "kills": 5,
+      "bulletsFired": 38,
       "maxBulletsSeen": 0,
       "seesBaseline": 0,
       "caught": 0,
-      "blocks": 0,
+      "blocks": 1,
       "reloads": 0,
       "lastJoinPhase": "end",
       "wn": 3,
@@ -218,14 +218,14 @@
       ],
       "positions": {
         "0": [
-          12.58,
-          8.53,
+          11.09,
+          3.83,
           0
         ],
         "1": [
-          9.01,
-          15.43,
-          0
+          13.11,
+          11.56,
+          1.57
         ],
         "2": [
           -4.88,
@@ -246,8 +246,8 @@
       "warpMax": 0,
       "interpMax": 0,
       "movedPath": {
-        "0": 70.16,
-        "1": 64.24
+        "0": 58.18,
+        "1": 59.96
       },
       "sandbox": false,
       "dummies": 0,
@@ -268,15 +268,15 @@
       "hp": {},
       "builds": {
         "0": [
-          "deadeye"
+          "killer"
         ],
         "1": [
-          "bigshield"
+          "deadeye"
         ]
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 7,
+      "maxBulletsSeen": 6,
       "seesBaseline": 2,
       "caught": 0,
       "blocks": 0,
@@ -291,12 +291,12 @@
       ],
       "positions": {
         "0": [
-          11.87,
-          8.16
+          11.27,
+          4
         ],
         "1": [
-          9.01,
-          15.43
+          13.37,
+          11.52
         ],
         "2": [
           -4.88,
@@ -334,8 +334,8 @@
       "wins": {},
       "hp": {},
       "builds": {
-        "1": [
-          "bigshield"
+        "0": [
+          "killer"
         ]
       },
       "kills": 0,
@@ -355,12 +355,12 @@
       ],
       "positions": {
         "0": [
-          14.92,
-          10.24
+          2.02,
+          1.83
         ],
         "1": [
-          9.12,
-          15.6
+          7.96,
+          7.19
         ],
         "2": [
           -4.88,

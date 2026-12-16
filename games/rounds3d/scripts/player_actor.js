@@ -1,5 +1,5 @@
 import { Node3D } from 'draum';
-import { RigAvatar, avatarTemplate } from './avatar.js';
+import { NoodleAvatar } from './noodle_avatar.js';
 import { InterpBuffer } from '../vendor/features/interp/index.js';
 import { INTERP_DELAY } from './level.js';
 
@@ -10,8 +10,9 @@ import { INTERP_DELAY } from './level.js';
  * never simulate. A slot is never spawned or despawned at runtime — rooms are bounded by the scene
  * (AGENTS.md invariant 5).
  *
- * Visuals are the friendslop "common worker" rig (sphere head, little arms and legs, MIT);
- * gameplay geometry stays as it was: origin = feet, hitbox PLAYER_H tall, gun child at GUN_Y.
+ * Visuals are the noodle: the skap asset assets/noodle.asset.js (sphere head, little face, noodle
+ * limbs), built per slot; the GLB rig in avatar.js stays as the archive path. Gameplay geometry
+ * stays as it was: origin = feet, hitbox PLAYER_H tall, gun child at GUN_Y.
  */
 export class PlayerActor extends Node3D {
   index = 0;
@@ -21,22 +22,21 @@ export class PlayerActor extends Node3D {
   ibuf = new InterpBuffer({ delay: INTERP_DELAY }); // client: last received snapshots — interpolated over
   target = null;       // client warm-up fallback chase while the buffer has < 2 entries
   yawTarget = null;    // client: facing angle the mesh smooths toward during warm-up
-  mouthTarget = 0;     // 0..1 voice level the jaw lid follows (voice plugin drives this)
+  mouthTarget = 0;     // 0..1 voice level the mouth follows (voice plugin drives this)
 
   avatar = null;
   _buildFailed = false;
 
   ready() {
     this.visible = false;
-    this.avatar = new RigAvatar(this.color);
+    this.avatar = new NoodleAvatar(this.color);
     this.add(this.avatar.root);
-    // The rig loads once per tab from the shared template; slots stay hidden until it's in.
-    avatarTemplate()
-      .then(() => this.avatar.build())
-      .catch((err) => {
-        this._buildFailed = true;
-        this._buildError = String(err?.message ?? err); // diag surfaces it; never fail silently
-      });
+    // Each slot builds its own noodle from the cached skap module (own skeleton, own tints);
+    // slots stay hidden until it's in.
+    this.avatar.build().catch((err) => {
+      this._buildFailed = true;
+      this._buildError = String(err?.message ?? err); // diag surfaces it; never fail silently
+    });
   }
 
   /** Record one received snapshot row — arrival time is the sample clock (interp plugin). */
