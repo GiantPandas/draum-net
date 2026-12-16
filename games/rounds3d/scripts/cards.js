@@ -3,7 +3,7 @@
 // `w` entries modify WEAPON: numbers multiply, except bounces/spread/count which add; booleans set.
 // `p` entries modify player stats: maxhp/lifetap/speedAdd add, jumpMul multiplies.
 
-import { WEAPON, HP } from './level.js';
+import { WEAPON, HP, BLOCK } from './level.js';
 
 export const CARD_POOL = [
   // Bullet cards — modify the projectile lifecycle (see Rounds2d.md §3).
@@ -22,12 +22,17 @@ export const CARD_POOL = [
   { id: 'swiftfeet', name: 'Swift Feet', desc: '+15% movement speed', p: { speedAdd: 0.15 } },
   { id: 'leaping', name: 'Leaping', desc: '+20% jump height', p: { jumpMul: 1.2 } },
   { id: 'lifetap', name: 'Lifetap', desc: 'Heal 2 health for every bullet you hit with', p: { lifetap: 2 } },
+
+  // Reload-tied synergy cards — offense rhythm feeding the defensive bank (the family grows in phase 3+).
+  { id: 'battery', name: 'Battery', desc: 'Reload one block charge every time your weapon reloads', p: { reloadCharge: 1 } },
 ];
 
 /** Derive the full stat block a build produces. Pure: same build, same stats, in every tab. */
 export function computeStats(build) {
   const w = { ...WEAPON };
-  const p = { maxhp: HP, speedMul: 1, jumpMul: 1, lifetap: 0 };
+  // block bubble stats ride the p-bag too — future block cards (longer window / faster reload /
+  // bigger bank) are pure data: window and bank add, reload seconds multiply (0.8 = 20% faster)
+  const p = { maxhp: HP, speedMul: 1, jumpMul: 1, lifetap: 0, reloadCharge: 0, blockT: BLOCK.t, blockRl: BLOCK.rl, blockBank: BLOCK.bank };
   for (const id of build) {
     const c = CARD_POOL.find((k) => k.id === id);
     if (!c) continue;
@@ -43,6 +48,10 @@ export function computeStats(build) {
       if (c.p.speedAdd) p.speedMul += c.p.speedAdd;
       if (c.p.jumpMul) p.jumpMul *= c.p.jumpMul;
       if (c.p.lifetap) p.lifetap += c.p.lifetap;
+      if (c.p.reloadCharge) p.reloadCharge += c.p.reloadCharge;
+      if (c.p.blockT) p.blockT += c.p.blockT;
+      if (c.p.blockRl) p.blockRl *= c.p.blockRl;
+      if (c.p.blockBank) p.blockBank += c.p.blockBank;
     }
   }
   return { w, p };

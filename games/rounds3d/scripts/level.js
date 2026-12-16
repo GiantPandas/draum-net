@@ -19,6 +19,8 @@ export const HP = 100;         // base health per round (bigger pool = cards sca
 export const WEAPON = {
   dmg: 50, speed: 26, interval: 0.42, radius: 0.22, count: 1,
   spread: 0, bounces: 0, bounceKeep: 0.5, knock: 7, life: 2.4,
+  mag: 12, reloadT: 1.2, // magazine size + auto-reload seconds (Rounds2d.md §3: ammunition is a
+                         // lifecycle stage — an empty magazine refills itself; cards scale these later)
 };
 
 // Match and round structure: elimination rounds, first to WINS_NEEDED wins the match.
@@ -40,19 +42,18 @@ export const EXPLODE_R = 3.0;
 export const HOMING_TIME = 2.0;  // seconds of guidance after a bounce
 export const HOMING_TURN = 9.0;  // rad/s at base bullet speed, scaled by speed — turning radius ≈ 3u for every bullet card
 
-// Block & parry (Rounds2d.md §1: players spawn with a defensive block ability). Hold RMB: incoming
-// rounds that enter your front catch-volume freeze into your stack (the authority decides every
-// catch); pulling the trigger relaunches one caught round at your cursor, faster and harder.
-// All feel knobs live here — sandbox-tunable before they ever reach a live room.
+// Block bubble (Rounds2d.md §1's defensive ability). A press spends a banked charge: an
+// omnidirectional bubble lives a split second around the blocker, and every round inside it is
+// PARRED BACK AT ITS SHOOTER automatically — there is no separate parry mechanic anywhere.
+// Cooldown and reload are ONE thing: the bank refills at a reload cadence (bank starts at 1, so
+// "cooldown" is just time-to-next-reload). Cards later modify t (bubble window), rl (reload
+// seconds) and bank (capacity) via stats.p — block cards read exactly like weapon cards.
 export const BLOCK = {
-  r: 1.5,        // catch-sphere radius, world units
-  reach: 0.7,    // sphere center sits this far in front of the blocker's body
-  holdT: 1.2,    // caught rounds expire after this — blocking can't turtle forever
-  maxHeld: 3,    // stack cap per holder; fuller than this and rounds fly past (and hit)
-  speedMul: 2.0, // parry launch speed × the blocker's weapon speed (cards still scale it)
-  dmgMul: 1.5,   // parry damage multiplier on the caught round's own damage
-  kbMul: 1.35,   // parries shove harder than the rounds they caught
-  slowMul: 0.8,  // blocking slows you — committing to a block costs your dodging
+  r: 1.6,        // bubble radius around the blocker's chest, world units
+  t: 0.35,       // active window — a split second (cards extend it)
+  rl: 5,         // reload seconds: one fresh charge lands in the bank every this many seconds
+  bank: 1,       // charges stored; starts full and refills at cadence rl (cards raise the cap)
+  speedMul: 2.0, // parried rounds relaunch at this × weapon speed — your own round, coming back faster
 };
 
 // Network budgets (the template's proven rates). Clients render these interpolated, not chased:

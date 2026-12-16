@@ -18,6 +18,20 @@ test('ricochet stacks onto targetbounce', () => {
   assert.equal(w.bounces, 3); // 1 from targetbounce + 2 from ricochet
 });
 
+test('the block bank is a reload cadence, not a cooldown', () => {
+  const base = computeStats([]).p;
+  assert.equal(base.blockT, 0.35);   // a split-second window
+  assert.equal(base.blockRl, 5);     // one charge per 5s — the cooldown IS the reload
+  assert.equal(base.blockBank, 1);   // you spawn with one banked
+});
+
+test('battery recharges block charges on weapon reload; block cards stay pure data', () => {
+  const p = computeStats(['battery']).p;
+  assert.equal(p.reloadCharge, 1);
+  // stacking two batteries doubles the recharge; block stat cards add/multiply their own knobs
+  assert.equal(computeStats(['battery', 'battery']).p.reloadCharge, 2);
+});
+
 test('angleDelta wraps into [-π, π] and takes the short way round', () => {
   assert.ok(Math.abs(angleDelta(0, Math.PI / 2) - Math.PI / 2) < 1e-9);
   assert.ok(Math.abs(angleDelta(0, -Math.PI / 2) + Math.PI / 2) < 1e-9);

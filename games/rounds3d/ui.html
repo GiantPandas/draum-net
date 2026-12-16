@@ -70,6 +70,8 @@
   #locker .lrow button { pointer-events: auto; background: #2c313a; color: #eef3f8; border: 0; border-radius: 6px; padding: 3px 10px; font-size: 12px; min-width: 64px; }
   #locker .lrow button:disabled { opacity: .45; }
   #hint { position: absolute; bottom: 12px; left: 12px; background: rgba(14,15,17,.6); padding: 4px 10px; border-radius: 8px; color: #b9c2cf; font-size: 12px; }
+  /* magazine readout: pips while loaded, a reload pill while draining — bottom-centre, under the reticle's action */
+  #ammo { position: absolute; bottom: 42px; left: 50%; transform: translateX(-50%); background: rgba(14,15,17,.6); padding: 3px 14px; border-radius: 8px; color: #ffd875; font-size: 13px; letter-spacing: 2px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   #banner { position: absolute; top: 18%; left: 50%; transform: translateX(-50%); background: rgba(217,164,65,.92); color: #16181c; font-weight: 700; padding: 10px 22px; border-radius: 10px; text-align: center; }
   #xh { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border: 2px solid rgba(255,255,255,.85); border-radius: 50%; pointer-events: none; }
   #draft { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(14,15,17,.45); }
@@ -106,7 +108,7 @@
     <div class="sep"><span>SOLO</span></div>
     <button id="testBtn" class="ghost">🎯 Test range — dummies, damage numbers &amp; instant cards</button>
     <p class="note">The room lives in the host player's tab — if they leave, the room ends. Share the code with friends.</p>
-    <p class="note"><kbd>WASD</kbd> move · <kbd>Space</kbd> jump · mouse aim + <kbd>LMB</kbd> fire · <kbd>RMB</kbd> block — catch rounds, fire to parry them back · <kbd>Q</kbd>/<kbd>E</kbd> camera · <kbd>V</kbd> talk</p>
+    <p class="note"><kbd>WASD</kbd> move · <kbd>Space</kbd> jump · mouse aim + <kbd>LMB</kbd> fire · <kbd>RMB</kbd> block bubble — rounds touching it fly back at whoever fired them · <kbd>Q</kbd>/<kbd>E</kbd> camera · <kbd>V</kbd> talk</p>
     <p class="note" id="note"></p>
   </div>
 </div>
@@ -114,7 +116,8 @@
   <div id="room"></div>
   <div id="timer"></div>
   <ul id="scores"></ul>
-  <div id="hint">WASD move · Space jump · click fire · RMB block/parry · Q/E camera — losers draft cards, first to 3 rounds wins</div>
+  <div id="hint">WASD move · Space jump · click fire · RMB block bubble · Q/E camera — losers draft cards, first to 3 rounds wins</div>
+  <div id="ammo" hidden></div>
   <button id="voiceBtn">Enable voice</button>
   <div id="voiceStatus">hold V to talk · M mutes</div>
   <button id="lockerBtn">Locker ✦</button>

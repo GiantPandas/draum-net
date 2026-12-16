@@ -81,7 +81,7 @@ const readDiag = () => {
     role: d.role, code: d.code, youId: d.youId, connected: d.connected, memberCount: d.memberCount,
     phase: d.phase, roundN: d.roundN, wins: d.wins, hp: d.hp, builds: d.builds, kills: d.kills,
     bulletsFired: d.bulletsFired, maxBulletsSeen: d.maxBulletsSeen, seesBaseline: d.seesBaseline,
-    caught: d.caught ?? 0, parried: d.parried ?? 0,
+    caught: d.caught ?? 0, blocks: d.blocks ?? 0, reloads: d.reloads ?? 0, lastJoinPhase: d.lastJoinPhase ?? null,
     movedFrom: d.movedFrom, positions: d.positions ?? null, spect: d.spect, talkers: d.talkers, cos: d.cos, bucks: d.bucks,
     warpMax: d.warpMax, interpMax: d.interpMax ?? 0, movedPath: d.movedPath ?? {},
     sandbox: d.sandbox === true, dummies: d.dummies ?? 0,
@@ -134,14 +134,20 @@ try {
   await ada.page.waitForFunction(() => window.__rounds3d?.bulletsFired > 0, { timeout: 30000 });
   await bob.page.waitForFunction(() => window.__rounds3d?.maxBulletsSeen > 0, { timeout: 10000 });
 
-  // block leg: hold Bob's block (harness hook) while Ada's bot fires at him. The authority must
-  // catch rounds into his stack; his bot keeps firing, so the first catch gets parried back.
-  // Both counters are authority-side facts — read them on Ada's tab only.
-  log('block leg: Bob holds block, Ada shoots at him…');
-  await bob.page.evaluate(() => { window.__forceBlock = true; });
-  await ada.page.waitForFunction(() => window.__rounds3d?.caught > 0, { timeout: 25000 });
-  await ada.page.waitForFunction(() => window.__rounds3d?.parried > 0, { timeout: 25000 });
-  await bob.page.evaluate(() => { window.__forceBlock = false; });
+  // block leg: fire Bob's block as single pulses (the bubble is edge-triggered) while Ada's bot
+  // keeps shooting at him. The authority must pop the bubble at least once and parry a caught round
+  // back at its shooter. Counters are authority-side facts — read them on Ada's tab only.
+  log('block leg: Bob pulses block bubbles while Ada shoots…');
+  let blocksSeen = 0;
+  let caughtSeen = 0;
+  for (let i = 0; i < 30 && (blocksSeen < 1 || caughtSeen < 1); i++) {
+    await sleep(700);
+    await bob.page.evaluate(() => { window.__forceBlock = true; });
+    const d = await ada.page.evaluate(readDiag);
+    blocksSeen = d.blocks ?? 0;
+    caughtSeen = d.caught ?? 0;
+  }
+  await bob.page.evaluate(() => { window.__forceBlock = false; }); // safety: disarm any armed pulse
 
   // the fight ends in kills (or the sudden-death backstop), then the losers draft cards
   log('waiting for the first round to end into a card draft…');
@@ -162,7 +168,8 @@ try {
   // capture the moment the loop closed — later phases (another round ending) must not fail this check
   const closed = await ada.page.evaluate(readDiag);
 
-  // third peer mid-run: welcome baseline must carry the room that already exists, spectating
+  // third peer mid-run: welcome baseline must carry the room that already exists; his seating
+  // mirrors the authority's join-phase decision (asserted with `a` below)
   const cleo = await open(`join=${ROOM}&name=Cleo`);
   await cleo.page.waitForFunction(() => window.__rounds3d?.connected === true, { timeout: 25000 });
   await ada.page.waitForFunction(() => window.__rounds3d?.memberCount === 3, { timeout: 10000 });
@@ -209,11 +216,13 @@ try {
   const b = await bob.page.evaluate(readDiag);
 
   // test-range leg: the solo sandbox boots straight into a fight with dummy targets and the card
-  // panel grants cards instantly (authority-local — no wire involved)
-  const sandbox = await open('sandbox=1&name=Tester');
+  // panel grants cards instantly (authority-local — no wire involved). auto=fight makes the sandbox
+  // player a bot that fights the dummies — sustained combat longer than one magazine, so the reload
+  // cycle is proven where the fight leg's short rounds cannot reach it.
+  const sandbox = await open('sandbox=1&auto=fight&name=Tester');
   await sandbox.page.waitForFunction(() => window.__rounds3d?.phase === 'round' && (window.__rounds3d?.dummies ?? 0) >= 4, { timeout: 25000 });
   await sandbox.page.evaluate(() => document.querySelector('#scards button')?.click());
-  await sleep(250);
+  await sandbox.page.waitForFunction(() => window.__rounds3d?.reloads >= 1, { timeout: 30000 });
   const s = await sandbox.page.evaluate(readDiag);
   const sandboxShot = path.join(here, '..', 'e2e-rounds-sandbox.png');
   await sandbox.page.screenshot({ path: sandboxShot });
@@ -225,16 +234,22 @@ try {
     [`Bob traveled ${bobMoved.toFixed(2)}u under authority integration`, bobMoved > 1.5],
     [`authority fired bullets (bulletsFired=${a.bulletsFired})`, a.bulletsFired > 0],
     [`Bob mirrors bullets in snapshots (maxBulletsSeen=${b.maxBulletsSeen})`, b.maxBulletsSeen > 0],
-    // block & parry: the client's input bit reached the authority, caught rounds stuck, and one got
-    // fired back — inputs up, sim truth down, no position claims anywhere in the path
-    [`authority caught blocked rounds into the blocker's stack (caught=${a.caught})`, a.caught >= 1],
-    [`the blocker parried a catch back downrange (parried=${a.parried})`, a.parried >= 1],
+    // block bubble: the client's press bit reached the authority, the bubble popped, and a caught
+    // round relaunched at its shooter — inputs up, sim truth down, no claims anywhere in the path
+    [`block bubbles pop authority-side (blocks=${a.blocks})`, a.blocks >= 1],
+    [`caught rounds parry back at their shooter (caught=${a.caught})`, a.caught >= 1],
+    // ammunition: sustained sandbox combat drains magazines and the auto-reload refills them
+    [`magazines drain and auto-reload in sustained combat (reloads=${s.reloads})`, s.reloads >= 1],
     [`the round ended in a kill/draft (kills=${a.kills})`, killedOk && a.kills >= 1],
     [`card picks applied to builds (${JSON.stringify(a.builds)})`, Object.values(a.builds).some((x) => x.length > 0)],
     [`loop closed: round ${closed.roundN} is running after the draft`, closed.phase === 'round' && closed.roundN >= 2],
     [`third peer got a welcome baseline (${c.seesBaseline} players before him)`, c.seesBaseline >= 2],
     [`authority now holds 3 members`, a.memberCount === 3],
-    [`Cleo joined mid-round as a spectator`, c.spect === true],
+    // late-join seating is decided authority-side AT JOIN (round/end/draft → spectator, intro/lobby
+    // → seated player for the coming round). Which branch fires depends on fight tempo, so the gate
+    // proves the mirroring: Cleo's tab must agree with the authority's recorded join-phase decision.
+    [`Cleo's seating mirrors the authority's join decision (${c.spect ? 'spectator' : 'player'} · joined in '${a.lastJoinPhase}')`,
+      ['round', 'end', 'draft'].includes(a.lastJoinPhase) === !!c.spect],
     [`avatar rigs built in every slot, none failed${a.rigsLastError ? ` (${a.rigsLastError})` : ''}`, a.rigsBuilt >= 8 && a.rigsFailed === 0],
     [`authority relays Bob's speaking state`, a.talkers?.[1] === true],
     [`Bob marks himself talking (plugin edge, local)`, b.talkers?.[b.youId] === true],

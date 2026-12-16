@@ -93,7 +93,7 @@ export class RoundsGame extends Node3D {
     this.diag = {
       role: null, code: null, youId: null, connected: false, memberCount: 0,
       phase: 'menu', roundN: 0, wins: {}, hp: {}, builds: {}, kills: 0,
-      bulletsFired: 0, maxBulletsSeen: 0, seesBaseline: 0, movedFrom: null, positions: null, caught: 0, parried: 0,
+      bulletsFired: 0, maxBulletsSeen: 0, seesBaseline: 0, movedFrom: null, positions: null, caught: 0, blocks: 0, reloads: 0, lastJoinPhase: null,
       spect: null, pickAckOk: 0, pickAckNo: 0, rigsBuilt: 0, rigsFailed: 0, rigsLastError: null, talkers: {}, cos: {}, bucks: 0, warpMax: 0, interpMax: 0, movedPath: {}, sandbox: false, dummies: 0, errors: this.errors,
     };
     window.__rounds3d = this.diag;
@@ -231,10 +231,13 @@ export class RoundsGame extends Node3D {
     const stats = computeStats([]);
     return {
       name, wins: 0, cards: [], stats, hp: stats.p.maxhp, mhp: stats.p.maxhp, talking: false,
+      ammo: stats.w.mag, reloadUntil: -1, // magazine state: authority-owned (clients mirror via snapshots)
       cos: { ...DEFAULT_COSMETICS }, // cosmetics: render-only state, authority-sanitised
       alive: true, spect: false, x: 0, y: 0, z: 0, yaw: Math.PI, aim: [0, -1],
       vy: 0, kb: [0, 0], fireCd: 0, poisonUntil: -1, prevJump: false,
-      blocking: false, _held: 0, // block state: input-driven per tick; _held counts caught rounds in the stack
+      // block bubble state (authority-owned; clients mirror charges/bl via snapshots) — the bank
+      // starts full and refills at the reload cadence; blockNext is when the next charge lands (-1 idle)
+      blockCharges: stats.p.blockBank, blockUntil: -1, blockNext: -1, prevBlock: false,
     };
   }
 
@@ -452,6 +455,7 @@ export class RoundsGame extends Node3D {
 
   _onPeerJoin(member) {
     const spect = this.phase === 'round' || this.phase === 'end' || this.phase === 'draft';
+    this.diag.lastJoinPhase = this.phase; // the gate proves a late joiner's seating mirrors THIS decision
     const m = this._newMember(member.name || 'Guest');
     m.spect = spect;
     const [sx, sz] = SPAWNS[member.id % SPAWNS.length];
@@ -470,7 +474,6 @@ export class RoundsGame extends Node3D {
 
   _onPeerLeave(id) {
     this.pstate.delete(id);
-    for (const b of this.bullets) if (b.heldBy === id) b.dead = true; // no orphaned catches on a departed stack
     const actor = this._actorFor(id);
     if (actor) {
       actor.visible = false;
@@ -573,8 +576,10 @@ export class RoundsGame extends Node3D {
           aim = this._aimDir(m);
           jump = Input.isActionPressed('jump');
           fire = Input.isActionPressed('fire');
-          // harness hook (same shape as __voiceTest): probes can hold block on the host tab too
-          block = Input.isActionPressed('block') || window.__forceBlock === true;
+          block = Input.isActionPressed('block');
+          // harness hook (same shape as __voiceTest): an armed flag presses block for exactly one
+          // tick — the bubble is edge-triggered, so each evaluate arms ONE activation
+          if (window.__forceBlock) { block = true; window.__forceBlock = false; }
         }
       } else {
         const li = this.host.room.members.get(id)?.lastInput;
@@ -589,8 +594,29 @@ export class RoundsGame extends Node3D {
         fire = li?.fire === true;
         block = li?.block === true; // additive input field: unknown to old clients, harmless here
       }
-      m.blocking = block;
-      // test range only: the shooter dummy aims at you and holds fire — solo catch/parry practice
+      // block bubble: a rising edge spends a banked charge — the BANK is the cooldown. Falling
+      // below cap starts a refill timer; every blockRl seconds one fresh charge lands (until full).
+      // The bubble is omnidirectional and lives a split second; every round inside it is parried
+      // back at its shooter automatically — there is no separate parry input anywhere.
+      const bcap = m.stats.p.blockBank ?? BLOCK.bank;
+      if ((m.blockCharges ?? 0) < bcap) {
+        const brl = m.stats.p.blockRl ?? BLOCK.rl;
+        if (m.blockNext <= 0) m.blockNext = this.simT + brl; // bank drained: refill clock starts
+        else if (this.simT >= m.blockNext) {
+          m.blockCharges += 1;
+          m.blockNext = m.blockCharges < bcap ? this.simT + brl : -1; // full: clock idles, no overtime
+        }
+      } else m.blockNext = -1;
+      if (block && !m.prevBlock && this.phase === 'round' && m.blockCharges > 0) {
+        m.blockCharges -= 1;
+        m.blockUntil = this.simT + (m.stats.p.blockT ?? BLOCK.t);
+        this.diag.blocks += 1;
+        this.tree.playSound('block', { at: [m.x, m.y + GUN_Y, m.z], volume: 0.5 });
+        this.vfx?.impact(m.x, m.y + GUN_Y * 0.8, m.z, '#9fd8ff', 12); // shield-blue pop
+        this.host.broadcast({ t: 'event', kind: 'block', by: id, x: R2(m.x), y: R2(m.y), z: R2(m.z) });
+      }
+      m.prevBlock = block;
+      // test range only: the shooter dummy aims at you and holds fire — solo block practice
       // without needing a second tab (same _shoot path as a real fighter)
       if (this.sandbox && m.dummy && m.shooter) {
         const tgt = this.pstate.get(0);
@@ -602,8 +628,8 @@ export class RoundsGame extends Node3D {
         }
       }
 
-      // horizontal: movement + knockback, then pillar push-out (blocking slows you — a decision, not free)
-      const sp = SPEED * m.stats.p.speedMul * (block ? BLOCK.slowMul : 1);
+      // horizontal: movement + knockback, then pillar push-out
+      const sp = SPEED * m.stats.p.speedMul;
       let nx = m.x + (move[0] * sp + m.kb[0]) * dt;
       let nz = m.z + (move[1] * sp + m.kb[1]) * dt;
       const decay = Math.max(0, 1 - 5 * dt);
@@ -645,13 +671,31 @@ export class RoundsGame extends Node3D {
         m.yaw = Math.atan2(aim[0], aim[1]);
       }
 
-      // fire: a held catch is spent as a parry FIRST — the trigger pull relaunches it at your cursor
-      // instead of firing fresh lead (one parry per pull keeps the DPS readable)
+      // magazine + auto-reload: firing drains rounds; an empty magazine refills itself after
+      // reloadT (mag/reloadT are weapon stats, so future cards scale them). Parries relaunch caught
+      // rounds — they never consume ammo.
+      const w = m.stats.w;
+      if (m.reloadUntil > 0) {
+        if (this.simT >= m.reloadUntil) {
+          m.reloadUntil = -1;
+          m.ammo = Math.max(1, Math.floor(w.mag ?? WEAPON.mag));
+          // battery family: the weapon reload also recharges block charges into the bank (capped) —
+          // keep shooting, keep your shield loaded
+          if ((m.stats.p.reloadCharge ?? 0) > 0) {
+            const bcap = m.stats.p.blockBank ?? BLOCK.bank;
+            m.blockCharges = Math.min(bcap, (m.blockCharges ?? 0) + m.stats.p.reloadCharge);
+          }
+          this.diag.reloads += 1;
+          this.tree.playSound('reload', { at: [m.x, m.y + GUN_Y, m.z], volume: 0.45 });
+        }
+      } else if (m.ammo <= 0 && Math.floor(w.mag ?? WEAPON.mag) > 0) {
+        m.reloadUntil = this.simT + (w.reloadT ?? WEAPON.reloadT);
+      }
+
+      // fire: magazine gates the trigger — reloads are dead time, parries belong to the bubble alone
       m.fireCd -= dt;
-      if (fire && this.phase === 'round' && m.fireCd <= 0) {
-        const held = this.bullets.find((b) => b.heldBy === id);
-        if (held) this._parry(id, m, held);
-        else this._shoot(id, m.aim ?? [Math.sin(m.yaw), Math.cos(m.yaw)]);
+      if (fire && m.reloadUntil <= 0 && this.phase === 'round' && m.fireCd <= 0) {
+        this._shoot(id, m.aim ?? [Math.sin(m.yaw), Math.cos(m.yaw)]);
       }
 
       // poison chip damage, and sudden-death chip once the round timer ran out
@@ -699,6 +743,7 @@ export class RoundsGame extends Node3D {
       });
     }
     this.diag.bulletsFired += w.count;
+    m.ammo = Math.max(0, m.ammo - w.count); // a volley drains its own count (rejected shots never load)
     this.tree.playSound('shoot', { at: [m.x, m.y + GUN_Y, m.z], volume: 0.45 });
     // muzzle pop tinted by what the card fires (kind bits match the snapshot `k` layout)
     const kb = (w.explosive ? 1 : 0) | (w.homing ? 2 : 0) | (w.poison ? 4 : 0);
@@ -709,64 +754,48 @@ export class RoundsGame extends Node3D {
   }
 
   /**
-   * A blocker caught an incoming round: freeze it in their stack (authority truth — clients only
-   * render where the authority says it stuck), count it against the holder's cap, and tell every
-   * tab where the catch happened so all of them see the sparks.
+   * A round caught in an active block bubble is relaunched AT ITS SHOOTER — automatic, always the
+   * attacker, no trigger pull anywhere. The same bullet object relaunches under a FRESH id, so
+   * client views release the old tracer and pop a gold one at the catch point instead of warping
+   * across the swap. Damage stays exactly what it was (your round comes back honest, just faster);
+   * card flags ride along — a parried explosive still explodes, its poison still poisons, now aimed
+   * at whoever threw it. The catcher owns it: friendly-fire rules flip with `o`.
    */
-  _catchBullet(b, id) {
-    b.heldBy = id;
-    b.holdT = BLOCK.holdT;
-    const bm = this.pstate.get(id);
-    if (bm) bm._held = (bm._held ?? 0) + 1;
-    this.diag.caught += 1;
-    this.tree.playSound('catch', { at: [b.x, b.y, b.z], volume: 0.45 });
-    this.vfx?.impact(b.x, b.y, b.z, '#9fd8ff', 4); // shield-blue catch sparks
-    this.host.broadcast({ t: 'event', kind: 'catch', by: id, x: R2(b.x), y: R2(b.y), z: R2(b.z) });
-  }
-
-  /** Fire a caught round back at the cursor: relaunch faster and harder than it arrived. The caught
-   *  shell leaves the pool and the parry is a FRESH bullet — a new id means client views never warp
-   *  across the swap (the index-matching lesson). Card flags ride along: a parried explosive still
-   *  explodes, a parried poison round still poisons. */
-  _parry(id, m, held) {
-    const w = m.stats.w;
-    m.fireCd = w.interval;
-    const aim = m.aim ?? [Math.sin(m.yaw), Math.cos(m.yaw)];
-    const ang = Math.atan2(aim[0], aim[1]);
-    const dir = [Math.sin(ang), Math.cos(ang)];
-    held.dead = true;
-    if (this.bullets.length < MAX_BULLETS) {
-      this.bullets.push({
-        id: this.nextBid++, o: id,
-        x: held.x, y: held.y, z: held.z,
-        vx: dir[0] * w.speed * BLOCK.speedMul, vz: dir[1] * w.speed * BLOCK.speedMul,
-        dmg: held.dmg * BLOCK.dmgMul, r: held.r, b: held.b, kp: held.kp, kn: held.kn * BLOCK.kbMul,
-        ex: held.ex, hom: held.hom, poi: held.poi, homT: held.hom ? HOMING_TIME : 0, pr: true,
-        life: w.life, s: (held.s ?? 1) * 1.15,
-      });
+  _parryBullet(b, blocker) {
+    const foe = this.pstate.get(b.o); // the attacker, if they are still around
+    let dir;
+    if (foe && foe.alive && !foe.spect) {
+      dir = norm2([foe.x - b.x, foe.z - b.z]);
+    } else {
+      // gone or untargetable: send it back along its incoming path rather than lose the exchange
+      const L = Math.hypot(b.vx, b.vz);
+      dir = L > 0.01 ? [-b.vx / L, -b.vz / L] : [Math.sin(blocker.yaw), Math.cos(blocker.yaw)];
     }
-    const bm = this.pstate.get(id);
-    if (bm) bm._held = Math.max(0, (bm._held ?? 0) - 1);
-    this.diag.parried += 1;
-    this.tree.playSound('parry', { at: [held.x, held.y, held.z], volume: 0.5 });
-    this.vfx?.muzzle(held.x + dir[0] * 0.4, held.y, held.z + dir[1] * 0.4, dir[0], dir[1], '#fff3c4');
-    this._actorFor(id).recoil();
-    this.host.broadcast({ t: 'event', kind: 'parry', by: id, x: R2(held.x), y: R2(held.y), z: R2(held.z), dx: R2(dir[0]), dz: R2(dir[1]) });
+    const px = b.x;
+    const py = b.y;
+    const pz = b.z;
+    const w = blocker.stats.w;
+    const spd = Math.max(w.speed, Math.hypot(b.vx, b.vz)) * BLOCK.speedMul;
+    b.id = this.nextBid++;
+    b.o = blocker.id;
+    b.x = blocker.x + dir[0] * 0.6;
+    b.y = blocker.y + GUN_Y;
+    b.z = blocker.z + dir[1] * 0.6;
+    b.vx = dir[0] * spd;
+    b.vz = dir[1] * spd;
+    b.homT = b.hom ? HOMING_TIME : 0; // bounced-parry rounds re-home like any Target Bounce round
+    b.life = w.life;                  // a fresh lease: rallies can run long
+    b.pr = true;                      // kind bit 16: hot-gold tracer — "that is MY round, coming back"
+    this.diag.caught += 1;
+    this.tree.playSound('catch', { at: [px, py, pz], volume: 0.45 });
+    this.vfx?.impact(px, py, pz, '#9fd8ff', 4); // shield-blue catch sparks at the stop point
+    const actor = this._actorFor(blocker.id);
+    if (actor) actor.recoil(); // every tab sees where it stuck and which way it flew: sparks + tok at the catch, pop of the relaunch
+    this.host.broadcast({ t: 'event', kind: 'blockhit', by: blocker.id, x: R2(px), y: R2(py), z: R2(pz), dx: R2(dir[0]), dz: R2(dir[1]) });
   }
 
   _simBullets(dt) {
     for (const b of this.bullets) {
-      // caught in someone's block: frozen in the stack, counting down to expiry (no turtling).
-      // Its lifetime stops running — holdT is the only timer a held round has.
-      if (b.heldBy !== undefined && b.heldBy !== null) {
-        b.holdT -= dt;
-        if (b.holdT <= 0) {
-          const hm = this.pstate.get(b.heldBy);
-          if (hm) hm._held = Math.max(0, (hm._held ?? 0) - 1);
-          b.dead = true;
-        }
-        continue;
-      }
       const spd = Math.hypot(b.vx, b.vz);
       // substep fast bullets so thin pillars never tunnel at fastball speeds
       const steps = Math.max(1, Math.ceil((spd * dt) / 0.35));
@@ -815,22 +844,17 @@ export class RoundsGame extends Node3D {
           }
         }
 
-        // block catch: a blocker's front volume freezes incoming rounds BEFORE they reach anyone's
-        // body — the sphere sits in front along their aim, so facing matters as much as reflexes
-        let caughtBy = null;
+        // block bubble: rounds entering an ACTIVE bubble are caught and parried back at their
+        // shooter before they can reach anyone's body this tick — omnidirectional, split-second
         for (const [bid, bm] of this.pstate) {
-          if (bid === b.o || !bm.alive || !bm.blocking || bm.spect) continue;
-          if ((bm._held ?? 0) >= BLOCK.maxHeld) continue; // stack full: rounds fly past (and hit)
-          const cx = bm.x + bm.aim[0] * BLOCK.reach - b.x;
-          const cy = bm.y + GUN_Y * 0.9 - b.y;
-          const cz = bm.z + bm.aim[1] * BLOCK.reach - b.z;
-          if (cx * cx + cy * cy + cz * cz > BLOCK.r * BLOCK.r) continue;
-          caughtBy = bid;
-          break;
-        }
-        if (caughtBy !== null) {
-          this._catchBullet(b, caughtBy);
-          break; // held from here on: stop integrating for this tick
+          if (bid === b.o || !bm.alive || bm.spect) continue;
+          if (bm.blockUntil <= this.simT) continue; // bubble down: let the round fly on
+          const dx = b.x - bm.x;
+          const dy = b.y - (bm.y + GUN_Y * 0.8);
+          const dz = b.z - bm.z;
+          if (dx * dx + dy * dy + dz * dz > BLOCK.r * BLOCK.r) continue;
+          this._parryBullet(b, bm);
+          break; // relaunched: nothing more to simulate for it this tick
         }
 
         // player collision: circle in x/z plus vertical overlap with the capsule
@@ -866,8 +890,12 @@ export class RoundsGame extends Node3D {
     m.fireCd = 0;
     m.prevJump = false;
     m._respawnT = 0;
-    m.blocking = false;
-    m._held = 0;
+    m.blockCharges = m.stats.p.blockBank ?? BLOCK.bank; // bank resets full; refill clock stops
+    m.blockUntil = -1;
+    m.blockNext = -1;
+    m.prevBlock = false;
+    m.ammo = m.stats.w.mag ?? WEAPON.mag;
+    m.reloadUntil = -1;
     m.yaw = Math.atan2(-sx, -sz); // face the island centre again
     const actor = this._actorFor(id);
     actor.snapTo(sx, 0, sz, m.yaw);
@@ -934,9 +962,6 @@ export class RoundsGame extends Node3D {
     const m = this.pstate.get(id);
     if (!m || !m.alive) return;
     m.alive = false;
-    // their caught rounds scatter with them — a dead blocker holds nothing
-    for (const b of this.bullets) if (b.heldBy === id) b.dead = true;
-    m._held = 0;
     this.diag.kills += 1;
     this.tree.playSound('die', { volume: 0.6 }); // the authority never hears its own broadcasts
     this.vfx?.deathBurst(m.x, m.y, m.z, slotColor(id), cause === 'boom'); // burst in the victim's slot color
@@ -1096,8 +1121,12 @@ export class RoundsGame extends Node3D {
       m.poisonUntil = -1;
       m.fireCd = 0;
       m.prevJump = false;
-      m.blocking = false;
-      m._held = 0;
+      m.blockCharges = m.stats.p.blockBank ?? BLOCK.bank;
+      m.blockUntil = -1;
+      m.blockNext = -1;
+      m.prevBlock = false;
+      m.ammo = m.stats.w.mag ?? WEAPON.mag;
+      m.reloadUntil = -1;
       const [sx, sz] = SPAWNS[id % SPAWNS.length];
       m.x = sx;
       m.z = sz;
@@ -1140,6 +1169,8 @@ export class RoundsGame extends Node3D {
       hp: Math.max(0, Math.ceil(m.hp)), mhp: m.mhp, wins: m.wins,
       alive: m.alive, spect: m.spect, cards: m.cards, cos: m.cos,
       po: m.poisonUntil > this.simT ? 1 : 0, // additive v1 field: green rim + drips on client tabs
+      am: m.ammo, rl: m.reloadUntil > 0 ? 1 : 0, // additive: magazine state for the HUD + reload click
+      bc: m.blockCharges ?? 0, bl: m.blockUntil > this.simT ? 1 : 0, // additive: block charges + bubble lit
     }));
   }
 
@@ -1149,9 +1180,9 @@ export class RoundsGame extends Node3D {
     for (const p of players) this.diag.hp[p.id] = p.hp;
     const bullets = this.bullets.slice(0, MAX_BULLETS).map((b) => ({
       i: b.id, o: b.o, x: R2(b.x), y: R2(b.y), z: R2(b.z),
-      // additive state bits above the card-kind triad (1 ex, 2 hom, 4 poi): 8 held-in-block,
-      // 16 parried — old clients mask to &7 and just tint them like their card kind
-      k: (b.ex ? 1 : 0) | (b.hom ? 2 : 0) | (b.poi ? 4 : 0) | (b.heldBy != null ? 8 : 0) | (b.pr ? 16 : 0),
+      // kind bits above the card-kind triad (1 ex, 2 hom, 4 poi): 16 parried — additive, so old
+      // clients mask with &7 and simply tint it like their card kind
+      k: (b.ex ? 1 : 0) | (b.hom ? 2 : 0) | (b.poi ? 4 : 0) | (b.pr ? 16 : 0),
       s: R2(b.s),
     }));
     this.host.broadcast({
@@ -1300,21 +1331,23 @@ export class RoundsGame extends Node3D {
         }
         break;
       }
-      case 'catch': {
-        // a block caught a round where the authority says it stuck — sparks + tok on every tab
+      case 'block': {
+        // a bubble popped where the authority says — shield-blue burst + pressurised pop on every tab
         if (typeof msg.x === 'number') {
-          this.vfx?.impact(msg.x, msg.y ?? 0, msg.z, '#9fd8ff', 4);
-          this.tree.playSound('catch', { at: [msg.x, msg.y ?? 0, msg.z], volume: 0.4 });
+          this.vfx?.impact(msg.x, msg.y ?? 0, msg.z, '#9fd8ff', 12);
+          this.tree.playSound('block', { at: [msg.x, msg.y ?? 0, msg.z], volume: 0.45 });
         }
         break;
       }
-      case 'parry': {
-        // the caught round relaunched: hot muzzle pop along the launch direction + recoil on the parrier
+      case 'blockhit': {
+        // a round stuck in that bubble and flew back: sparks + tok at the catch point, gold pop
+        // along the relaunch direction, recoil on the parrier — all from authoritative coords
         if (typeof msg.x === 'number') {
+          this.vfx?.impact(msg.x, msg.y ?? 0, msg.z, '#9fd8ff', 4);
+          this.tree.playSound('catch', { at: [msg.x, msg.y ?? 0, msg.z], volume: 0.4 });
           const dx = Number.isFinite(msg.dx) ? msg.dx : Math.sin((this.pstate.get(msg.by)?.yaw ?? 0));
           const dz = Number.isFinite(msg.dz) ? msg.dz : Math.cos((this.pstate.get(msg.by)?.yaw ?? 0));
-          this.vfx?.muzzle(msg.x, msg.y ?? 0, msg.z, dx, dz, '#fff3c4');
-          this.tree.playSound('parry', { at: [msg.x, msg.y ?? 0, msg.z], volume: 0.45 });
+          this.vfx?.muzzle(msg.x + dx * 0.3, msg.y ?? 0, msg.z + dz * 0.3, dx, dz, '#fff3c4');
           const actor = this._actorFor(msg.by);
           if (actor) actor.recoil();
         }
@@ -1397,6 +1430,14 @@ export class RoundsGame extends Node3D {
     m.alive = p.alive;
     m.spect = p.spect;
     if (p.cos) m.cos = sanitizeCosmetics(p.cos); // defence in depth: the authority already sanitised
+    // auto-reload readout: the row's rl bit falling to 0 means their magazine just refilled — a soft
+    // mechanical click at their position (local inference from an authoritative fact, no new event kind)
+    if (m._rlSeen && !p.rl) this.tree.playSound('reload', { at: [p.x, p.y + GUN_Y, p.z], volume: 0.4 });
+    m._rlSeen = !!p.rl;
+    if (Number.isFinite(p.am)) m.ammo = p.am;
+    // block readout mirrors: charges feed the HUD glyph row; bl marks the bubble lit (rim tint later)
+    if (Number.isFinite(p.bc)) m.blockCharges = p.bc;
+    m._blSeen = !!p.bl;
     if (p.cards && (!m.cards || m.cards.length !== p.cards.length || m.cards.some((c, i) => c !== p.cards[i]))) {
       m.cards = [...p.cards];
       m.stats = computeStats(m.cards);
@@ -1467,9 +1508,9 @@ export class RoundsGame extends Node3D {
         fire = Input.isActionPressed('fire');
         block = Input.isActionPressed('block');
       }
-      // harness hook (same shape as __voiceTest): the e2e holds this to prove the block leg on a
-      // client tab without synthesizing mouse buttons
-      if (window.__forceBlock === true) block = true;
+      // harness hook: an armed flag presses block for exactly one tick (the bubble is edge-
+      // triggered) — the e2e arms it repeatedly to exercise activations across refill cycles
+      if (window.__forceBlock) { block = true; window.__forceBlock = false; }
     }
     // the bot drafts like everyone else: first offered card, deduplicated by a fresh request id
     if (this._auto && this.myOffers.length > 0 && !this._botPicked) {
@@ -1558,7 +1599,7 @@ export class RoundsGame extends Node3D {
     for (const b of list) {
       const id = b.i ?? b.id;
       // kind bits: snapshot rows carry the packed k; live bullets carry the raw flags (_shoot layout)
-      const kind = b.k !== undefined ? b.k : ((b.ex ? 1 : 0) | (b.hom ? 2 : 0) | (b.poi ? 4 : 0) | (b.heldBy != null ? 8 : 0) | (b.pr ? 16 : 0));
+      const kind = b.k !== undefined ? b.k : ((b.ex ? 1 : 0) | (b.hom ? 2 : 0) | (b.poi ? 4 : 0) | (b.pr ? 16 : 0));
       let node = views.get(id);
       if (!node) {
         node = this.pool.find((n) => !taken.has(n));
@@ -1640,6 +1681,23 @@ export class RoundsGame extends Node3D {
         : this.phase === 'draft' ? `Card pick: ${t}s`
         : this.phase === 'matchend' ? 'New match starting…'
         : '';
+    }
+    // magazine readout for MY fighter only — the authority drives it from its own sim state,
+    // clients from the mirrored row (rl bit); nobody else's ammo is anyone's business
+    const ammoEl = document.getElementById('ammo');
+    if (ammoEl) {
+      const me = this.pstate.get(this.youId ?? 0);
+      const show = !!me && !me.spect && me.alive && this.role !== null && this.phase === 'round';
+      if (show) {
+        ammoEl.hidden = false;
+        const reloading = me.reloadUntil > 0 || !!me._rlSeen;
+        // magazine pips, then the banked block charges — the whole combat economy in one glance
+        const pips = '●'.repeat(Math.min(me.ammo ?? 0, 16));
+        const shields = '⛨'.repeat(Math.max(0, Math.min(me.blockCharges ?? 0, 6)));
+        ammoEl.textContent = reloading ? '⟳ RELOADING…' : `${pips}${shields ? `  ${shields}` : ''}`;
+      } else {
+        ammoEl.hidden = true;
+      }
     }
   }
 

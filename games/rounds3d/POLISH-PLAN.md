@@ -5,26 +5,56 @@ Rules that shape every item here: VFX are **local cosmetics** (never synced stat
 position an FX needs on a client comes from an authoritative snapshot row or broadcast event, and the
 gates (`npm run check`, `npm run test:e2e:rounds`) stay green per commit.
 
-## I. Block & parry — the defensive verb (Rounds2d.md §1) — [x] done
+## J. Ammunition & auto-reload — [x] done (phase 2)
 
-The mechanic we never built ("how did we miss that?"). Hold RMB (or pad LT): incoming rounds that
-enter your front catch-volume freeze into your stack; pulling the trigger relaunches one caught round
-at your cursor, faster and harder. Authority decides every catch (invariant 1); wire changes are
-additive only (bit 8 held / bit 16 parried on snapshot bullet `k`, `block` input field, `catch`/
-`parry` events — no PROTO_VERSION bump, invariant 6 policy).
+Rounds2d.md §3 lifecycle stage 1 names ammunition; we had fire-cooldown only. Magazines now exist:
+firing drains rounds (a barrage volley drains its own count), an empty mag refills itself after
+`reloadT`, and the trigger is dead while reloading. Deflected rounds never consume ammo — a parry
+relaunches the attacker's own round, not fresh lead.
 
-- [x] Catch sphere in front along aim (`level.js` BLOCK knobs: radius/reach/expiry 1.2s/stack cap 3),
-  checked before body hits in the bullet substep loop; blocking slows you (×0.8 — a decision, not free)
-- [x] Parry: fresh bullet from the catch point at ×2 weapon speed / ×1.5 damage / ×1.35 knockback, card
-  flags ride along (parried explosive still explodes); new bullet id so views never warp across the swap
-- [x] Feedback: shield-blue held shimmer on caught rounds, hot-gold parry tracers, catch sparks + tok,
-  parry pop + swish, recoil on the parrier; client tabs render all of it from events/snapshot bits
-- [x] Cleanup: catches scatter on death/departure, stack resets on respawn/round start, RMB context menu suppressed
-- [x] Sandbox shooter dummy (Dummy 1 fires at you at practice cadence) — catch/parry feel testable solo
-- [x] Gate: e2e block leg forces Bob's block while Ada's bot shoots — `caught>=1`, `parried>=1` asserted authority-side; verified visually via probe (held shimmer + catch sparks)
-- [ ] Feel pass in live playtests: cone size, expiry, slowMul, parry stats are all knobs — tune after real fights
-- [ ] Blocker readability for OTHER players: snapshot bit + rim tint so you can see who's blocking at range
-- [ ] Parry-streak flourish? (e.g. third consecutive parry in a round gets a special burst) — decide after playtest
+- [x] `WEAPON.mag` 12 / `WEAPON.reloadT` 1.2 (weapon stats — future cards scale them; reload-triggered
+      card family from the INSPIRATION shortlist lands in phase 3+)
+- [x] Additive snapshot fields `am`/`rl`; no new event kind — clients play the reload clack on the rl
+      bit's 1→0 transition (inference from an authoritative fact, invariant-5-clean)
+- [x] HUD pips bottom-centre (`●●●●…  ⛨⛨` + `⟳ RELOADING…`), mine-only, hidden outside a live round —
+      mag pips then banked block charges, the whole combat economy in one glance
+- [x] Authority diag `reloads`; e2e proves it on the sandbox leg (auto=fight sustained combat — the
+      fight leg's bot rounds end before one magazine empties)
+- [ ] Manual reload (R) as a feel option — decide after playtest; auto is the v1 call
+- [ ] Ammo HUD styling pass once card-fed magazines (>16 rounds) land — pips overflow guard exists
+
+## I. Block bubble — the defensive verb (Rounds2d.md §1) — [x] done
+
+The mechanic we never built ("how did we miss that?"), redesigned per player direction: **the bubble
+is the parry**. Right-click (or pad LT) pops an omnidirectional shield around your fighter for a
+split second; any round touching it is relaunched back at its shooter automatically — no separate
+parry input, no held stack, no trigger-pull mechanic anywhere. **Cooldown and reload are one system:**
+you spawn with 1 banked charge, a pop spends one, and the bank refills at a reload cadence (5s per
+charge by default) — cards read exactly like weapon cards (window adds, reload seconds multiply, bank
+capacity adds). Authority decides every activation and catch (invariant 1); wire changes additive only
+(`bc`/`bl` snapshot fields, bullet kind bit 16 parried, `block` input field, `block`/`blockhit`
+events — no PROTO_VERSION bump, invariant 6 policy).
+
+- [x] Activation: edge-triggered press spends a banked charge (`level.js` BLOCK knobs: r 1.6 /
+  t 0.35s bubble / rl 5s reload per charge / bank 1 / speedMul 2.0); the bank refills on its own
+  timer, no separate cooldown anywhere — cards scale `stats.p.blockT/blockRl/blockBank`, pure data
+  in computeStats (phase-3 card family ready)
+- [x] Deflect: every round inside the active bubble relaunches at its shooter's current position at
+  2× speed, SAME damage (your own round, coming back honest), card flags ride along; fresh bullet id
+  so client views pop a gold tracer instead of warping; shooter gone → flies back along its path
+- [x] Feedback: shield-blue activation burst + pressurised pop, catch sparks + tok at the stop point,
+  hot-gold relaunch tracer + recoil on the parrier; all client tabs render from `block`/`blockhit`
+  events and snapshot bits only (invariant 5)
+- [x] Reset: bank resets full and the refill clock stops on respawn and round start; RMB context menu suppressed
+- [x] Sandbox shooter dummy (fires at you at practice cadence) — bubble timing testable solo
+- [x] Gate: e2e pulses Bob's block (`__forceBlock` one-tick pulses, edge-triggered hook) while Ada's
+  bot shoots him — `blocks>=1`, `caught>=1` asserted authority-side
+- [ ] Feel pass in live playtests: radius/window/reload/bank are all knobs — tune after real fights
+- [ ] Bubble readability for OTHER players: `bl` bit already rides snapshots — rim tint/shell mesh so
+  you can SEE the shield pop at range (event burst covers audio; visual shell is the open item)
+- [ ] Block cards proper (longer window / faster reload / +1 bank) in CARD_POOL — computeStats hooks done
+      ✅ first of the family shipped: **Battery** (+1 block charge per weapon reload, `p.reloadCharge`)
+- [ ] Parry-streak flourish? (e.g. third deflect in a round gets a special burst) — decide after playtest
 
 ## H. Test range & menu — [x] done
 
