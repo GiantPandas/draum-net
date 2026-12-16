@@ -1,6 +1,7 @@
 import { Node3D, Input } from 'draum';
 import { hostGame, joinGame, moveVector, setNetConfig } from '../vendor/net/index.js';
-import { SPEED, FIELD, PICKUP, WIN_SCORE, SNAP_HZ, INPUT_HZ, SPAWNS } from './level.js';
+import { createBody, stepBody } from '../vendor/features/controller/index.js';
+import { SPEED, MOVE, FIELD, PICKUP, WIN_SCORE, SNAP_HZ, INPUT_HZ, SPAWNS } from './level.js';
 
 /**
  * The game's net glue and rules. Role comes from the URL (?host=CODE / ?join=CODE&name=) or the menu.
@@ -17,6 +18,7 @@ export class RallyGame extends Node3D {
   host = null;      // authority handle from hostGame()
   client = null;    // join handle on clients
   members = new Map(); // id -> { name, score }
+  bodies = new Map();  // actor -> controller body (velocity state; authority-side only)
   actors = [];
   coinNodes = [];
   coinState = new Map(); // id -> { x, z, active }
@@ -122,6 +124,7 @@ export class RallyGame extends Node3D {
     this.members.delete(id);
     const actor = this._actorFor(id);
     if (actor) {
+      this.bodies.delete(actor);
       actor.visible = false;
       actor.claimedBy = null;
       actor.target = null;
@@ -191,8 +194,16 @@ export class RallyGame extends Node3D {
   }
 
   _integrate(actor, move, dt) {
-    actor.position.x = Math.max(-FIELD, Math.min(FIELD, actor.position.x + move[0] * SPEED * dt));
-    actor.position.z = Math.max(-FIELD, Math.min(FIELD, actor.position.z + move[1] * SPEED * dt));
+    // controller plugin: exponential approach toward the input target (friendslop motor model),
+    // then clamp to the field — the authority owns this for everyone, clients never predict
+    let body = this.bodies.get(actor);
+    if (!body) {
+      body = createBody();
+      this.bodies.set(actor, body);
+    }
+    stepBody(body, { move }, dt, MOVE);
+    actor.position.x = Math.max(-FIELD, Math.min(FIELD, actor.position.x + body.vx * dt));
+    actor.position.z = Math.max(-FIELD, Math.min(FIELD, actor.position.z + body.vz * dt));
   }
 
   _playerSnapshot() {

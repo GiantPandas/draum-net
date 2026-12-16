@@ -3,6 +3,13 @@
 // every joiner. Game rules never live here — only membership, routing and encoding (AGENTS.md).
 import { decode, encode } from './protocol.js';
 
+// Abuse bounds (ported from friendslop's checklist): generous enough for legit play, small enough
+// that floods cost little. Inputs are deduplicated by seq with a bounded lookahead.
+const MSG_RATE_CAP = 160; // per second per connection
+const MSG_RATE_WINDOW = 1000;
+const INPUT_LOOKAHEAD = 240;
+const SEND_GATE_BYTES = 128 * 1024; // skip sends to a channel falling behind
+
 /**
  * The authority's view of the room: one member per connection, names from the first `hello`,
  * inputs routed by member id, leaves announced.
@@ -12,16 +19,26 @@ export class AuthorityRoom {
     this.onMessage = onMessage;
     this.onPeerJoin = onPeerJoin;
     this.onPeerLeave = onPeerLeave;
-    this.members = new Map(); // member id -> { id, name, conn, lastInput }
+    this.members = new Map(); // member id -> { id, name, peerId, conn, lastInput, lastSeq, rateN, rateT }
     this.nextId = 1;
     peer.on('connection', (conn) => this._accept(conn));
   }
 
   _accept(conn) {
-    const entry = { id: this.nextId++, name: null, conn, lastInput: null };
+    const entry = {
+      id: this.nextId++, name: null, peerId: conn.peer, conn,
+      lastInput: null, lastSeq: -1, rateN: 0, rateT: Date.now(),
+    };
     const attach = () => {
       this.members.set(entry.id, entry);
       conn.on('data', (raw) => {
+        // message rate cap: drop the excess instead of closing — hiccups must not end sessions
+        const now = Date.now();
+        if (now - entry.rateT >= MSG_RATE_WINDOW) {
+          entry.rateT = now;
+          entry.rateN = 0;
+        }
+        if (++entry.rateN > MSG_RATE_CAP) return;
         const msg = decode(raw);
         if (!msg) return;
         if (msg.t === 'hello' && !entry.name) {
@@ -31,6 +48,12 @@ export class AuthorityRoom {
           return;
         }
         if (msg.t === 'input') {
+          const seq = msg.seq;
+          if (typeof seq === 'number') {
+            if (!Number.isFinite(seq) || seq <= entry.lastSeq) return; // stale or duplicate
+            if (seq > entry.lastSeq + INPUT_LOOKAHEAD) return;         // bounded lookahead only
+            entry.lastSeq = seq;
+          }
           entry.lastInput = msg;
           return;
         }
@@ -51,18 +74,32 @@ export class AuthorityRoom {
     return this.members.size;
   }
 
+  /** Member id -> broker peer id: the roster feature plugins need for direct pair connections. */
+  peersMap() {
+    const out = new Map();
+    for (const m of this.members.values()) out.set(m.id, m.peerId);
+    return out;
+  }
+
+  _send(member, text) {
+    // backpressure: a channel falling behind is skipped, never queued into oblivion
+    if (member.conn.open && (member.conn.dataChannel?.bufferedAmount ?? 0) < SEND_GATE_BYTES) {
+      member.conn.send(text);
+    }
+  }
+
   /** Send one message to every member except `exceptId` (the sender, when echoing). */
   broadcast(msg, exceptId = null) {
     const text = encode(msg);
     for (const member of this.members.values()) {
       if (member.id === exceptId) continue;
-      if (member.conn.open) member.conn.send(text);
+      this._send(member, text);
     }
   }
 
   sendTo(id, msg) {
     const member = this.members.get(id);
-    if (member?.conn.open) member.conn.send(encode(msg));
+    if (member) this._send(member, encode(msg));
   }
 }
 
