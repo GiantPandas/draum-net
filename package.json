@@ -2,7 +2,7 @@
   "name": "draum-net",
   "private": true,
   "type": "module",
-  "description": "Multiplayer web-game template: draum games on a friendslop-style netcode bridge (browser-hosted authority or one Node process)",
+  "description": "Multiplayer game studio & engine layer on draum: agent-first web-game authoring + friendslop-style netcode bridge (browser-hosted authority or one Node process), opt-in feature plugins",
   "scripts": {
     "sync": "node scripts/sync-vendor.mjs",
     "vendor-engine": "node scripts/vendor-engine.mjs",

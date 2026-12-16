@@ -1,13 +1,25 @@
-# draum-net — a multiplayer web-game template
+# draum-net — a multiplayer game studio & engine layer
 
 **Status:** plan approved; **Phase 0 spike PASSED (2026-12-15)**, **Phase 1 template + demo game PASSED (2026-12-15)**, **Phase 2 Pages deploy PASSED — live at https://giantpandas.github.io/draum-net/ (2026-12-16)** — see §8. Phases 3+ not built yet.
 **Working name:** `draum-net` (rename freely before publishing).
 
-A template repo for building **2–8 player browser multiplayer games**, authored the draum way
-(plain-JS node scenes, studio, skap assets, agent-first CLI) with a **friendslop-grade networking
-bridge**: no accounts, room codes, and two deployment shapes — a static GitHub Pages site where the
-host player's browser *is* the authority, or later a single Node process where everyone can always
-join.
+## What this is
+
+Not a template — a **game design studio and engine layer for online multiplayer web games**, built
+agent-first: the same plain-JS scene/script authoring, CLI gates and studio hot-reload a solo draum
+game gets, plus a friendslop-grade netcode bridge (no accounts, room codes, browser-hosted authority
+or one Node process) and an opt-in **plugin library** that rolls improvements from the family of
+projects into every game: friendslop-base's controller/voice/netcode patterns, MavonEngine's
+declare-once sync and HUD store, RaverRounds3D's interp/vfx/harness rigs. A new game starts from
+`draum init`-style scaffolding, imports only the plugins it uses, and is deployable as a static Pages
+site the same day. The product promise: **rapid web-based game development that AI agents can drive
+end to end** — author, gate, playtest and ship without ever touching server infrastructure.
+
+The relationship to draum is a **layer, not a fork** (decision D8 below): this repo owns scenes,
+plugins, the bridge, gates and docs; the engine arrives as a build-time snapshot of upstream draum
+(`npm run vendor-engine` stamps its git HEAD). Engine changes needed for multiplayer go **upstream**
+first — they help single-player games too — and only become local patches if upstream declines and
+the gap blocks a real game (queue lives in §8 phase 5).
 
 Decisions already made (2026-12-15):
 
@@ -117,6 +129,46 @@ member* — that collision is what killed direct-dial signaling). PTT gates at t
 snapshot positions. Relay fallback for unusable NATs is **not built** — TURN credentials via the
 site's `config.json` are the mitigation (§9 R2). HTTPS is required for microphone access — GitHub
 Pages provides it, so this works out of the box.
+
+### D8 — Product scope & the fork question: a studio layer on draum, not a fork (2026-12-16)
+
+The scope grew from "multiplayer template" to "**the multiplayer-ready draum studio**": take draum's
+agent-first authoring model, make it online-multiplayer capable, and roll in the family's proven
+improvements as plugins. That raises the question this decision answers: *is draum-net a fork of
+draum?*
+
+**No — and the repo already behaves that way.** Facts on record:
+
+- `scripts/vendor-engine.mjs` copies draum's **built artifacts** (dist chunks, three/rapier/skap
+  deps, play page) into `vendor/engine/` and stamps a VERSION file with upstream's git HEAD. That is
+  snapshot vendoring — reproducibility without source divergence. Zero engine source files are edited
+  anywhere in this repo (the only patch is build-artifact-level: the rapier wasm inlining fix, same
+  shape as draum's own three-core patch).
+- D2 already put the bridge outside draum; nothing in `packages/net` or any plugin has ever *needed*
+  an engine change. The engine asks (§8 phase 5: shadow focus, wheel/stick bindings, stage transform,
+  ZzFX scale docs) are ergonomic gaps that help single-player games equally — they belong upstream.
+- The agent-centric promise depends on the draum toolchain (CLI `check`/`playtest`, studio, gates'
+  playwright/tsx/server borrowing from the sibling checkout) staying current. A fork freezes that; a
+  layer keeps it flowing with one `npm run vendor-engine`.
+
+**Policy when an engine change becomes necessary** (ordered, each step only if the previous fails):
+
+1. **Ask upstream** — file it in the draum repo (the phase-5 queue is the filing cabinet). Generic
+   wins should land there regardless.
+2. **Patch-on-vendor** — a documented, reviewable patch applied by `vendor-engine`/`build-static` to
+   the snapshot artifacts (precedent: the rapier wasm fix). Visible in one script, re-appliable on
+   every engine update, no merge tax.
+3. **Fork** — only if upstream declines *and* the gap blocks a real shipped game *and* patch-on-vendor
+   proves unmanageable. A fork means owning merge discipline with a live upstream forever — the most
+   expensive ongoing tax this studio can take on, and it would strand every plugin behind a frozen engine.
+
+**Roll-in pipeline** (how family improvements become studio features): proven in a game → lift to
+`packages/features/<name>` following the contract in that README (attach shape, plain diag, browser-
+safe, clean dispose) → unit-test what is pure, gate what renders → vendor into games with `npm run
+sync`. Landed so far: controller, voice, chat, interp, vfx (interp/vfx proven in TWO games —
+coin-rally and RaverRounds3D). Still owed by the "complete package" bar: sandbox, cosmetics, sound
+normalization helper, rig-avatar (asset ownership is the only blocker — an MIT GLB copied into this
+repo clears it).
 
 ## 3. Topology
 
