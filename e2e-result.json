@@ -10,7 +10,7 @@
       true
     ],
     [
-      "Bob moved 9.58u from his spawn under authority integration",
+      "Bob moved 9.39u from his spawn under authority integration",
       true
     ],
     [
@@ -26,11 +26,19 @@
       true
     ],
     [
+      "Bob measures the round trip (17 ms)",
+      true
+    ],
+    [
       "third peer got a welcome baseline (3 players before him)",
       true
     ],
     [
       "authority now holds 3 members",
+      true
+    ],
+    [
+      "Bob reclaimed his seat after a refresh (youId 1 -> 1)",
       true
     ],
     [
@@ -68,17 +76,14 @@
           -8
         ],
         "1": [
-          -0.3009935427684429,
-          5.329553084184443
-        ],
-        "2": [
-          -6,
-          -6
+          -2.2861740721174306,
+          5.4382376769854135
         ]
       },
       "coinsCollected": 10,
       "seesBaseline": 0,
       "sounds": 10,
+      "ping": null,
       "errors": []
     },
     "bob": {
@@ -99,6 +104,29 @@
       "coinsCollected": 7,
       "seesBaseline": 2,
       "sounds": 7,
+      "ping": 17,
+      "errors": []
+    },
+    "bobAfterRefresh": {
+      "role": null,
+      "code": null,
+      "youId": 1,
+      "connected": true,
+      "memberCount": 3,
+      "scores": {
+        "0": 0,
+        "1": 0,
+        "2": 1
+      },
+      "movedFrom": [
+        6,
+        -6
+      ],
+      "positions": null,
+      "coinsCollected": 0,
+      "seesBaseline": 3,
+      "sounds": 0,
+      "ping": null,
       "errors": []
     },
     "cleo": {
@@ -120,6 +148,7 @@
       "coinsCollected": 0,
       "seesBaseline": 3,
       "sounds": 0,
+      "ping": null,
       "errors": []
     }
   },

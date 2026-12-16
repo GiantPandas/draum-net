@@ -19,6 +19,7 @@ export class RallyGame extends Node3D {
   host = null;      // authority handle from hostGame()
   client = null;    // join handle on clients
   members = new Map(); // id -> { name, score }
+  leftMembers = new Map(); // id -> { name, score } of departed seats — a resumed join gets its score back
   bodies = new Map();  // actor -> controller body (velocity state; authority-side only)
   actors = [];
   coinNodes = [];
@@ -42,7 +43,7 @@ export class RallyGame extends Node3D {
 
     this.diag = {
       role: null, code: null, youId: null, connected: false, memberCount: 0,
-      scores: {}, movedFrom: null, coinsCollected: 0, seesBaseline: 0, sounds: 0, errors: this.errors,
+      scores: {}, movedFrom: null, coinsCollected: 0, seesBaseline: 0, sounds: 0, ping: null, errors: this.errors,
     };
     window.__rally = this.diag;
 
@@ -148,22 +149,30 @@ export class RallyGame extends Node3D {
     }
   }
 
-  _onPeerJoin(member) {
-    this.members.set(member.id, { name: member.name, score: 0 });
+  _onPeerJoin(member, { resumed = false } = {}) {
+    // a resumed join (seat reclaimed with the welcome token) keeps its score — identity continuity;
+    // position resets to a spawn slot, which is honest for a tab that may have been gone a while
+    const prev = resumed ? this.leftMembers.get(member.id) : null;
+    const score = prev?.score ?? 0;
+    this.leftMembers.delete(member.id);
+    this.members.set(member.id, { name: member.name, score });
     const spawn = SPAWNS[member.id % SPAWNS.length];
     this._reveal(this._actorFor(member.id), member.id, member.name, spawn, true);
     this.diag.memberCount = this.members.size;
     this.diag.connected = true;
-    this.diag.scores[member.id] = 0;
+    this.diag.scores[member.id] = score;
     this.host.broadcast({ t: 'event', kind: 'join', id: member.id, name: member.name, spawn });
-    // the newcomer's baseline: everyone already in the room, with names and scores
+    // the newcomer's baseline: everyone already in the room, with names and scores — plus the fresh
+    // seat token that lets their next refresh reclaim this id again
     this.host.sendTo(member.id, {
-      t: 'welcome', youId: member.id,
+      t: 'welcome', youId: member.id, token: member.token,
       players: this._playerSnapshot(), coins: this._coinSnapshot(),
     });
   }
 
   _onPeerLeave(id) {
+    const member = this.members.get(id);
+    if (member) this.leftMembers.set(id, { name: member.name, score: member.score });
     this.members.delete(id);
     const actor = this._actorFor(id);
     if (actor) {
@@ -231,6 +240,7 @@ export class RallyGame extends Node3D {
         for (const coin of this.coinNodes) coin.visible = true;
         for (const st of this.coinState.values()) st.active = true;
         for (const member of this.members.values()) member.score = 0;
+        this.leftMembers.clear(); // old scores mean nothing after a reset — resumed seats join at 0
         this.diag.scores = Object.fromEntries([...this.members.keys()].map((id) => [id, 0]));
         this.host.broadcast({ t: 'event', kind: 'round' });
       }
@@ -384,6 +394,15 @@ export class RallyGame extends Node3D {
       }
       this.client.send({ t: 'input', seq: ++this.inSeq, move });
     }
+    // ping readout once a second: the bridge measures the round trip, the HUD just shows it
+    this.pingAcc = (this.pingAcc ?? 0) + dt;
+    if (this.pingAcc >= 1) {
+      this.pingAcc = 0;
+      const rtt = this.client.rtt?.();
+      this.diag.ping = typeof rtt === 'number' ? Math.round(rtt) : null;
+      const el = document.getElementById('ping');
+      if (el) el.textContent = this.diag.ping === null ? 'ping —' : `ping ${this.diag.ping} ms`;
+    }
   }
 
   // Bot steering for tests and solo practice: head for the nearest active coin. Sends a movement
@@ -453,6 +472,8 @@ export class RallyGame extends Node3D {
     $('menu').hidden = true;
     $('hud').hidden = false;
     $('room').textContent = `room ${this.code}`;
+    const ping = $('ping'); // RTT is measured toward the authority: only joiners have one to show
+    if (ping) ping.hidden = !this.client;
     this._updateHud();
   }
 
