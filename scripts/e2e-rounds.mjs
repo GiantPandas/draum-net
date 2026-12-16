@@ -81,7 +81,7 @@ const readDiag = () => {
     phase: d.phase, roundN: d.roundN, wins: d.wins, hp: d.hp, builds: d.builds, kills: d.kills,
     bulletsFired: d.bulletsFired, maxBulletsSeen: d.maxBulletsSeen, seesBaseline: d.seesBaseline,
     movedFrom: d.movedFrom, positions: d.positions ?? null, spect: d.spect, talkers: d.talkers, cos: d.cos, bucks: d.bucks,
-    warpMax: d.warpMax,
+    warpMax: d.warpMax, ibufMax: d.ibufMax,
     rigsBuilt: d.rigsBuilt, rigsFailed: d.rigsFailed, rigsLastError: d.rigsLastError, errors: d.errors,
   };
 };
@@ -218,6 +218,9 @@ try {
     // bullet views track their own bullet: a target hop bigger than speed×snapshot-interval means
     // views were re-matched onto another bullet (the old index bug leapt map-wide)
     [`bullet views never warp on the client tab (warpMax=${b.warpMax}u/hop)`, Number.isFinite(b.warpMax) && b.warpMax < 8],
+    // client actors render interpolated between received snapshots (the anti-jitter path): the
+    // buffer must reach >=2 entries for anyone who moved during a round Bob watched
+    [`client interpolation buffer active (ibufMax=${b.ibufMax})`, (b.ibufMax ?? 0) >= 2],
     [`reticle lands under the cursor in a letterboxed window (${ret.left.toFixed(0)},${ret.top.toFixed(0)} of ${ret.vw}×${ret.vh})`,
       Math.abs(ret.left - ret.vw * 0.25) <= 3 && Math.abs(ret.top - ret.vh * 0.5) <= 3],
     [`no script errors recorded on any tab (diag.errors)`,

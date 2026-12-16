@@ -92,7 +92,7 @@ export class RoundsGame extends Node3D {
       role: null, code: null, youId: null, connected: false, memberCount: 0,
       phase: 'menu', roundN: 0, wins: {}, hp: {}, builds: {}, kills: 0,
       bulletsFired: 0, maxBulletsSeen: 0, seesBaseline: 0, movedFrom: null, positions: null,
-      spect: null, pickAckOk: 0, pickAckNo: 0, rigsBuilt: 0, rigsFailed: 0, rigsLastError: null, talkers: {}, cos: {}, bucks: 0, warpMax: 0, errors: this.errors,
+      spect: null, pickAckOk: 0, pickAckNo: 0, rigsBuilt: 0, rigsFailed: 0, rigsLastError: null, talkers: {}, cos: {}, bucks: 0, warpMax: 0, ibufMax: 0, errors: this.errors,
     };
     window.__rounds3d = this.diag;
 
@@ -730,7 +730,7 @@ export class RoundsGame extends Node3D {
       f.kb[1] += (dz / L) * b.kn * 1.2;
       if (f.hp <= 0) this._kill(fid, 'boom', b.o);
     }
-    this.tree.playSound('hit', { at: [b.x, b.y, b.z], volume: 0.8, pitch: 0.6 });
+    this.tree.playSound('hit', { at: [b.x, b.y, b.z], volume: 0.55, pitch: 0.6 });
   }
 
   _kill(id, cause, by) {
@@ -738,6 +738,7 @@ export class RoundsGame extends Node3D {
     if (!m || !m.alive) return;
     m.alive = false;
     this.diag.kills += 1;
+    this.tree.playSound('die', { volume: 0.6 }); // the authority never hears its own broadcasts
     const actor = this._actorFor(id);
     actor.visible = false;
     this.host.broadcast({ t: 'event', kind: 'die', victim: id, by, cause, name: m.name });
@@ -771,7 +772,7 @@ export class RoundsGame extends Node3D {
     this.phaseT = END_TIME;
     const name = this.winnerId !== null ? this.pstate.get(this.winnerId).name : null;
     this.host.broadcast({ t: 'event', kind: 'round_end', winner: this.winnerId, name, draw: this.winnerId === null });
-    this.tree.playSound('round', { volume: 0.6 });
+    this.tree.playSound('round', { volume: 0.5 });
     this._banner(this.winnerId === null ? 'Draw — no point awarded!' : `${name} wins the round!`);
   }
 
@@ -781,7 +782,7 @@ export class RoundsGame extends Node3D {
       this.phase = 'matchend';
       this.phaseT = MATCH_RESET;
       this.host.broadcast({ t: 'event', kind: 'match_end', id: this.winnerId, name: w.name });
-      this.tree.playSound('win', { volume: 0.8 });
+      this.tree.playSound('win', { volume: 0.55 });
       this._banner(`${w.name} WINS THE MATCH! New match starting…`);
       if (this.winnerId === 0) this._awardBucks(MATCH_BUCKS); // the host tab won the match
     } else {
@@ -853,7 +854,7 @@ export class RoundsGame extends Node3D {
     this.pickedDraft.add(id);
     this.diag.builds[id] = [...m.cards];
     this.host.broadcast({ t: 'event', kind: 'picked', by: id, card, auto });
-    this.tree.playSound('pick', { volume: 0.6 });
+    this.tree.playSound('pick', { volume: 0.5 });
     if (id === 0) this._hideDraft(); // host tab picked locally: close its overlay
     // single choke point: every pick path (client request, host click, bot, timeout) ends here
     if (this.phase === 'draft' && this.offers.size === 0) this._startIntro();
@@ -902,7 +903,7 @@ export class RoundsGame extends Node3D {
     }
     this.phase = 'round';
     this.host.broadcast({ t: 'event', kind: 'round_start', n: this.roundN });
-    this.tree.playSound('round', { volume: 0.7 });
+    this.tree.playSound('round', { volume: 0.5 });
     this._hideBanner();
     this._hideDraft();
   }
@@ -1048,6 +1049,7 @@ export class RoundsGame extends Node3D {
           actor.claimedBy = null;
           actor.target = null;
           actor.yawTarget = null;
+          actor.ibuf = null;
         }
         this.diag.memberCount = this.pstate.size;
         break;
@@ -1062,7 +1064,7 @@ export class RoundsGame extends Node3D {
         if (m) m.alive = false;
         const actor = this._actorFor(msg.victim);
         if (actor) actor.visible = false;
-        this.tree.playSound('die', { volume: 0.7 });
+        this.tree.playSound('die', { volume: 0.6 });
         if (msg.victim === this.youId) this._banner(`Eliminated (${msg.cause}) — spectating the round`);
         break;
       }
@@ -1084,15 +1086,18 @@ export class RoundsGame extends Node3D {
           this.diag.builds[msg.by] = [...m.cards];
         }
         if (msg.by === this.youId) this._hideDraft();
-        break;
+        this.tree.playSound('pick', { volume: 0.5 }); // everyone hears each pick once; the authority
+        break;                                          // plays its own in _applyPick (no self-echo)
       }
       case 'round_end':
         this._banner(msg.draw ? 'Draw — no point awarded!' : `${msg.name} wins the round!`);
         if (msg.winner === this.youId) this._awardBucks(WIN_BUCKS);
+        this.tree.playSound('round', { volume: 0.5 });
         break;
       case 'match_end':
         this._banner(`${msg.name} WINS THE MATCH! New match starting…`);
         if (msg.id === this.youId) this._awardBucks(MATCH_BUCKS);
+        this.tree.playSound('win', { volume: 0.55 });
         break;
       case 'match_start':
         for (const m of this.pstate.values()) {
@@ -1152,6 +1157,7 @@ export class RoundsGame extends Node3D {
       actor.visible = false;
       actor.target = null;
       actor.yawTarget = null;
+      actor.ibuf = null;
       return;
     }
     actor.claimedBy = p.id;
@@ -1160,6 +1166,12 @@ export class RoundsGame extends Node3D {
     else {
       actor.target = [p.x, p.y, p.z];
       actor.yawTarget = p.yaw;
+      // interpolation buffer: PlayerActor renders between the last two received snapshots, INTERP_DELAY
+      // behind them — 20 Hz arrivals stop reading as 20 Hz motion on client tabs
+      const buf = actor.ibuf ?? (actor.ibuf = []);
+      buf.push({ t: performance.now() / 1000, x: p.x, y: p.y, z: p.z, yaw: p.yaw });
+      while (buf.length > 3) buf.shift();
+      if ((this.diag.ibufMax ?? 0) < buf.length) this.diag.ibufMax = buf.length;
     }
     actor.visible = true;
   }

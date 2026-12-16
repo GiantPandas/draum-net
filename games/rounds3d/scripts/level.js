@@ -38,10 +38,12 @@ export const EXPLODE_R = 3.0;
 export const HOMING_TIME = 2.0;  // seconds of guidance after a bounce
 export const HOMING_TURN = 9.0;  // rad/s at base bullet speed, scaled by speed — turning radius ≈ 3u for every bullet card
 
-// Network budgets (the template's proven rates).
+// Network budgets (the template's proven rates). Clients render these interpolated, not chased:
+// see INTERP_DELAY and PlayerActor.ibuf — 20 Hz arrivals must not read as 20 Hz motion.
 export const SNAP_HZ = 20;
 export const INPUT_HZ = 30;
 export const MAX_BULLETS = 48;   // authority caps live bullets; snapshots mirror this count
+export const INTERP_DELAY = 0.08; // client renders ~1.6 snapshot intervals behind the newest: smooth, bounded lag
 
 // Isometric camera: angled overhead like Coin Rally, orbitable locally with Q/E.
 export const CAM_DIST = 34;

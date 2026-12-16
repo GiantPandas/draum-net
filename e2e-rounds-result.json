@@ -10,15 +10,15 @@
       true
     ],
     [
-      "Bob moved 2.85u from his spawn under authority integration",
+      "Bob moved 13.60u from his spawn under authority integration",
       true
     ],
     [
-      "authority fired bullets (bulletsFired=64)",
+      "authority fired bullets (bulletsFired=23)",
       true
     ],
     [
-      "Bob mirrors bullets in snapshots (maxBulletsSeen=12)",
+      "Bob mirrors bullets in snapshots (maxBulletsSeen=5)",
       true
     ],
     [
@@ -26,7 +26,7 @@
       true
     ],
     [
-      "card picks applied to builds ({\"1\":[\"barrage\"]})",
+      "card picks applied to builds ({\"0\":[\"heavyrounds\"],\"1\":[\"fastball\"]})",
       true
     ],
     [
@@ -70,6 +70,10 @@
       true
     ],
     [
+      "client interpolation buffer active (ibufMax=3)",
+      true
+    ],
+    [
       "reticle lands under the cursor in a letterboxed window (320,360 of 1280×720)",
       true
     ],
@@ -97,25 +101,28 @@
       "youId": null,
       "connected": true,
       "memberCount": 3,
-      "phase": "end",
-      "roundN": 2,
+      "phase": "intro",
+      "roundN": 3,
       "wins": {
-        "0": 2,
-        "1": 0,
+        "0": 1,
+        "1": 1,
         "2": 0
       },
       "hp": {
-        "0": 17,
+        "0": 30,
         "1": 0,
         "2": 50
       },
       "builds": {
+        "0": [
+          "heavyrounds"
+        ],
         "1": [
-          "barrage"
+          "fastball"
         ]
       },
       "kills": 2,
-      "bulletsFired": 64,
+      "bulletsFired": 23,
       "maxBulletsSeen": 0,
       "seesBaseline": 0,
       "movedFrom": [
@@ -124,12 +131,12 @@
       ],
       "positions": {
         "0": [
-          4.88,
-          5.35
+          9.91,
+          6.66
         ],
         "1": [
-          11.19,
-          0.51
+          3.58,
+          11.26
         ],
         "2": [
           -3.25,
@@ -145,8 +152,9 @@
         "1": "melon:cap",
         "2": "classic:-"
       },
-      "bucks": 200,
+      "bucks": 100,
       "warpMax": 0,
+      "ibufMax": 0,
       "rigsBuilt": 8,
       "rigsFailed": 0,
       "rigsLastError": null,
@@ -158,18 +166,21 @@
       "youId": 1,
       "connected": true,
       "memberCount": 3,
-      "phase": "end",
-      "roundN": 2,
+      "phase": "intro",
+      "roundN": 3,
       "wins": {},
       "hp": {},
       "builds": {
+        "0": [
+          "heavyrounds"
+        ],
         "1": [
-          "barrage"
+          "fastball"
         ]
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 12,
+      "maxBulletsSeen": 5,
       "seesBaseline": 2,
       "movedFrom": [
         3.25,
@@ -177,12 +188,12 @@
       ],
       "positions": {
         "0": [
-          4.88,
-          5.35
+          9.91,
+          6.66
         ],
         "1": [
-          11.19,
-          0.51
+          3.58,
+          11.26
         ],
         "2": [
           -3.25,
@@ -198,8 +209,9 @@
         "1": "melon:cap",
         "2": "classic:-"
       },
-      "bucks": 500,
+      "bucks": 600,
       "warpMax": 1.31,
+      "ibufMax": 3,
       "rigsBuilt": 8,
       "rigsFailed": 0,
       "rigsLastError": null,
@@ -211,18 +223,18 @@
       "youId": 2,
       "connected": true,
       "memberCount": 3,
-      "phase": "round",
+      "phase": "end",
       "roundN": 2,
       "wins": {},
       "hp": {},
       "builds": {
-        "1": [
-          "barrage"
+        "0": [
+          "heavyrounds"
         ]
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 7,
+      "maxBulletsSeen": 1,
       "seesBaseline": 3,
       "movedFrom": [
         -3.25,
@@ -230,12 +242,12 @@
       ],
       "positions": {
         "0": [
-          10.33,
-          5.26
+          9.91,
+          6.66
         ],
         "1": [
-          5.05,
-          -0.47
+          3.58,
+          11.26
         ],
         "2": [
           -3.25,
@@ -251,6 +263,7 @@
       },
       "bucks": 0,
       "warpMax": 0,
+      "ibufMax": 2,
       "rigsBuilt": 0,
       "rigsFailed": 0,
       "rigsLastError": null,
