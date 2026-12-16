@@ -7,9 +7,10 @@
     "sync": "node scripts/sync-vendor.mjs",
     "vendor-engine": "node scripts/vendor-engine.mjs",
     "build:site": "node scripts/build-static.mjs",
-    "dev": "npm run sync && draum dev games/coin-rally",
+    "dev": "npm run sync && draum dev games/rounds3d",
     "test": "node --test tests/*.test.mjs",
     "test:e2e": "node ../draum/node_modules/tsx/dist/cli.mjs scripts/e2e.mjs",
+    "test:e2e:rounds": "node ../draum/node_modules/tsx/dist/cli.mjs scripts/e2e-rounds.mjs",
     "check": "node packages/cli/check.mjs"
   }
 }

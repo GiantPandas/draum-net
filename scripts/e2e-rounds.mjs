@@ -1,0 +1,170 @@
+/**
+ * End-to-end gate for Rounds 3D: three headless tabs against the real game.
+ *
+ *   tab A  ?host=R3D001&name=Ada&auto=fight     authority, bot fights (the room lives here)
+ *   tab B  ?join=R3D001&name=Bob&auto=fight     joins, bot fights too — proves inputs up / sim down
+ *   tab C  ?join=R3D001&name=Cleo               joins late: must get the welcome baseline and spectate
+ *
+ * Proves the whole loop headlessly: join + welcome baseline, authority integrates movement, bullets
+ * fire and mirror in snapshots, hits/kills end the round, losers get card offers and picks apply
+ * (dedup-validated), the next round starts, and a third peer resyncs onto a running room.
+ * Runs through the draum checkout (DRAUM_DIR, default ../draum) for its server + playwright.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.join(here, '..');
+const draumDir = process.env.DRAUM_DIR ?? path.join(root, '..', 'draum');
+const ROOM = 'R3D001';
+const NOISE = /THREE\.WebGLRenderer|GPU stall|GroupMarkerNotSet|Automatic fallback to software WebGL|\[\.WebGL-|^Failed to load resource: /;
+
+// Windows absolute paths are not importable as-is: every dynamic import needs a file:// URL
+const { chromium } = await import(pathToFileURL(path.join(draumDir, 'node_modules', 'playwright', 'index.mjs')).href);
+const { startServer } = await import(pathToFileURL(path.join(draumDir, 'src', 'node', 'server.ts')).href);
+
+// E2E_BASE points the run at an already-served site (static Pages build) instead of booting one
+const baseUrl = process.env.E2E_BASE ?? null;
+const server = baseUrl ? null : await startServer({ root: path.join(root, 'games', 'rounds3d') });
+const origin = baseUrl ?? server.url;
+
+const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+log(baseUrl ? `testing the served site at ${origin}` : `game server up at ${origin}`);
+
+const browser = await chromium.launch({
+  headless: true,
+  args: [
+    '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--use-angle=swiftshader',
+    '--autoplay-policy=no-user-gesture-required',
+    '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
+  ],
+});
+
+function watch(page) {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  page.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    // the optional config.json fetch 404s on a plain static host by design — not an error
+    const url = m.location()?.url ?? '';
+    if (/config\.json$/.test(url)) return;
+    errors.push(`console: ${m.text()}`);
+  });
+  return errors;
+}
+
+const readDiag = () => {
+  const d = window.__rounds3d;
+  if (!d) return null;
+  return {
+    role: d.role, code: d.code, youId: d.youId, connected: d.connected, memberCount: d.memberCount,
+    phase: d.phase, roundN: d.roundN, wins: d.wins, hp: d.hp, builds: d.builds, kills: d.kills,
+    bulletsFired: d.bulletsFired, maxBulletsSeen: d.maxBulletsSeen, seesBaseline: d.seesBaseline,
+    movedFrom: d.movedFrom, positions: d.positions ?? null, spect: d.spect, errors: d.errors,
+  };
+};
+
+async function open(query) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const errors = watch(page);
+  await page.goto(`${origin}/play.html?${query}`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.waitForFunction(() => window.draumReady !== undefined, { timeout: 30000 });
+  const boot = await page.evaluate(() => window.draumReady);
+  if (!boot?.ok) throw new Error(`tab did not boot (${query}): ${JSON.stringify(boot?.error ?? boot).slice(0, 400)}`);
+  return { page, errors };
+}
+
+let verdict = { ok: false, checks: [], tabs: {}, errors: {}, note: '' };
+
+try {
+  const ada = await open(`host=${ROOM}&name=Ada&auto=fight`);
+  await ada.page.waitForFunction(() => window.__rounds3d?.role === 'authority' && window.__rounds3d?.code, { timeout: 25000 });
+  log(`Ada hosts room ${ROOM}`);
+
+  const bob = await open(`join=${ROOM}&name=Bob&auto=fight`);
+  await bob.page.waitForFunction(() => window.__rounds3d?.connected === true, { timeout: 25000 });
+  await ada.page.waitForFunction(() => window.__rounds3d?.memberCount >= 2, { timeout: 10000 });
+  log('Bob joined; authority sees 2 members');
+  // the lobby ends when a second player is in — deterministic start for both bots
+  await ada.page.waitForFunction(() => ['intro', 'round'].includes(window.__rounds3d?.phase), { timeout: 15000 });
+  log('lobby ended; round 1 starting with two fighters');
+
+  // movement: the authority integrates Bob's bot inputs — his position must leave his spawn slot
+  const bobSpawn = [3.25, 7.86]; // SPAWNS[1], id 1 % 8
+  await sleep(7000);
+  let a = await ada.page.evaluate(readDiag);
+  const bobPos = a.positions?.[1];
+  const moved = bobPos ? Math.hypot(bobPos[0] - bobSpawn[0], bobPos[1] - bobSpawn[1]) : 0;
+
+  // bullets: the authority fires them (bots hold fire from round start) and snapshots mirror them
+  await ada.page.waitForFunction(() => window.__rounds3d?.bulletsFired > 0, { timeout: 30000 });
+  await bob.page.waitForFunction(() => window.__rounds3d?.maxBulletsSeen > 0, { timeout: 10000 });
+
+  // the fight ends in kills (or the sudden-death backstop), then the losers draft cards
+  log('waiting for the first round to end into a card draft…');
+  await ada.page.waitForFunction(() => window.__rounds3d?.phase === 'draft', { timeout: 150000 });
+  a = await ada.page.evaluate(readDiag);
+  const killedOk = a.kills >= 1;
+
+  // picks are validated and applied: someone's build must have grown, then round 2 starts
+  await ada.page.waitForFunction(
+    () => Object.values(window.__rounds3d?.builds ?? {}).some((b) => b.length > 0),
+    { timeout: 40000 },
+  );
+  log('a card pick applied; waiting for round 2…');
+  await ada.page.waitForFunction(
+    () => window.__rounds3d?.phase === 'round' && window.__rounds3d?.roundN >= 2,
+    { timeout: 60000 },
+  );
+  // capture the moment the loop closed — later phases (another round ending) must not fail this check
+  const closed = await ada.page.evaluate(readDiag);
+
+  // third peer mid-run: welcome baseline must carry the room that already exists, spectating
+  const cleo = await open(`join=${ROOM}&name=Cleo`);
+  await cleo.page.waitForFunction(() => window.__rounds3d?.connected === true, { timeout: 25000 });
+  await ada.page.waitForFunction(() => window.__rounds3d?.memberCount === 3, { timeout: 10000 });
+  const c = await cleo.page.evaluate(readDiag);
+
+  await sleep(2000);
+  await ada.page.screenshot({ path: path.join(here, '..', 'e2e-rounds-ada.png') });
+  await bob.page.screenshot({ path: path.join(here, '..', 'e2e-rounds-bob.png') });
+  await cleo.page.screenshot({ path: path.join(here, '..', 'e2e-rounds-cleo.png') });
+
+  a = await ada.page.evaluate(readDiag);
+  const b = await bob.page.evaluate(readDiag);
+
+  const real = (list) => list.filter((e) => !NOISE.test(e));
+  verdict.checks = [
+    [`authority hosts and claims the code`, a.role === 'authority' && a.code === ROOM],
+    [`second member on the authority (${a.memberCount})`, a.memberCount >= 2],
+    [`Bob moved ${moved.toFixed(2)}u from his spawn under authority integration`, moved > 1.5],
+    [`authority fired bullets (bulletsFired=${a.bulletsFired})`, a.bulletsFired > 0],
+    [`Bob mirrors bullets in snapshots (maxBulletsSeen=${b.maxBulletsSeen})`, b.maxBulletsSeen > 0],
+    [`the round ended in a kill/draft (kills=${a.kills})`, killedOk && a.kills >= 1],
+    [`card picks applied to builds (${JSON.stringify(a.builds)})`, Object.values(a.builds).some((x) => x.length > 0)],
+    [`loop closed: round ${closed.roundN} is running after the draft`, closed.phase === 'round' && closed.roundN >= 2],
+    [`third peer got a welcome baseline (${c.seesBaseline} players before him)`, c.seesBaseline >= 2],
+    [`authority now holds 3 members`, a.memberCount === 3],
+    [`Cleo joined mid-round as a spectator`, c.spect === true],
+    [`no script errors recorded on any tab (diag.errors)`,
+      [a, b, c].every((x) => (x.errors ?? []).length === 0)],
+    [`no page errors on Ada`, real(ada.errors).length === 0],
+    [`no page errors on Bob`, real(bob.errors).length === 0],
+    [`no page errors on Cleo`, real(cleo.errors).length === 0],
+  ];
+  verdict.ok = verdict.checks.every(([, pass]) => pass);
+  verdict.tabs = { ada: a, bob: b, cleo: c };
+  verdict.errors = { ada: ada.errors.slice(0, 10), bob: bob.errors.slice(0, 10), cleo: cleo.errors.slice(0, 10) };
+} catch (e) {
+  verdict.note = String(e?.stack ?? e?.message ?? e);
+  log('FAILED:', verdict.note.slice(0, 600));
+}
+
+verdict.ok ? log('E2E ROUNDS VERDICT: PASS') : log(`E2E ROUNDS VERDICT: FAIL`);
+for (const [name, pass] of verdict.checks) log(`  ${pass ? '✓' : '✗'} ${name}`);
+fs.writeFileSync(path.join(root, 'e2e-rounds-result.json'), JSON.stringify(verdict, null, 2) + '\n');
+await browser.close();
+await server?.close();
+process.exit(verdict.ok ? 0 : 1);

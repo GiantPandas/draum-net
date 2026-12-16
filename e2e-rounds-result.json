@@ -1,0 +1,188 @@
+{
+  "ok": true,
+  "checks": [
+    [
+      "authority hosts and claims the code",
+      true
+    ],
+    [
+      "second member on the authority (3)",
+      true
+    ],
+    [
+      "Bob moved 5.24u from his spawn under authority integration",
+      true
+    ],
+    [
+      "authority fired bullets (bulletsFired=62)",
+      true
+    ],
+    [
+      "Bob mirrors bullets in snapshots (maxBulletsSeen=17)",
+      true
+    ],
+    [
+      "the round ended in a kill/draft (kills=2)",
+      true
+    ],
+    [
+      "card picks applied to builds ({\"1\":[\"barrage\"]})",
+      true
+    ],
+    [
+      "loop closed: round 2 is running after the draft",
+      true
+    ],
+    [
+      "third peer got a welcome baseline (3 players before him)",
+      true
+    ],
+    [
+      "authority now holds 3 members",
+      true
+    ],
+    [
+      "Cleo joined mid-round as a spectator",
+      true
+    ],
+    [
+      "no script errors recorded on any tab (diag.errors)",
+      true
+    ],
+    [
+      "no page errors on Ada",
+      true
+    ],
+    [
+      "no page errors on Bob",
+      true
+    ],
+    [
+      "no page errors on Cleo",
+      true
+    ]
+  ],
+  "tabs": {
+    "ada": {
+      "role": "authority",
+      "code": "R3D001",
+      "youId": null,
+      "connected": true,
+      "memberCount": 3,
+      "phase": "end",
+      "roundN": 2,
+      "wins": {
+        "0": 2,
+        "1": 0,
+        "2": 0
+      },
+      "hp": {
+        "0": 12,
+        "1": 0,
+        "2": 50
+      },
+      "builds": {
+        "1": [
+          "barrage"
+        ]
+      },
+      "kills": 2,
+      "bulletsFired": 62,
+      "maxBulletsSeen": 0,
+      "seesBaseline": 0,
+      "movedFrom": [
+        7.86,
+        3.25
+      ],
+      "positions": {
+        "0": [
+          8.52,
+          6.7
+        ],
+        "1": [
+          1.45,
+          3.49
+        ],
+        "2": [
+          -3.25,
+          7.86
+        ]
+      },
+      "spect": null,
+      "errors": []
+    },
+    "bob": {
+      "role": "client",
+      "code": null,
+      "youId": 1,
+      "connected": true,
+      "memberCount": 3,
+      "phase": "end",
+      "roundN": 2,
+      "wins": {},
+      "hp": {},
+      "builds": {
+        "1": [
+          "barrage"
+        ]
+      },
+      "kills": 0,
+      "bulletsFired": 0,
+      "maxBulletsSeen": 17,
+      "seesBaseline": 2,
+      "movedFrom": [
+        3.25,
+        7.86
+      ],
+      "positions": {
+        "0": [
+          8.52,
+          6.7
+        ],
+        "1": [
+          1.45,
+          3.49
+        ],
+        "2": [
+          -3.25,
+          7.86
+        ]
+      },
+      "spect": false,
+      "errors": []
+    },
+    "cleo": {
+      "role": "client",
+      "code": null,
+      "youId": 2,
+      "connected": true,
+      "memberCount": 3,
+      "phase": "menu",
+      "roundN": 0,
+      "wins": {},
+      "hp": {},
+      "builds": {
+        "1": [
+          "barrage"
+        ]
+      },
+      "kills": 0,
+      "bulletsFired": 0,
+      "maxBulletsSeen": 0,
+      "seesBaseline": 3,
+      "movedFrom": [
+        -3.25,
+        7.86
+      ],
+      "positions": null,
+      "spect": true,
+      "errors": []
+    }
+  },
+  "errors": {
+    "ada": [],
+    "bob": [],
+    "cleo": []
+  },
+  "note": ""
+}
