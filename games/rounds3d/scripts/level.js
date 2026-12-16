@@ -11,11 +11,13 @@ export const GUN_Y = 1.05;     // muzzle height above a player's feet
 export const AIM_PLANE_Y = 1.0; // the plane the cursor raycasts onto for aiming
 export const KILL_Y = -9;      // below this: ring-out death
 
-export const HP = 50;          // base health per round (Extra Health cards stack on top)
+export const HP = 100;         // base health per round (bigger pool = cards scale in visible ways)
 
 // Base weapon stats; cards modify these multiplicatively/additively (see cards.js).
+// 100hp pool + 50 dmg = two base hits per kill: snappy, and every card modifier lands on a
+// number you can feel (a +25% damage card is +12.5 — visible in the damage numbers).
 export const WEAPON = {
-  dmg: 10, speed: 26, interval: 0.42, radius: 0.22, count: 1,
+  dmg: 50, speed: 26, interval: 0.42, radius: 0.22, count: 1,
   spread: 0, bounces: 0, bounceKeep: 0.5, knock: 7, life: 2.4,
 };
 

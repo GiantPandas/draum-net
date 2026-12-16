@@ -82,6 +82,7 @@ const readDiag = () => {
     bulletsFired: d.bulletsFired, maxBulletsSeen: d.maxBulletsSeen, seesBaseline: d.seesBaseline,
     movedFrom: d.movedFrom, positions: d.positions ?? null, spect: d.spect, talkers: d.talkers, cos: d.cos, bucks: d.bucks,
     warpMax: d.warpMax, ibufMax: d.ibufMax, movedPath: d.movedPath ?? {},
+    sandbox: d.sandbox === true, dummies: d.dummies ?? 0,
     rigsBuilt: d.rigsBuilt, rigsFailed: d.rigsFailed, rigsLastError: d.rigsLastError, errors: d.errors,
   };
 };
@@ -196,6 +197,16 @@ try {
   a = await ada.page.evaluate(readDiag);
   const b = await bob.page.evaluate(readDiag);
 
+  // test-range leg: the solo sandbox boots straight into a fight with dummy targets and the card
+  // panel grants cards instantly (authority-local — no wire involved)
+  const sandbox = await open('sandbox=1&name=Tester');
+  await sandbox.page.waitForFunction(() => window.__rounds3d?.phase === 'round' && (window.__rounds3d?.dummies ?? 0) >= 4, { timeout: 25000 });
+  await sandbox.page.evaluate(() => document.querySelector('#scards button')?.click());
+  await sleep(250);
+  const s = await sandbox.page.evaluate(readDiag);
+  const sandboxShot = path.join(here, '..', 'e2e-rounds-sandbox.png');
+  await sandbox.page.screenshot({ path: sandboxShot });
+
   const real = (list) => list.filter((e) => !NOISE.test(e));
   verdict.checks = [
     [`authority hosts and claims the code`, a.role === 'authority' && a.code === ROOM],
@@ -220,6 +231,11 @@ try {
     // client actors render interpolated between received snapshots (the anti-jitter path): the
     // high-water counts ONLY during a live round, so lobby-time fills can't mask snapping again
     [`client interpolation active during a live round (ibufMax=${b.ibufMax})`, (b.ibufMax ?? 0) >= 2],
+    // test range: solo sandbox with dummy targets + instant card grants
+    [`test range boots into a fight with dummies (${s.dummies} on ${s.memberCount} members)`, s.sandbox === true && s.dummies >= 4 && s.memberCount >= 5 && s.phase === 'round'],
+    [`sandbox card grant applies instantly (${JSON.stringify(s.builds)})`, Object.values(s.builds ?? {}).some((x) => (x?.length ?? 0) > 0)],
+    [`no script errors on the test-range tab`, (s.errors ?? []).length === 0],
+    [`no page errors on the test-range tab`, real(sandbox.errors).length === 0],
     [`reticle lands under the cursor in a letterboxed window (${ret.left.toFixed(0)},${ret.top.toFixed(0)} of ${ret.vw}×${ret.vh})`,
       Math.abs(ret.left - ret.vw * 0.25) <= 3 && Math.abs(ret.top - ret.vh * 0.5) <= 3],
     [`no script errors recorded on any tab (diag.errors)`,

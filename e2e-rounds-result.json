@@ -10,15 +10,15 @@
       true
     ],
     [
-      "Bob traveled 25.07u under authority integration",
+      "Bob traveled 18.85u under authority integration",
       true
     ],
     [
-      "authority fired bullets (bulletsFired=38)",
+      "authority fired bullets (bulletsFired=32)",
       true
     ],
     [
-      "Bob mirrors bullets in snapshots (maxBulletsSeen=6)",
+      "Bob mirrors bullets in snapshots (maxBulletsSeen=9)",
       true
     ],
     [
@@ -26,7 +26,7 @@
       true
     ],
     [
-      "card picks applied to builds ({\"1\":[\"ricochet\",\"heavyrounds\"]})",
+      "card picks applied to builds ({\"1\":[\"barrage\",\"heavyrounds\"]})",
       true
     ],
     [
@@ -74,6 +74,22 @@
       true
     ],
     [
+      "test range boots into a fight with dummies (5 on 6 members)",
+      true
+    ],
+    [
+      "sandbox card grant applies instantly ({\"0\":[\"fastball\"]})",
+      true
+    ],
+    [
+      "no script errors on the test-range tab",
+      true
+    ],
+    [
+      "no page errors on the test-range tab",
+      true
+    ],
+    [
       "reticle lands under the cursor in a letterboxed window (320,360 of 1280×720)",
       true
     ],
@@ -101,7 +117,7 @@
       "youId": null,
       "connected": true,
       "memberCount": 3,
-      "phase": "intro",
+      "phase": "round",
       "roundN": 3,
       "wins": {
         "0": 2,
@@ -109,18 +125,18 @@
         "2": 0
       },
       "hp": {
-        "0": 25,
-        "1": 0,
-        "2": 50
+        "0": 100,
+        "1": 50,
+        "2": 100
       },
       "builds": {
         "1": [
-          "ricochet",
+          "barrage",
           "heavyrounds"
         ]
       },
       "kills": 2,
-      "bulletsFired": 38,
+      "bulletsFired": 32,
       "maxBulletsSeen": 0,
       "seesBaseline": 0,
       "movedFrom": [
@@ -129,12 +145,12 @@
       ],
       "positions": {
         "0": [
-          -8.78,
-          0.38
+          6.41,
+          2.08
         ],
         "1": [
-          -1.9,
-          4.5
+          3.31,
+          7.24
         ],
         "2": [
           -3.25,
@@ -154,9 +170,11 @@
       "warpMax": 0,
       "ibufMax": 0,
       "movedPath": {
-        "0": 60.83,
-        "1": 60.67
+        "0": 33,
+        "1": 31.61
       },
+      "sandbox": false,
+      "dummies": 0,
       "rigsBuilt": 8,
       "rigsFailed": 0,
       "rigsLastError": null,
@@ -168,19 +186,19 @@
       "youId": 1,
       "connected": true,
       "memberCount": 3,
-      "phase": "intro",
+      "phase": "round",
       "roundN": 3,
       "wins": {},
       "hp": {},
       "builds": {
         "1": [
-          "ricochet",
+          "barrage",
           "heavyrounds"
         ]
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 6,
+      "maxBulletsSeen": 9,
       "seesBaseline": 2,
       "movedFrom": [
         3.25,
@@ -188,15 +206,15 @@
       ],
       "positions": {
         "0": [
-          -8.78,
-          0.38
+          5.69,
+          1.73
         ],
         "1": [
-          -1.9,
-          4.5
+          3.62,
+          8.06
         ],
         "2": [
-          -3.25,
+          -3.47,
           7.86
         ]
       },
@@ -213,6 +231,8 @@
       "warpMax": 1.31,
       "ibufMax": 3,
       "movedPath": {},
+      "sandbox": false,
+      "dummies": 0,
       "rigsBuilt": 8,
       "rigsFailed": 0,
       "rigsLastError": null,
@@ -224,18 +244,18 @@
       "youId": 2,
       "connected": true,
       "memberCount": 3,
-      "phase": "round",
+      "phase": "end",
       "roundN": 2,
       "wins": {},
       "hp": {},
       "builds": {
         "1": [
-          "ricochet"
+          "barrage"
         ]
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 2,
+      "maxBulletsSeen": 7,
       "seesBaseline": 3,
       "movedFrom": [
         -3.25,
@@ -243,12 +263,12 @@
       ],
       "positions": {
         "0": [
-          -8.85,
-          2.38
+          -1.58,
+          -1.68
         ],
         "1": [
-          -0.8,
-          2.39
+          3.12,
+          4.76
         ],
         "2": [
           -3.25,
@@ -264,8 +284,10 @@
       },
       "bucks": 0,
       "warpMax": 0,
-      "ibufMax": 1,
+      "ibufMax": 0,
       "movedPath": {},
+      "sandbox": false,
+      "dummies": 0,
       "rigsBuilt": 0,
       "rigsFailed": 0,
       "rigsLastError": null,

@@ -94,7 +94,7 @@ export class RoundsGame extends Node3D {
       role: null, code: null, youId: null, connected: false, memberCount: 0,
       phase: 'menu', roundN: 0, wins: {}, hp: {}, builds: {}, kills: 0,
       bulletsFired: 0, maxBulletsSeen: 0, seesBaseline: 0, movedFrom: null, positions: null,
-      spect: null, pickAckOk: 0, pickAckNo: 0, rigsBuilt: 0, rigsFailed: 0, rigsLastError: null, talkers: {}, cos: {}, bucks: 0, warpMax: 0, ibufMax: 0, movedPath: {}, errors: this.errors,
+      spect: null, pickAckOk: 0, pickAckNo: 0, rigsBuilt: 0, rigsFailed: 0, rigsLastError: null, talkers: {}, cos: {}, bucks: 0, warpMax: 0, ibufMax: 0, movedPath: {}, sandbox: false, dummies: 0, errors: this.errors,
     };
     window.__rounds3d = this.diag;
 
@@ -102,6 +102,7 @@ export class RoundsGame extends Node3D {
     this._auto = params.get('auto') === 'fight';
     this._voiceParam = params.get('voice') === '1'; // auto-enable voice (tests)
     this._forceTalk = params.get('talk') === '1';   // hold the PTT gate open (tests)
+    this.sandbox = false; // test range: solo authority, dummy targets, instant cards, no round flow
     this.canvas = document.querySelector('canvas');
     window.addEventListener('pointermove', (e) => {
       this.ptr.x = e.clientX;
@@ -121,11 +122,13 @@ export class RoundsGame extends Node3D {
 
     // the locker lives in every tab (host/join included) — wire it once, before anything else
     this._wireLocker();
+    this._wireSandbox();
 
     // optional site config (TURN credentials, self-hosted broker): editable after deploy, absent is fine
     void this._loadConfig().then(() => {
       if (params.has('host')) void this._startAuthority(params.get('host') || undefined, params.get('name'));
       else if (params.has('join')) void this._startClient(params.get('join'), params.get('name'));
+      else if (params.has('sandbox')) void this._startAuthority(undefined, params.get('name') || 'Tester', { sandbox: true });
       else {
         this._wireMenu();
         const room = (params.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -232,7 +235,7 @@ export class RoundsGame extends Node3D {
     };
   }
 
-  async _startAuthority(code, name) {
+  async _startAuthority(code, name, opts = {}) {
     try {
       this.host = await hostGame({
         code,
@@ -252,16 +255,50 @@ export class RoundsGame extends Node3D {
     this.pstate.set(0, m);
     this._actorFor(0).snapTo(sx, 0, sz, m.yaw);
     this._actorFor(0).visible = true;
-    // lobby: the room waits for friends to trickle in; the first joiner (or the solo grace) starts it
-    this.phase = 'lobby';
-    this.lobbyT = SOLO_WAIT;
     this.diag.role = 'authority';
     this.diag.code = this.code;
     this.diag.memberCount = 1;
     this.diag.wins[0] = 0;
     this.diag.movedFrom = [sx, sz];
-    this._showHud();
     this._attachVoice();
+    if (opts.sandbox) {
+      this._sandboxStart();
+      return;
+    }
+    // lobby: the room waits for friends to trickle in; the first joiner (or the solo grace) starts it
+    this.phase = 'lobby';
+    this.lobbyT = SOLO_WAIT;
+    this._showHud();
+  }
+
+  /** TEST RANGE: a solo authority session with dummy targets — instant card grants, auto-respawn,
+   *  no lobby/round/draft flow. Everything runs on the same sim paths as a real match (bullets,
+   *  damage numbers, VFX all identical), so what you feel here is what players get online. */
+  _sandboxStart() {
+    this.sandbox = true;
+    this.phase = 'round';
+    this.roundN = 1;
+    this.roundT = 999999; // no round timer: _simRound guards sudden death in sandbox
+    for (let i = 2; i <= 6; i++) {
+      const dm = this._newMember(`Dummy ${i - 1}`);
+      dm.dummy = true;
+      const [sx, sz] = SPAWNS[i % SPAWNS.length];
+      dm.x = sx; dm.z = sz;
+      dm._home = [sx, sz]; // respawn target
+      dm.yaw = Math.atan2(-sx, -sz); // face the middle of the island
+      this.pstate.set(i, dm);
+      // claim the slot like _startRound does — otherwise the dummy never renders on this tab
+      const actor = this._actorFor(i);
+      actor.claimedBy = i;
+      actor.visible = true;
+      actor.position.set(sx, 0, sz);
+      actor.rotation.y = dm.yaw;
+    }
+    this.diag.sandbox = true;
+    this.diag.dummies = 5;
+    this.diag.memberCount = this.pstate.size; // dummies count as members for HUD/scoreboard
+    this._showHud();
+    this._renderSandbox();
   }
 
   /** Wire the voice plugin: signaling rides the room channel, the authority stamps the sender.
@@ -497,12 +534,18 @@ export class RoundsGame extends Node3D {
 
   _simRound(dt) {
     this.roundT -= dt;
-    if (this.roundT <= 0 && !this.sudden) {
+    if (this.roundT <= 0 && !this.sudden && !this.sandbox) {
       this.sudden = true;
       this.host.broadcast({ t: 'event', kind: 'sd' });
       this._banner('SUDDEN DEATH — chip damage for everyone!');
     }
     for (const [id, m] of this.pstate) {
+      // test range only: dummies (and you) come back a couple of seconds after dying
+      if ((m.dummy || (this.sandbox && id === 0)) && !m.alive) {
+        m._respawnT = (m._respawnT ?? 0) - dt;
+        if (m._respawnT <= 0) this._respawnMember(id, m);
+        continue;
+      }
       if (!m.alive || m.spect) continue;
 
       // gather this player's inputs (self from keys/bot, others from what their channel sent)
@@ -707,6 +750,26 @@ export class RoundsGame extends Node3D {
     if (this.bullets.some((b) => b.dead)) this.bullets = this.bullets.filter((b) => !b.dead);
   }
 
+  /** Test-range respawn: back on your slot at full health (dummy or player), state reset clean. */
+  _respawnMember(id, m) {
+    const [sx, sz] = m._home ?? SPAWNS[id % SPAWNS.length];
+    m.alive = true;
+    m.spect = false;
+    m.hp = m.stats.p.maxhp;
+    m.mhp = m.stats.p.maxhp;
+    m.x = sx; m.z = sz; m.y = 0;
+    m.vy = 0; m.kb = [0, 0];
+    m.poisonUntil = -1;
+    m.fireCd = 0;
+    m.prevJump = false;
+    m._respawnT = 0;
+    m.yaw = Math.atan2(-sx, -sz); // face the island centre again
+    const actor = this._actorFor(id);
+    actor.snapTo(sx, 0, sz, m.yaw);
+    actor.visible = true;
+    actor.setPoisoned(false);
+  }
+
   /** The living foe nearest (bx, bz) — what a homing bullet chases; the shooter never is one. */
   _nearestFoe(id, bx, bz) {
     let best = null;
@@ -772,6 +835,12 @@ export class RoundsGame extends Node3D {
     const actor = this._actorFor(id);
     actor.visible = false;
     this.host.broadcast({ t: 'event', kind: 'die', victim: id, by, cause, name: m.name, x: R2(m.x), y: R2(m.y), z: R2(m.z) });
+    if (this.sandbox) {
+      // test range: nobody wins anything — respawn you or the dummy and keep the sandbox running
+      if (id === 0) this._banner('Down! Respawning…');
+      m._respawnT = 2;
+      return;
+    }
     if (id === 0) this._banner(`Eliminated (${cause}) — spectating the round`); // host tab's own death
     if (this.phase !== 'round') return;
     const fighters = [...this.pstate.entries()].filter(([, mm]) => mm.alive && !mm.spect);
@@ -1400,6 +1469,7 @@ export class RoundsGame extends Node3D {
     for (const id of ['name', 'code']) $(id).addEventListener('keydown', (e) => e.stopPropagation());
     $('create').addEventListener('click', () => void this._startAuthority(null, $('name').value.trim()));
     $('joinBtn').addEventListener('click', () => void this._startClient($('code').value.trim(), $('name').value.trim()));
+    $('testBtn')?.addEventListener('click', () => void this._startAuthority(undefined, $('name').value.trim() || 'Tester', { sandbox: true }));
     $('code').addEventListener('keydown', (e) => {
       if (e.key === 'Enter') void this._startClient($('code').value.trim(), $('name').value.trim());
     });
@@ -1431,13 +1501,61 @@ export class RoundsGame extends Node3D {
     if (timer) {
       const t = Math.ceil(this.lastT ?? 0);
       timer.textContent =
-        this.phase === 'lobby' ? `Waiting for players — the match starts when a second player joins (${Math.ceil(this.lobbyT)}s)`
+        this.sandbox ? '🎯 TEST RANGE — dummies respawn, cards are instant'
+        : this.phase === 'lobby' ? `Waiting for players — the match starts when a second player joins (${Math.ceil(this.lobbyT)}s)`
         : this.phase === 'round' ? `⏱ ${t}${this.sudden ? ' · SUDDEN DEATH' : ''}`
         : this.phase === 'intro' ? `Round ${this.roundN} in ${t}`
         : this.phase === 'draft' ? `Card pick: ${t}s`
         : this.phase === 'matchend' ? 'New match starting…'
         : '';
     }
+  }
+
+  // ---- test range panel: instant card grants for sandboxing builds (authority-local, no wire) ---
+
+  _wireSandbox() {
+    const $ = (id) => document.getElementById(id);
+    $('sHeal')?.addEventListener('click', () => {
+      const m = this.pstate.get(0);
+      if (!m) return;
+      m.hp = m.mhp = m.stats.p.maxhp;
+      m.poisonUntil = -1;
+      this._renderSandbox();
+    });
+    $('sClear')?.addEventListener('click', () => {
+      const m = this.pstate.get(0);
+      if (!m) return;
+      m.cards = [];
+      m.stats = computeStats([]);
+      delete this.diag.builds[0];
+      this._renderSandbox();
+    });
+  }
+
+  _renderSandbox() {
+    const $ = (id) => document.getElementById(id);
+    if (!$('sandbox') || !this.sandbox) return;
+    $('sandbox').hidden = false;
+    const m = this.pstate.get(0);
+    const holder = $('scards');
+    holder.textContent = '';
+    for (const card of CARD_POOL) {
+      const btn = document.createElement('button');
+      btn.textContent = card.name;
+      btn.title = card.desc;
+      btn.onclick = () => { // grant one copy: builds stack freely here, like a real draft would
+        m.cards.push(card.id);
+        m.stats = computeStats(m.cards);
+        this.diag.builds[0] = [...m.cards];
+        this._renderSandbox();
+      };
+      holder.append(btn);
+    }
+    const chips = {};
+    for (const c of m?.cards ?? []) chips[c] = (chips[c] ?? 0) + 1;
+    $('sbuild').textContent = m && m.cards.length
+      ? `Build: ${Object.entries(chips).map(([k, n]) => `${CARD_POOL.find((c) => c.id === k)?.name ?? k}${n > 1 ? ` ×${n}` : ''}`).join(', ')}`
+      : 'Build: base weapon — click a card above to add it';
   }
 
   _showDraft(cards) {

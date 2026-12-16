@@ -5,6 +5,24 @@ Rules that shape every item here: VFX are **local cosmetics** (never synced stat
 position an FX needs on a client comes from an authoritative snapshot row or broadcast event, and the
 gates (`npm run check`, `npm run test:e2e:rounds`) stay green per commit.
 
+## H. Test range & menu — [x] done
+
+- [x] **Test range** (menu button + `?sandbox=1`): solo authority session, 5 dummy targets on ring
+  slots, no lobby/round/draft flow, everything else identical to a real match — same sim paths, so
+  damage numbers/VFX/feel you test here are what players get online
+- [x] Instant card grants: click any of the 12 cards to stack it into your build; Full heal / Clear build buttons
+- [x] Auto-respawn: dummies (and you) return at full HP 2s after dying — ring-out testing keeps the flow
+- [x] HUD: `TEST RANGE` pill, dummies on the scoreboard with live HP
+- [x] Gate leg: sandbox boots with dummies, card grant applies, no errors (e2e asserts it, screenshot captured)
+- [x] **Menu redesign**: gradient wordmark, glass card, primary/ghost button hierarchy, SOLO divider, kbd chips
+- [ ] Dummy HP bar floating over each dummy (scoreboard covers it for now)
+- [ ] More sandbox controls: dummy movement toggle, knockback strength slider
+
+## Balance retune — [x] done
+
+- [x] Base HP 50 → **100**, base weapon damage 10 → **50** (two-hit kills; card modifiers land on numbers you can feel)
+- [ ] Pass over card numbers against the new pool: poison DOT (8 total) and Extra Health need a look once playtest data lands
+
 ## A. Level style & texture — [x] done (verified by probe screenshots)
 
 - [x] Procedural tileable textures baked by `scripts/make-textures.mjs` (grass/rock/stone, deterministic, committed PNGs)
