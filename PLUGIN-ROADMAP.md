@@ -16,6 +16,15 @@
 > `wheel` listener with passive:false, digit bindings + keydown `stopPropagation`) are **documented in
 > new-game.md** so template games ship pad-complete input today without waiting on the engine. The
 > "proven in two games" note also settles interp/vfx adoption formally.
+>
+> **Third pass (draum-net template session, 2026-12-16):** the owner redefined completeness as
+> "downloadable studio a friend can use without git knowledge" — which **overrode the A-3/4/5
+> deferral**: `rig` (`c0799af`, your avatar.js + the MIT GLB copied in, generalized: skins as opts,
+> hold-pose opt-in), `cosmetics` (`767201a`, sanitize + locker with injected storage) and `sandbox`
+> (`3b1bd2a`, ?sandbox detection + bounded respawn scheduler; dummy semantics stayed yours) all landed
+> upstream with gates, and B-4's sound helper landed as the `sounds` plugin (`31eff57`) — exact
+> parameter-0 scaling, plus a lint that now gates coin-rally's real table. The deferral list is empty;
+> new requests route through draum-net's `INTAKE.md` ticket board (AGENTS.md documents the protocol).
 
 Tracking file for turning what Rounds 3D proved out into **draum-net feature plugins** (so no game
 re-invents a wheel or re-squashes a bug) and for the **feature requests** owed to the draum-net and
