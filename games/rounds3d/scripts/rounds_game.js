@@ -41,6 +41,7 @@ export class RoundsGame extends Node3D {
   pstate = new Map(); // id -> member state (authority sim truth, client mirror)
   actors = [];
   pool = [];      // pooled bullet visuals
+  bviews = new Map(); // bullet id -> pooled view; assignment is NEVER by list index (see _renderBullets)
   camNode = null;
 
   bullets = [];
@@ -91,7 +92,7 @@ export class RoundsGame extends Node3D {
       role: null, code: null, youId: null, connected: false, memberCount: 0,
       phase: 'menu', roundN: 0, wins: {}, hp: {}, builds: {}, kills: 0,
       bulletsFired: 0, maxBulletsSeen: 0, seesBaseline: 0, movedFrom: null, positions: null,
-      spect: null, pickAckOk: 0, pickAckNo: 0, rigsBuilt: 0, rigsFailed: 0, rigsLastError: null, talkers: {}, cos: {}, bucks: 0, errors: this.errors,
+      spect: null, pickAckOk: 0, pickAckNo: 0, rigsBuilt: 0, rigsFailed: 0, rigsLastError: null, talkers: {}, cos: {}, bucks: 0, warpMax: 0, errors: this.errors,
     };
     window.__rounds3d = this.diag;
 
@@ -935,7 +936,7 @@ export class RoundsGame extends Node3D {
     this.diag.positions = Object.fromEntries(players.map((p) => [p.id, [p.x, p.z]]));
     for (const p of players) this.diag.hp[p.id] = p.hp;
     const bullets = this.bullets.slice(0, MAX_BULLETS).map((b) => ({
-      o: b.o, x: R2(b.x), y: R2(b.y), z: R2(b.z),
+      i: b.id, o: b.o, x: R2(b.x), y: R2(b.y), z: R2(b.z),
       k: (b.ex ? 1 : 0) | (b.hom ? 2 : 0) | (b.poi ? 4 : 0),
       s: R2(b.s),
     }));
@@ -1256,19 +1257,44 @@ export class RoundsGame extends Node3D {
 
   // ---- bullet pool rendering --------------------------------------------------------------------------------------
 
+  /** Bullet visuals, matched by bullet id — never by list position. The authority's array shifts
+   *  every time a bullet dies mid-flight, so index matching handed client views another bullet's
+   *  target between snapshots: they slid across the map ("warping") or back onto a fresh muzzle
+   *  ("teleporting back to be fired again"). A newly assigned view snaps into place; tracked ones
+   *  smooth toward their own bullet. */
   _renderBullets(list, snap) {
-    for (let i = 0; i < this.pool.length; i++) {
-      const node = this.pool[i];
-      const b = list[i];
-      if (!b) {
-        if (node.visible) node.release();
-        continue;
+    const views = this.bviews;
+    const alive = new Set();
+    for (const b of list) alive.add(b.i ?? b.id); // snapshot rows carry i, live bullets carry id
+    for (const [id, node] of views) {
+      if (!alive.has(id)) {
+        node.release();
+        views.delete(id);
       }
-      node.visible = true;
-      if (snap) node.snapTo(b.x, b.y, b.z, b.s);
-      else {
+    }
+    const taken = new Set(views.values());
+    for (const b of list) {
+      const id = b.i ?? b.id;
+      let node = views.get(id);
+      if (!node) {
+        node = this.pool.find((n) => !taken.has(n));
+        if (!node) break; // pool exhausted — the authority caps live bullets at the same budget
+        taken.add(node);
+        views.set(id, node);
+        node.snapTo(b.x, b.y, b.z, b.s);
+        node.visible = true;
+      } else if (snap) {
+        node.snapTo(b.x, b.y, b.z, b.s);
+      } else {
+        // how far one bullet's target hops per snapshot: true motion is bounded by bullet speed ×
+        // the 20 Hz interval; the old index matching leapt map-wide (diag.warpMax proves it in e2e)
+        if (node.tgt) {
+          const jump = Math.hypot(b.x - node.tgt[0], b.z - node.tgt[2]);
+          if (jump > this.diag.warpMax) this.diag.warpMax = R2(jump);
+        }
         node.tgt = [b.x, b.y, b.z];
         node.bs = b.s;
+        node.visible = true;
       }
     }
   }

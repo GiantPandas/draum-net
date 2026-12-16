@@ -10,15 +10,15 @@
       true
     ],
     [
-      "Bob moved 18.38u from his spawn under authority integration",
+      "Bob moved 2.85u from his spawn under authority integration",
       true
     ],
     [
-      "authority fired bullets (bulletsFired=26)",
+      "authority fired bullets (bulletsFired=64)",
       true
     ],
     [
-      "Bob mirrors bullets in snapshots (maxBulletsSeen=5)",
+      "Bob mirrors bullets in snapshots (maxBulletsSeen=12)",
       true
     ],
     [
@@ -26,7 +26,7 @@
       true
     ],
     [
-      "card picks applied to builds ({\"1\":[\"heavyrounds\",\"fastball\"]})",
+      "card picks applied to builds ({\"1\":[\"barrage\"]})",
       true
     ],
     [
@@ -66,6 +66,10 @@
       true
     ],
     [
+      "bullet views never warp on the client tab (warpMax=1.31u/hop)",
+      true
+    ],
+    [
       "reticle lands under the cursor in a letterboxed window (320,360 of 1280×720)",
       true
     ],
@@ -93,26 +97,25 @@
       "youId": null,
       "connected": true,
       "memberCount": 3,
-      "phase": "intro",
-      "roundN": 3,
+      "phase": "end",
+      "roundN": 2,
       "wins": {
         "0": 2,
         "1": 0,
         "2": 0
       },
       "hp": {
-        "0": 5,
+        "0": 17,
         "1": 0,
         "2": 50
       },
       "builds": {
         "1": [
-          "heavyrounds",
-          "fastball"
+          "barrage"
         ]
       },
       "kills": 2,
-      "bulletsFired": 26,
+      "bulletsFired": 64,
       "maxBulletsSeen": 0,
       "seesBaseline": 0,
       "movedFrom": [
@@ -121,12 +124,12 @@
       ],
       "positions": {
         "0": [
-          10.7,
-          5.54
+          4.88,
+          5.35
         ],
         "1": [
-          4.71,
-          11
+          11.19,
+          0.51
         ],
         "2": [
           -3.25,
@@ -143,6 +146,7 @@
         "2": "classic:-"
       },
       "bucks": 200,
+      "warpMax": 0,
       "rigsBuilt": 8,
       "rigsFailed": 0,
       "rigsLastError": null,
@@ -154,19 +158,18 @@
       "youId": 1,
       "connected": true,
       "memberCount": 3,
-      "phase": "intro",
-      "roundN": 3,
+      "phase": "end",
+      "roundN": 2,
       "wins": {},
       "hp": {},
       "builds": {
         "1": [
-          "heavyrounds",
-          "fastball"
+          "barrage"
         ]
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 5,
+      "maxBulletsSeen": 12,
       "seesBaseline": 2,
       "movedFrom": [
         3.25,
@@ -174,12 +177,12 @@
       ],
       "positions": {
         "0": [
-          10.7,
-          5.54
+          4.88,
+          5.35
         ],
         "1": [
-          4.71,
-          11
+          11.19,
+          0.51
         ],
         "2": [
           -3.25,
@@ -196,6 +199,7 @@
         "2": "classic:-"
       },
       "bucks": 500,
+      "warpMax": 1.31,
       "rigsBuilt": 8,
       "rigsFailed": 0,
       "rigsLastError": null,
@@ -207,18 +211,18 @@
       "youId": 2,
       "connected": true,
       "memberCount": 3,
-      "phase": "end",
+      "phase": "round",
       "roundN": 2,
       "wins": {},
       "hp": {},
       "builds": {
         "1": [
-          "heavyrounds"
+          "barrage"
         ]
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 0,
+      "maxBulletsSeen": 7,
       "seesBaseline": 3,
       "movedFrom": [
         -3.25,
@@ -226,12 +230,12 @@
       ],
       "positions": {
         "0": [
-          10.7,
-          5.54
+          10.33,
+          5.26
         ],
         "1": [
-          4.71,
-          11
+          5.05,
+          -0.47
         ],
         "2": [
           -3.25,
@@ -246,6 +250,7 @@
         "2": "classic:-"
       },
       "bucks": 0,
+      "warpMax": 0,
       "rigsBuilt": 0,
       "rigsFailed": 0,
       "rigsLastError": null,
