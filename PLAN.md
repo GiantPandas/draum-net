@@ -467,6 +467,11 @@ games demand. **Engine asks queued from rounds3d's experience** (their PLUGIN-RO
 focus/range control for big arenas (camera-derived focus point falls off the island → far half loses
 shadows), an optional bloom/post-FX toggle, audio docs for the ZzFX master-scale omission (or a
 normalized-table helper), and a stage-transform helper so HUD code stops hand-rolling letterbox math.
+**Added from rounds3d's controller pass (2026-12-16, wishlist update):** C-5 a `wheel:+/-` input
+binding (today: canvas wheel listener with passive:false); C-6 raw stick reads / bindable stick-vector
+action (today: 4 pseudo-actions through `Input.getVector`); C-7 engine-level DOM-overlay pad
+navigation tokens (today: digit bindings + keydown `stopPropagation` guards + URL-param entry). All
+three workarounds are documented in docs/new-game.md so template games ship without waiting.
 
 ## 9. Risks & open questions
 

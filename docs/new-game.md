@@ -120,6 +120,23 @@ synthesizes the mic (init-script override); don't fight fake-device flags.
   (`'pad:a'`, `'pad:lb'`, …), stick halves with built-in deadzones (`'pad:lx-'` and friends) and the
   D-pad (`'pad:left'`). Movement actions gain gamepad support by adding bindings — zero code change
   (coin-rally `game.js` demonstrates). Hold-to-press on-screen buttons: `data-action` HUD elements.
+- **Pad-complete input recipes** (rounds3d's controller pass, engine asks C-5/C-6/C-7 queued in
+  PLAN.md — these workarounds ship today):
+  - **Twin-stick aim without a cursor**: bind the right stick's half-axes as four pseudo-actions
+    (`aimleft/aimright/aimup/aimdown` ← `pad:rx-/rx+/ry-/ry+`), compose with
+    `Input.getVector('aimleft','aimright','aimup','aimdown')`, and map through the same camera basis
+    as movement (getVector's y is positive DOWN — flip it) so "up" means up-screen after any orbit.
+    The engine's 0.2 deadzone + analog curve rides through untouched; centring the stick hands back
+    to cursor aim. A raw `Input.getStick('rx')` read would replace the 4-binding ritual (C-6).
+  - **Camera zoom**: the input map has no wheel binding — add a canvas `wheel` listener with
+    `{ passive: false }` + `e.preventDefault()` and clamp a local cosmetic zoom factor; aiming keeps
+    working because aim rays cast through the real camera wherever it sits (C-5 asks for a
+    `wheel:+/-` binding).
+  - **Pad-reachable DOM overlays**: the engine owns canvas input but browser-managed focus rules DOM.
+    Until the engine ships overlay navigation tokens (C-7): give draft/pick UIs digit or letter
+    bindings, put `stopPropagation` keydown guards on every text/number input (the engine
+    preventDefaults bound action keys), and keep URL params (`?host=`, `?join=`) as the pad-free
+    entry path.
 - **Camera is client state — never synced.** Each tab frames its own view; snapshots carry no camera.
   Reference patterns: the follow camera in `draum/templates/starter/scripts/follow_camera.js`, and
   orb-arena's damped orbit rig (polar clamp ~40–75°, min/max distance, target lerped toward the
