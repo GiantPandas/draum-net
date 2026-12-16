@@ -1,5 +1,6 @@
 {
   "ok": true,
+  "name": "E2E",
   "checks": [
     [
       "authority hosts and claims the code",
@@ -10,7 +11,7 @@
       true
     ],
     [
-      "Bob moved 9.49u from his spawn under authority integration",
+      "Bob moved 9.61u from his spawn under authority integration",
       true
     ],
     [
@@ -34,7 +35,7 @@
       true
     ],
     [
-      "Bob measures the round trip (17 ms)",
+      "Bob measures the round trip (33 ms)",
       true
     ],
     [
@@ -46,7 +47,7 @@
       true
     ],
     [
-      "authority respawned collected coins at chosen spots (5)",
+      "authority respawned collected coins at chosen spots (6)",
       true
     ],
     [
@@ -96,8 +97,8 @@
           -8
         ],
         "1": [
-          -11.69557941961942,
-          7.46476046014908
+          -12.124266903527186,
+          6.812853048720481
         ]
       },
       "coinsCollected": 11,
@@ -106,7 +107,7 @@
       "bursts": 11,
       "ping": null,
       "chats": 1,
-      "respawns": 5,
+      "respawns": 6,
       "interpMax": 0,
       "errors": []
     },
@@ -129,9 +130,9 @@
       "seesBaseline": 2,
       "sounds": 7,
       "bursts": 7,
-      "ping": 17,
+      "ping": 33,
       "chats": 0,
-      "respawns": 1,
+      "respawns": 2,
       "interpMax": 3,
       "errors": []
     },
@@ -158,7 +159,7 @@
       "ping": null,
       "chats": 1,
       "respawns": 0,
-      "interpMax": 3,
+      "interpMax": 1,
       "errors": []
     },
     "cleo": {
