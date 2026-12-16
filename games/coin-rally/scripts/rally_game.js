@@ -42,7 +42,7 @@ export class RallyGame extends Node3D {
 
     this.diag = {
       role: null, code: null, youId: null, connected: false, memberCount: 0,
-      scores: {}, movedFrom: null, coinsCollected: 0, seesBaseline: 0, errors: this.errors,
+      scores: {}, movedFrom: null, coinsCollected: 0, seesBaseline: 0, sounds: 0, errors: this.errors,
     };
     window.__rally = this.diag;
 
@@ -214,6 +214,7 @@ export class RallyGame extends Node3D {
         member.score += 1;
         this.diag.scores[id] = member.score;
         this.diag.coinsCollected += 1;
+        this._playCoin(coin.coinId); // the host plays its own pickups from this tick
         this.host.broadcast({ t: 'event', kind: 'coin', coin: coin.coinId, by: id, name: member.name, score: member.score });
         if (member.score >= WIN_SCORE) {
           this.host.broadcast({ t: 'event', kind: 'won', id, name: member.name });
@@ -358,6 +359,7 @@ export class RallyGame extends Node3D {
       if (node) node.visible = false;
       this.diag.scores[msg.by] = msg.score;
       this.diag.coinsCollected += 1;
+      this._playCoin(msg.coin); // clients play the sound the authority's event triggered
     } else if (msg.kind === 'won') {
       this._banner(`${msg.name} wins the round!`);
     } else if (msg.kind === 'round') {
@@ -419,6 +421,17 @@ export class RallyGame extends Node3D {
     } else if (!authoritative) {
       actor.target = [at[0], at[1]];
     }
+  }
+
+  /**
+   * Local cosmetic sound on a coin pickup, played by each tab from its own copy of the scene and
+   * triggered by an authority decision (the host's tick for itself, the coin event for clients).
+   * Sounds never cross the wire — invariant 5. `diag.sounds` lets headless gates prove it fired.
+   */
+  _playCoin(coinId) {
+    const node = this.coinNodes.find((n) => n.coinId === coinId);
+    this.tree.playSound('coin', node ? { at: node.position } : undefined);
+    this.diag.sounds += 1;
   }
 
   // ---- menu and HUD --------------------------------------------------------------------------------------------------

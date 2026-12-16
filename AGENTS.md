@@ -66,6 +66,11 @@ It is the acceptance gate for phases 1–3; treat a red e2e as a stopped release
   form controls need an explicit `pointer-events: auto` in ui.html CSS. And the engine preventDefaults
   bound action keys on window keydown, so typing "Adam" into a name field eats the `a`/`d`: stop
   propagation on `keydown` at every input (see coin-rally `_wireMenu`). Both found live 2026-12-16.
+- **Hot reload during a live room desyncs roles.** `draum dev` hot-swaps scripts/scenes per tab
+  independently; editing game files while a room is running reloads each tab on its own schedule —
+  an authority-tab reload reboots the whole room (the host tab *is* the room) while client tabs may
+  hot-swap into a stale connection. When testing any flow, restart all tabs; never "fix" this with
+  host migration (explicitly out of scope, PLAN.md D1).
 
 ## Testing style
 

@@ -7,12 +7,18 @@ export const game = {
   view: [1280, 720],
 };
 
-// Actions scripts read: Input.getVector('left', 'right', 'forward', 'back').
+// Actions scripts read: Input.getVector('left', 'right', 'forward', 'back'). The pad bindings make
+// gamepads work through the same actions (stick halves carry the engine's deadzone; D-pad binds as
+// 'pad:left' etc. if you want those too).
 export const input = {
-  left: ['KeyA', 'ArrowLeft'],
-  right: ['KeyD', 'ArrowRight'],
-  forward: ['KeyW', 'ArrowUp'],
-  back: ['KeyS', 'ArrowDown'],
+  left: ['KeyA', 'ArrowLeft', 'pad:lx-'],
+  right: ['KeyD', 'ArrowRight', 'pad:lx+'],
+  forward: ['KeyW', 'ArrowUp', 'pad:ly-'],
+  back: ['KeyS', 'ArrowDown', 'pad:ly+'],
 };
 
-export const sounds = {};
+// ZzFX parameter lists (design at https://killedbyapixel.github.io/ZzFX/). Sounds are local-only
+// cosmetics triggered by authority decisions — they never cross the wire (invariant 5).
+export const sounds = {
+  coin: [1.4, , 1046, , 0.03, 0.18, 1, 1.4, , , 520, 0.05],
+};

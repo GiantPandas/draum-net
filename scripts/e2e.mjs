@@ -60,7 +60,7 @@ const readDiag = () => {
   return {
     role: d.role, code: d.code, youId: d.youId, connected: d.connected, memberCount: d.memberCount,
     scores: d.scores, movedFrom: d.movedFrom, positions: d.positions ?? null,
-    coinsCollected: d.coinsCollected, seesBaseline: d.seesBaseline, errors: d.errors,
+    coinsCollected: d.coinsCollected, seesBaseline: d.seesBaseline, sounds: d.sounds ?? 0, errors: d.errors,
   };
 };
 
@@ -99,7 +99,10 @@ try {
     { timeout: 30000 },
   );
   a = await ada.page.evaluate(readDiag);
-  let b = await bob.page.evaluate(readDiag);
+  // wait on Bob's own page rather than racing the mirror: his sound counter proves the local
+  // playSound call fired when the authority's coin event arrived
+  await bob.page.waitForFunction(() => window.__rally?.coinsCollected > 0, { timeout: 10000 });
+  const b = await bob.page.evaluate(readDiag);
   const collectedOk = Object.values(b.scores ?? {}).some((s) => s > 0) && b.coinsCollected > 0;
 
   // third peer mid-run: welcome baseline must carry the room that already exists
@@ -120,6 +123,7 @@ try {
     [`Bob moved ${moved.toFixed(2)}u from his spawn under authority integration`, moved > 1.5],
     [`authority decided a coin pickup (scores: ${JSON.stringify(a.scores)})`, Object.values(a.scores).some((s) => s > 0)],
     [`Bob mirrors the collection (coinsCollected=${b.coinsCollected})`, collectedOk],
+    [`Bob played the pickup sound locally (sounds=${b.sounds})`, b.sounds >= 1],
     [`third peer got a welcome baseline (${c.seesBaseline} players before him)`, c.seesBaseline >= 2],
     [`authority now holds 3 members`, a.memberCount === 3],
     [`no page errors on Ada`, real(ada.errors).length === 0],

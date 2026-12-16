@@ -86,6 +86,20 @@ Test hooks: coin-rally takes `?voice=1&talk=1`; `window.__voiceTest` exposes `se
 diagnostics. Voice gate: `npm run test:e2e:voice` — note headless Chromium has **no getUserMedia**,
 so the harness synthesizes the mic (init-script override); don't fight fake-device flags.
 
+## Engine extras worth knowing
+
+- **Sounds** — `game.js`'s `sounds` takes ZzFX parameter lists or audio files; play with
+  `tree.playSound(name, { at, volume, pitch })`, positionally placed (the listener follows the
+  drawing camera). In a networked game sounds are **local-only cosmetics triggered by authority
+  events** — every tab plays from its own copy of scene state; coin-rally's `_playCoin` is the
+  reference. Headless runs are silent but count sounds, `mp check`/`draum run` catch unknown names,
+  and a plain diag counter (coin-rally `diag.sounds`) lets e2e prove the call fired. Full reference:
+  the draum checkout's `templates/references/hud-and-sound.md`.
+- **Gamepad + mouse** — input bindings accept `'mouse:left|right|middle'`, standard pad buttons
+  (`'pad:a'`, `'pad:lb'`, …), stick halves with built-in deadzones (`'pad:lx-'` and friends) and the
+  D-pad (`'pad:left'`). Movement actions gain gamepad support by adding bindings — zero code change
+  (coin-rally `game.js` demonstrates). Hold-to-press on-screen buttons: `data-action` HUD elements.
+
 ## Gates and what they prove
 
 ```bash
