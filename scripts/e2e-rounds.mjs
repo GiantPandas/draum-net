@@ -6,8 +6,9 @@
  *   tab C  ?join=R3D001&name=Cleo               joins late: must get the welcome baseline and spectate
  *
  * Proves the whole loop headlessly: join + welcome baseline, authority integrates movement, bullets
- * fire and mirror in snapshots, hits/kills end the round, losers get card offers and picks apply
- * (dedup-validated), the next round starts, and a third peer resyncs onto a running room.
+ * fire and mirror in snapshots, a held client block bit catches rounds authority-side and parries
+ * them back, hits/kills end the round, losers get card offers and picks apply (dedup-validated),
+ * the next round starts, and a third peer resyncs onto a running room.
  * Runs through the draum checkout (DRAUM_DIR, default ../draum) for its server + playwright.
  */
 import fs from 'node:fs';
@@ -80,6 +81,7 @@ const readDiag = () => {
     role: d.role, code: d.code, youId: d.youId, connected: d.connected, memberCount: d.memberCount,
     phase: d.phase, roundN: d.roundN, wins: d.wins, hp: d.hp, builds: d.builds, kills: d.kills,
     bulletsFired: d.bulletsFired, maxBulletsSeen: d.maxBulletsSeen, seesBaseline: d.seesBaseline,
+    caught: d.caught ?? 0, parried: d.parried ?? 0,
     movedFrom: d.movedFrom, positions: d.positions ?? null, spect: d.spect, talkers: d.talkers, cos: d.cos, bucks: d.bucks,
     warpMax: d.warpMax, interpMax: d.interpMax ?? 0, movedPath: d.movedPath ?? {},
     sandbox: d.sandbox === true, dummies: d.dummies ?? 0,
@@ -131,6 +133,15 @@ try {
   // bullets: the authority fires them (bots hold fire from round start) and snapshots mirror them
   await ada.page.waitForFunction(() => window.__rounds3d?.bulletsFired > 0, { timeout: 30000 });
   await bob.page.waitForFunction(() => window.__rounds3d?.maxBulletsSeen > 0, { timeout: 10000 });
+
+  // block leg: hold Bob's block (harness hook) while Ada's bot fires at him. The authority must
+  // catch rounds into his stack; his bot keeps firing, so the first catch gets parried back.
+  // Both counters are authority-side facts — read them on Ada's tab only.
+  log('block leg: Bob holds block, Ada shoots at him…');
+  await bob.page.evaluate(() => { window.__forceBlock = true; });
+  await ada.page.waitForFunction(() => window.__rounds3d?.caught > 0, { timeout: 25000 });
+  await ada.page.waitForFunction(() => window.__rounds3d?.parried > 0, { timeout: 25000 });
+  await bob.page.evaluate(() => { window.__forceBlock = false; });
 
   // the fight ends in kills (or the sudden-death backstop), then the losers draft cards
   log('waiting for the first round to end into a card draft…');
@@ -214,6 +225,10 @@ try {
     [`Bob traveled ${bobMoved.toFixed(2)}u under authority integration`, bobMoved > 1.5],
     [`authority fired bullets (bulletsFired=${a.bulletsFired})`, a.bulletsFired > 0],
     [`Bob mirrors bullets in snapshots (maxBulletsSeen=${b.maxBulletsSeen})`, b.maxBulletsSeen > 0],
+    // block & parry: the client's input bit reached the authority, caught rounds stuck, and one got
+    // fired back — inputs up, sim truth down, no position claims anywhere in the path
+    [`authority caught blocked rounds into the blocker's stack (caught=${a.caught})`, a.caught >= 1],
+    [`the blocker parried a catch back downrange (parried=${a.parried})`, a.parried >= 1],
     [`the round ended in a kill/draft (kills=${a.kills})`, killedOk && a.kills >= 1],
     [`card picks applied to builds (${JSON.stringify(a.builds)})`, Object.values(a.builds).some((x) => x.length > 0)],
     [`loop closed: round ${closed.roundN} is running after the draft`, closed.phase === 'round' && closed.roundN >= 2],

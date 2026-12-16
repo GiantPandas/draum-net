@@ -6,7 +6,7 @@ import { attachVoice } from '../vendor/features/voice/index.js';
 import {
   SPEED, GRAV, JUMP_V, PLAYER_R, PLAYER_H, GUN_Y, AIM_PLANE_Y, KILL_Y, HP, WEAPON,
   ROUND_TIME, WINS_NEEDED, INTRO_TIME, END_TIME, DRAFT_TIME, MATCH_RESET, SUDDEN_DPS, SOLO_WAIT,
-  POISON_DPS, POISON_TIME, EXPLODE_R, HOMING_TIME, HOMING_TURN, angleDelta,
+  POISON_DPS, POISON_TIME, EXPLODE_R, HOMING_TIME, HOMING_TURN, BLOCK, angleDelta,
   SNAP_HZ, INPUT_HZ, MAX_BULLETS, CAM_DIST, CAM_HEIGHT, CAM_SPEED, SPAWNS, slotColor, onIsland, resolvePillars, pillarNormal,
 } from './level.js';
 import { CARD_POOL, computeStats } from './cards.js';
@@ -93,7 +93,7 @@ export class RoundsGame extends Node3D {
     this.diag = {
       role: null, code: null, youId: null, connected: false, memberCount: 0,
       phase: 'menu', roundN: 0, wins: {}, hp: {}, builds: {}, kills: 0,
-      bulletsFired: 0, maxBulletsSeen: 0, seesBaseline: 0, movedFrom: null, positions: null,
+      bulletsFired: 0, maxBulletsSeen: 0, seesBaseline: 0, movedFrom: null, positions: null, caught: 0, parried: 0,
       spect: null, pickAckOk: 0, pickAckNo: 0, rigsBuilt: 0, rigsFailed: 0, rigsLastError: null, talkers: {}, cos: {}, bucks: 0, warpMax: 0, interpMax: 0, movedPath: {}, sandbox: false, dummies: 0, errors: this.errors,
     };
     window.__rounds3d = this.diag;
@@ -104,6 +104,8 @@ export class RoundsGame extends Node3D {
     this._forceTalk = params.get('talk') === '1';   // hold the PTT gate open (tests)
     this.sandbox = false; // test range: solo authority, dummy targets, instant cards, no round flow
     this.canvas = document.querySelector('canvas');
+    // RMB is the block button: never let the browser menu steal it mid-duel
+    this.canvas?.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('pointermove', (e) => {
       this.ptr.x = e.clientX;
       this.ptr.y = e.clientY;
@@ -232,6 +234,7 @@ export class RoundsGame extends Node3D {
       cos: { ...DEFAULT_COSMETICS }, // cosmetics: render-only state, authority-sanitised
       alive: true, spect: false, x: 0, y: 0, z: 0, yaw: Math.PI, aim: [0, -1],
       vy: 0, kb: [0, 0], fireCd: 0, poisonUntil: -1, prevJump: false,
+      blocking: false, _held: 0, // block state: input-driven per tick; _held counts caught rounds in the stack
     };
   }
 
@@ -286,6 +289,12 @@ export class RoundsGame extends Node3D {
       dm.x = sx; dm.z = sz;
       dm._home = [sx, sz]; // respawn target
       dm.yaw = Math.atan2(-sx, -sz); // face the middle of the island
+      if (i === 2) {
+        // the first dummy shoots back at a practice cadence — catch/parry feel is testable solo
+        dm.shooter = true;
+        dm.stats = computeStats([]);
+        dm.stats.w.interval = 1.6; // practice cadence, not combat cadence
+      }
       this.pstate.set(i, dm);
       // claim the slot like _startRound does — otherwise the dummy never renders on this tab
       const actor = this._actorFor(i);
@@ -461,6 +470,7 @@ export class RoundsGame extends Node3D {
 
   _onPeerLeave(id) {
     this.pstate.delete(id);
+    for (const b of this.bullets) if (b.heldBy === id) b.dead = true; // no orphaned catches on a departed stack
     const actor = this._actorFor(id);
     if (actor) {
       actor.visible = false;
@@ -552,6 +562,7 @@ export class RoundsGame extends Node3D {
       let aim = null;
       let jump = false;
       let fire = false;
+      let block = false;
       if (id === 0) {
         if (this._auto) {
           const b = this._botThink(0);
@@ -562,6 +573,8 @@ export class RoundsGame extends Node3D {
           aim = this._aimDir(m);
           jump = Input.isActionPressed('jump');
           fire = Input.isActionPressed('fire');
+          // harness hook (same shape as __voiceTest): probes can hold block on the host tab too
+          block = Input.isActionPressed('block') || window.__forceBlock === true;
         }
       } else {
         const li = this.host.room.members.get(id)?.lastInput;
@@ -574,10 +587,23 @@ export class RoundsGame extends Node3D {
         }
         jump = li?.jump === true;
         fire = li?.fire === true;
+        block = li?.block === true; // additive input field: unknown to old clients, harmless here
+      }
+      m.blocking = block;
+      // test range only: the shooter dummy aims at you and holds fire — solo catch/parry practice
+      // without needing a second tab (same _shoot path as a real fighter)
+      if (this.sandbox && m.dummy && m.shooter) {
+        const tgt = this.pstate.get(0);
+        if (tgt?.alive && !tgt.spect) {
+          aim = norm2([tgt.x - m.x, tgt.z - m.z]);
+          fire = true;
+        } else {
+          fire = false;
+        }
       }
 
-      // horizontal: movement + knockback, then pillar push-out
-      const sp = SPEED * m.stats.p.speedMul;
+      // horizontal: movement + knockback, then pillar push-out (blocking slows you — a decision, not free)
+      const sp = SPEED * m.stats.p.speedMul * (block ? BLOCK.slowMul : 1);
       let nx = m.x + (move[0] * sp + m.kb[0]) * dt;
       let nz = m.z + (move[1] * sp + m.kb[1]) * dt;
       const decay = Math.max(0, 1 - 5 * dt);
@@ -619,10 +645,13 @@ export class RoundsGame extends Node3D {
         m.yaw = Math.atan2(aim[0], aim[1]);
       }
 
-      // fire
+      // fire: a held catch is spent as a parry FIRST — the trigger pull relaunches it at your cursor
+      // instead of firing fresh lead (one parry per pull keeps the DPS readable)
       m.fireCd -= dt;
       if (fire && this.phase === 'round' && m.fireCd <= 0) {
-        this._shoot(id, m.aim ?? [Math.sin(m.yaw), Math.cos(m.yaw)]);
+        const held = this.bullets.find((b) => b.heldBy === id);
+        if (held) this._parry(id, m, held);
+        else this._shoot(id, m.aim ?? [Math.sin(m.yaw), Math.cos(m.yaw)]);
       }
 
       // poison chip damage, and sudden-death chip once the round timer ran out
@@ -679,8 +708,65 @@ export class RoundsGame extends Node3D {
     this.host.broadcast({ t: 'event', kind: 'shoot', by: id });
   }
 
+  /**
+   * A blocker caught an incoming round: freeze it in their stack (authority truth — clients only
+   * render where the authority says it stuck), count it against the holder's cap, and tell every
+   * tab where the catch happened so all of them see the sparks.
+   */
+  _catchBullet(b, id) {
+    b.heldBy = id;
+    b.holdT = BLOCK.holdT;
+    const bm = this.pstate.get(id);
+    if (bm) bm._held = (bm._held ?? 0) + 1;
+    this.diag.caught += 1;
+    this.tree.playSound('catch', { at: [b.x, b.y, b.z], volume: 0.45 });
+    this.vfx?.impact(b.x, b.y, b.z, '#9fd8ff', 4); // shield-blue catch sparks
+    this.host.broadcast({ t: 'event', kind: 'catch', by: id, x: R2(b.x), y: R2(b.y), z: R2(b.z) });
+  }
+
+  /** Fire a caught round back at the cursor: relaunch faster and harder than it arrived. The caught
+   *  shell leaves the pool and the parry is a FRESH bullet — a new id means client views never warp
+   *  across the swap (the index-matching lesson). Card flags ride along: a parried explosive still
+   *  explodes, a parried poison round still poisons. */
+  _parry(id, m, held) {
+    const w = m.stats.w;
+    m.fireCd = w.interval;
+    const aim = m.aim ?? [Math.sin(m.yaw), Math.cos(m.yaw)];
+    const ang = Math.atan2(aim[0], aim[1]);
+    const dir = [Math.sin(ang), Math.cos(ang)];
+    held.dead = true;
+    if (this.bullets.length < MAX_BULLETS) {
+      this.bullets.push({
+        id: this.nextBid++, o: id,
+        x: held.x, y: held.y, z: held.z,
+        vx: dir[0] * w.speed * BLOCK.speedMul, vz: dir[1] * w.speed * BLOCK.speedMul,
+        dmg: held.dmg * BLOCK.dmgMul, r: held.r, b: held.b, kp: held.kp, kn: held.kn * BLOCK.kbMul,
+        ex: held.ex, hom: held.hom, poi: held.poi, homT: held.hom ? HOMING_TIME : 0, pr: true,
+        life: w.life, s: (held.s ?? 1) * 1.15,
+      });
+    }
+    const bm = this.pstate.get(id);
+    if (bm) bm._held = Math.max(0, (bm._held ?? 0) - 1);
+    this.diag.parried += 1;
+    this.tree.playSound('parry', { at: [held.x, held.y, held.z], volume: 0.5 });
+    this.vfx?.muzzle(held.x + dir[0] * 0.4, held.y, held.z + dir[1] * 0.4, dir[0], dir[1], '#fff3c4');
+    this._actorFor(id).recoil();
+    this.host.broadcast({ t: 'event', kind: 'parry', by: id, x: R2(held.x), y: R2(held.y), z: R2(held.z), dx: R2(dir[0]), dz: R2(dir[1]) });
+  }
+
   _simBullets(dt) {
     for (const b of this.bullets) {
+      // caught in someone's block: frozen in the stack, counting down to expiry (no turtling).
+      // Its lifetime stops running — holdT is the only timer a held round has.
+      if (b.heldBy !== undefined && b.heldBy !== null) {
+        b.holdT -= dt;
+        if (b.holdT <= 0) {
+          const hm = this.pstate.get(b.heldBy);
+          if (hm) hm._held = Math.max(0, (hm._held ?? 0) - 1);
+          b.dead = true;
+        }
+        continue;
+      }
       const spd = Math.hypot(b.vx, b.vz);
       // substep fast bullets so thin pillars never tunnel at fastball speeds
       const steps = Math.max(1, Math.ceil((spd * dt) / 0.35));
@@ -729,6 +815,24 @@ export class RoundsGame extends Node3D {
           }
         }
 
+        // block catch: a blocker's front volume freezes incoming rounds BEFORE they reach anyone's
+        // body — the sphere sits in front along their aim, so facing matters as much as reflexes
+        let caughtBy = null;
+        for (const [bid, bm] of this.pstate) {
+          if (bid === b.o || !bm.alive || !bm.blocking || bm.spect) continue;
+          if ((bm._held ?? 0) >= BLOCK.maxHeld) continue; // stack full: rounds fly past (and hit)
+          const cx = bm.x + bm.aim[0] * BLOCK.reach - b.x;
+          const cy = bm.y + GUN_Y * 0.9 - b.y;
+          const cz = bm.z + bm.aim[1] * BLOCK.reach - b.z;
+          if (cx * cx + cy * cy + cz * cz > BLOCK.r * BLOCK.r) continue;
+          caughtBy = bid;
+          break;
+        }
+        if (caughtBy !== null) {
+          this._catchBullet(b, caughtBy);
+          break; // held from here on: stop integrating for this tick
+        }
+
         // player collision: circle in x/z plus vertical overlap with the capsule
         for (const [fid, f] of this.pstate) {
           if (fid === b.o || !f.alive || f.spect) continue;
@@ -762,6 +866,8 @@ export class RoundsGame extends Node3D {
     m.fireCd = 0;
     m.prevJump = false;
     m._respawnT = 0;
+    m.blocking = false;
+    m._held = 0;
     m.yaw = Math.atan2(-sx, -sz); // face the island centre again
     const actor = this._actorFor(id);
     actor.snapTo(sx, 0, sz, m.yaw);
@@ -828,6 +934,9 @@ export class RoundsGame extends Node3D {
     const m = this.pstate.get(id);
     if (!m || !m.alive) return;
     m.alive = false;
+    // their caught rounds scatter with them — a dead blocker holds nothing
+    for (const b of this.bullets) if (b.heldBy === id) b.dead = true;
+    m._held = 0;
     this.diag.kills += 1;
     this.tree.playSound('die', { volume: 0.6 }); // the authority never hears its own broadcasts
     this.vfx?.deathBurst(m.x, m.y, m.z, slotColor(id), cause === 'boom'); // burst in the victim's slot color
@@ -987,6 +1096,8 @@ export class RoundsGame extends Node3D {
       m.poisonUntil = -1;
       m.fireCd = 0;
       m.prevJump = false;
+      m.blocking = false;
+      m._held = 0;
       const [sx, sz] = SPAWNS[id % SPAWNS.length];
       m.x = sx;
       m.z = sz;
@@ -1038,7 +1149,9 @@ export class RoundsGame extends Node3D {
     for (const p of players) this.diag.hp[p.id] = p.hp;
     const bullets = this.bullets.slice(0, MAX_BULLETS).map((b) => ({
       i: b.id, o: b.o, x: R2(b.x), y: R2(b.y), z: R2(b.z),
-      k: (b.ex ? 1 : 0) | (b.hom ? 2 : 0) | (b.poi ? 4 : 0),
+      // additive state bits above the card-kind triad (1 ex, 2 hom, 4 poi): 8 held-in-block,
+      // 16 parried — old clients mask to &7 and just tint them like their card kind
+      k: (b.ex ? 1 : 0) | (b.hom ? 2 : 0) | (b.poi ? 4 : 0) | (b.heldBy != null ? 8 : 0) | (b.pr ? 16 : 0),
       s: R2(b.s),
     }));
     this.host.broadcast({
@@ -1187,6 +1300,26 @@ export class RoundsGame extends Node3D {
         }
         break;
       }
+      case 'catch': {
+        // a block caught a round where the authority says it stuck — sparks + tok on every tab
+        if (typeof msg.x === 'number') {
+          this.vfx?.impact(msg.x, msg.y ?? 0, msg.z, '#9fd8ff', 4);
+          this.tree.playSound('catch', { at: [msg.x, msg.y ?? 0, msg.z], volume: 0.4 });
+        }
+        break;
+      }
+      case 'parry': {
+        // the caught round relaunched: hot muzzle pop along the launch direction + recoil on the parrier
+        if (typeof msg.x === 'number') {
+          const dx = Number.isFinite(msg.dx) ? msg.dx : Math.sin((this.pstate.get(msg.by)?.yaw ?? 0));
+          const dz = Number.isFinite(msg.dz) ? msg.dz : Math.cos((this.pstate.get(msg.by)?.yaw ?? 0));
+          this.vfx?.muzzle(msg.x, msg.y ?? 0, msg.z, dx, dz, '#fff3c4');
+          this.tree.playSound('parry', { at: [msg.x, msg.y ?? 0, msg.z], volume: 0.45 });
+          const actor = this._actorFor(msg.by);
+          if (actor) actor.recoil();
+        }
+        break;
+      }
       case 'sd':
         this._banner('SUDDEN DEATH — chip damage for everyone!');
         break;
@@ -1317,6 +1450,7 @@ export class RoundsGame extends Node3D {
     let aim = [0, -1];
     let jump = false;
     let fire = false;
+    let block = false;
     if (me && !me.spect && this.phase === 'round') {
       if (this._auto) {
         const b = this._botThink(this.youId);
@@ -1324,13 +1458,18 @@ export class RoundsGame extends Node3D {
         aim = b.aim ?? aim;
         jump = b.jump;
         fire = b.fire;
+        block = !!b.block; // bots don't block by default — the gate forces it via __forceBlock below
       } else {
         const v = Input.getVector('left', 'right', 'back', 'forward');
         move = this._screenToWorld(v.x, v.y);
         aim = this._aimDir(me) ?? aim;
         jump = Input.isActionPressed('jump');
         fire = Input.isActionPressed('fire');
+        block = Input.isActionPressed('block');
       }
+      // harness hook (same shape as __voiceTest): the e2e holds this to prove the block leg on a
+      // client tab without synthesizing mouse buttons
+      if (window.__forceBlock === true) block = true;
     }
     // the bot drafts like everyone else: first offered card, deduplicated by a fresh request id
     if (this._auto && this.myOffers.length > 0 && !this._botPicked) {
@@ -1339,7 +1478,7 @@ export class RoundsGame extends Node3D {
     }
     this.client.send({
       t: 'input', seq: ++this.inSeq,
-      move: [R2(move[0]), R2(move[1])], aim: [R2(aim[0]), R2(aim[1])], jump, fire,
+      move: [R2(move[0]), R2(move[1])], aim: [R2(aim[0]), R2(aim[1])], jump, fire, block,
     });
   }
 
@@ -1419,7 +1558,7 @@ export class RoundsGame extends Node3D {
     for (const b of list) {
       const id = b.i ?? b.id;
       // kind bits: snapshot rows carry the packed k; live bullets carry the raw flags (_shoot layout)
-      const kind = b.k !== undefined ? b.k : ((b.ex ? 1 : 0) | (b.hom ? 2 : 0) | (b.poi ? 4 : 0));
+      const kind = b.k !== undefined ? b.k : ((b.ex ? 1 : 0) | (b.hom ? 2 : 0) | (b.poi ? 4 : 0) | (b.heldBy != null ? 8 : 0) | (b.pr ? 16 : 0));
       let node = views.get(id);
       if (!node) {
         node = this.pool.find((n) => !taken.has(n));

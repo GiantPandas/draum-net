@@ -16,6 +16,7 @@ export const input = {
   forward: ['KeyW', 'ArrowUp', 'pad:ly-'],
   jump: ['Space', 'pad:a'],
   fire: ['mouse:left', 'pad:rt'],
+  block: ['mouse:right', 'pad:lt'],
   camleft: ['KeyQ', 'pad:lb'],
   camright: ['KeyE', 'pad:rb'],
 };
@@ -29,6 +30,8 @@ export const sounds = {
   hit: [0.5, , 240, 0.02, 0.05, 0.1, , 1.4, 11],
   die: [0.5, , 160, 0.03, 0.12, 0.3, , 0.9, 14],
   boom: [0.55, , 88, 0.01, 0.07, 0.38, , 0.6, 16], // explosive detonation: low weight, fast decay
+  catch: [0.45, , 720, 0.01, 0.04, 0.08, , 1.35, 12], // block catch: a tight metallic tok — the round stuck
+  parry: [0.5, , 980, 0.01, 0.05, 0.13, , 1.7, 14],   // parry launch: an rising swish with weight behind it
   round: [0.5, , 1046, , 0.03, 0.18, 1, 1.4, , , 520, 0.05],
   win: [0.5, , 784, , 0.04, 0.25, 1, 1.2, , , 392, 0.06],
   pick: [0.5, , 660, , 0.02, 0.12, 1, 1.5, , , 880, 0.04],

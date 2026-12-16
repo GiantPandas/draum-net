@@ -10,6 +10,11 @@ import { Node3D } from 'draum';
 
 /** Kind bits → look. Priority explosive > homing > pierce; plain rounds stay warm amber. */
 export const KIND_COLORS = ['#ffb03a', '#ff4d2e', '#b06cff', '#ff8a2e', '#4ad8ff', '#ff6a4a', '#c06cff', '#7ae2ff'];
+// State bits above the card-kind triad (snapshot `k`): 8 held-in-block, 16 parried. They outrank
+// the card tint — a stuck round reads "caught", a parry reads "about to hurt". Old builds mask
+// with &7 and simply tint these like their card kind: additive bits degrade, never break (AGENTS.md).
+export const HELD_COLOR = '#9fd8ff';   // shield-blue: frozen in the blocker's stack
+export const PARRY_COLOR = '#fff3c4';  // hot gold: relaunched at 2× speed and ×1.5 damage
 export const kindColor = (k) => KIND_COLORS[k & 7] ?? KIND_COLORS[0];
 
 // Shared GPU resources: one glow gradient, one core sphere, one tapered tail cone. Per-view state is
@@ -69,11 +74,11 @@ export class BulletView extends Node3D {
     this.setKind(0);
   }
 
-  /** Recolor for the card kind (bits: 1 explosive, 2 homing, 4 pierce). Idempotent per bullet. */
+  /** Recolor for the card kind + block state (bits: 1 explosive, 2 homing, 4 pierce, 8 held, 16 parried). */
   setKind(k) {
     if (k === this.kind && this.coreMat) return;
-    this.kind = k & 7;
-    const hex = kindColor(this.kind);
+    this.kind = k; // keep the full word: process() bit-tests state on it every frame
+    const hex = (k & 8) ? HELD_COLOR : (k & 16) ? PARRY_COLOR : kindColor(k & 7);
     this.coreMat.color.set(hex);
     this.coreMat.emissive.set(hex);
     this.glowMat.color.set(hex);
@@ -105,9 +110,9 @@ export class BulletView extends Node3D {
     this._prev.set(this.position.x, this.position.y, this.position.z);
     const spd = dt > 0 ? _v.length() / dt : 0;
 
-    // glow: base pulse + homing shimmer + spawn flash bloom
+    // glow: base pulse + homing shimmer + spawn flash bloom (a held round shimmers too — it is loaded)
     this._flash = Math.max(0, this._flash - dt * 6.5);
-    const pulse = (this.kind & 2) ? 1 + Math.sin(this._t * 18) * 0.18 : 1;
+    const pulse = ((this.kind & 2) || (this.kind & 8)) ? 1 + Math.sin(this._t * 18) * 0.18 : 1;
     const gs = (0.9 + this._flash * 1.5) * pulse;
     this.glow.scale.setScalar(gs);
     this.glowMat.opacity = 0.75 + this._flash * 0.25;

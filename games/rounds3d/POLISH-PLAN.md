@@ -5,6 +5,27 @@ Rules that shape every item here: VFX are **local cosmetics** (never synced stat
 position an FX needs on a client comes from an authoritative snapshot row or broadcast event, and the
 gates (`npm run check`, `npm run test:e2e:rounds`) stay green per commit.
 
+## I. Block & parry — the defensive verb (Rounds2d.md §1) — [x] done
+
+The mechanic we never built ("how did we miss that?"). Hold RMB (or pad LT): incoming rounds that
+enter your front catch-volume freeze into your stack; pulling the trigger relaunches one caught round
+at your cursor, faster and harder. Authority decides every catch (invariant 1); wire changes are
+additive only (bit 8 held / bit 16 parried on snapshot bullet `k`, `block` input field, `catch`/
+`parry` events — no PROTO_VERSION bump, invariant 6 policy).
+
+- [x] Catch sphere in front along aim (`level.js` BLOCK knobs: radius/reach/expiry 1.2s/stack cap 3),
+  checked before body hits in the bullet substep loop; blocking slows you (×0.8 — a decision, not free)
+- [x] Parry: fresh bullet from the catch point at ×2 weapon speed / ×1.5 damage / ×1.35 knockback, card
+  flags ride along (parried explosive still explodes); new bullet id so views never warp across the swap
+- [x] Feedback: shield-blue held shimmer on caught rounds, hot-gold parry tracers, catch sparks + tok,
+  parry pop + swish, recoil on the parrier; client tabs render all of it from events/snapshot bits
+- [x] Cleanup: catches scatter on death/departure, stack resets on respawn/round start, RMB context menu suppressed
+- [x] Sandbox shooter dummy (Dummy 1 fires at you at practice cadence) — catch/parry feel testable solo
+- [x] Gate: e2e block leg forces Bob's block while Ada's bot shoots — `caught>=1`, `parried>=1` asserted authority-side; verified visually via probe (held shimmer + catch sparks)
+- [ ] Feel pass in live playtests: cone size, expiry, slowMul, parry stats are all knobs — tune after real fights
+- [ ] Blocker readability for OTHER players: snapshot bit + rim tint so you can see who's blocking at range
+- [ ] Parry-streak flourish? (e.g. third consecutive parry in a round gets a special burst) — decide after playtest
+
 ## H. Test range & menu — [x] done
 
 - [x] **Test range** (menu button + `?sandbox=1`): solo authority session, 5 dummy targets on ring

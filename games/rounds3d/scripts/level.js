@@ -40,6 +40,21 @@ export const EXPLODE_R = 3.0;
 export const HOMING_TIME = 2.0;  // seconds of guidance after a bounce
 export const HOMING_TURN = 9.0;  // rad/s at base bullet speed, scaled by speed — turning radius ≈ 3u for every bullet card
 
+// Block & parry (Rounds2d.md §1: players spawn with a defensive block ability). Hold RMB: incoming
+// rounds that enter your front catch-volume freeze into your stack (the authority decides every
+// catch); pulling the trigger relaunches one caught round at your cursor, faster and harder.
+// All feel knobs live here — sandbox-tunable before they ever reach a live room.
+export const BLOCK = {
+  r: 1.5,        // catch-sphere radius, world units
+  reach: 0.7,    // sphere center sits this far in front of the blocker's body
+  holdT: 1.2,    // caught rounds expire after this — blocking can't turtle forever
+  maxHeld: 3,    // stack cap per holder; fuller than this and rounds fly past (and hit)
+  speedMul: 2.0, // parry launch speed × the blocker's weapon speed (cards still scale it)
+  dmgMul: 1.5,   // parry damage multiplier on the caught round's own damage
+  kbMul: 1.35,   // parries shove harder than the rounds they caught
+  slowMul: 0.8,  // blocking slows you — committing to a block costs your dodging
+};
+
 // Network budgets (the template's proven rates). Clients render these interpolated, not chased:
 // the interp plugin (vendor/features/interp) with INTERP_DELAY — 20 Hz arrivals must not read as
 // 20 Hz motion.

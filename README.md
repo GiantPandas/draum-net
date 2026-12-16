@@ -47,10 +47,11 @@ npm run build:site    # assemble the static Pages site into dist-site/ (GAME=rou
 ```
 
 Playing by hand: `npm run dev`, open the printed URL, type a name, **Create room**, share the code.
-WASD move, Space jump, mouse aim + left-click fire, Q/E rotate your camera, **hold V to talk**
-(proximity voice from the upstream plugin — the speaking player's mouth opens; M mutes). Rounds are
-elimination; losers draft one of three cards between rounds (builds stack for the whole match),
-first to 3 rounds wins. **Win rounds to earn 💰 and spend it in the Locker** (skins + hats —
+WASD move, Space jump, mouse aim + left-click fire, **hold right-click to block** — caught rounds
+stick in front of you and your next shot fires them back as fast, hard parries, Q/E rotate your
+camera, **hold V to talk** (proximity voice from the upstream plugin — the speaking player's mouth
+opens; M mutes). Rounds are elimination; losers draft one of three cards between rounds (builds stack
+for the whole match), first to 3 rounds wins. **Win rounds to earn 💰 and spend it in the Locker** (skins + hats —
 cosmetic only, nothing hits harder; your locker is stored per browser). For a quick solo test open
 a second browser tab — each tab is one player — or add `&auto=fight` to host/join URLs for a
 shooting bot.
