@@ -11,6 +11,39 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as skinClone } from 'three/addons/utils/SkeletonUtils.js';
+import { SKINS } from './cosmetics.js';
+
+// hat prototypes are built once per id and cloned for each wearer (geometry shared)
+const hatProtos = new Map();
+
+/** Procedural hats, ported from BassSpace Brawl's scene.ts — sized for this rig's head. */
+function makeHat(id) {
+  if (hatProtos.has(id)) return hatProtos.get(id);
+  const g = new THREE.Group();
+  const part = (geo, color, y, z = 0, extra = {}) => {
+    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...extra }));
+    m.position.set(0, y, z);
+    m.castShadow = true;
+    g.add(m);
+    return m;
+  };
+  if (id === 'cap') {
+    const dome = part(new THREE.SphereGeometry(0.24, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), '#35528c', -0.02);
+    dome.scale.set(1, 0.75, 1);
+    part(new THREE.BoxGeometry(0.36, 0.03, 0.24), '#35528c', -0.01, 0.24);
+  } else if (id === 'party') {
+    part(new THREE.ConeGeometry(0.2, 0.5, 16), '#ff5da2', 0.17);
+    part(new THREE.SphereGeometry(0.07, 10, 8), '#ffd800', 0.44);
+  } else if (id === 'tophat') {
+    part(new THREE.CylinderGeometry(0.34, 0.34, 0.03, 20), '#1c1c22', 0.03);
+    part(new THREE.CylinderGeometry(0.2, 0.22, 0.4, 20), '#1c1c22', 0.24);
+  } else if (id === 'halo') {
+    const h = part(new THREE.TorusGeometry(0.2, 0.035, 8, 24), '#ffd800', 0.2, 0, { emissive: '#b8860b', emissiveIntensity: 0.7 });
+    h.rotation.x = Math.PI / 2;
+  }
+  hatProtos.set(id, g);
+  return g;
+}
 
 const HINGE_AXIS = new THREE.Vector3(1, 0, 0);
 const SPIN = new THREE.Quaternion();
@@ -45,8 +78,9 @@ export class RigAvatar {
     this.mouthTarget = 0;
     this._prev = new THREE.Vector3();
     this._speed = 0;
-    this.color = null; // THREE.Color of the tint, for cosmetics later
-    this.materials = []; // cloned materials, keyed by name — hats/skins re-tint via these
+    this.color = new THREE.Color(this.colorHex); // base player tint; classic skin keeps it
+    this.matsByName = new Map(); // cloned materials by source name — skins re-tint these
+    this.hatGroup = null;
   }
 
   /** Builds the clone + mixer. Async: the actor stays hidden until it resolves. */
@@ -95,6 +129,7 @@ export class RigAvatar {
    *  mouth takes its complement so the lid interior reads inside the skull. */
   _tint(m) {
     const copy = m.clone();
+    this.matsByName.set(copy.name ?? '', copy);
     if (!this.color) return copy;
     if (copy.name.startsWith('Jacket') || copy.name.startsWith('Body')) {
       copy.color.copy(this.color);
@@ -110,8 +145,37 @@ export class RigAvatar {
       copy.color.setHSL((hsl.h + 0.5) % 1.0, 1.0, 0.48);
       copy.roughness = 0.5;
     }
-    this.materials.push(copy);
     return copy;
+  }
+
+  /** Apply a Cosmetics value: recolour via the skin entry, swap the hat on the head bone. */
+  applyCosmetics(cos) {
+    const skin = SKINS.find((s) => s.id === cos?.skin) ?? SKINS[0];
+    const base = new THREE.Color(skin.jacket ?? this.colorHex);
+    const body = new THREE.Color(skin.body ?? skin.jacket ?? this.colorHex);
+    const jacket = this.matsByName.get('Jacket / tintable');
+    if (jacket) jacket.color.copy(base);
+    const bodyMat = this.matsByName.get('Body / tintable'); // some rigs split jacket/body
+    if (bodyMat) bodyMat.color.copy(body);
+    const nose = this.matsByName.get('Nose / tintable');
+    if (nose) {
+      if (skin.nose) nose.color.set(skin.nose);
+      else {
+        const hsl = { h: 0, s: 0, l: 0 };
+        base.getHSL(hsl);
+        nose.color.setHSL(hsl.h, hsl.s * 0.45, Math.min(0.85, hsl.l * 0.78 + 0.06));
+      }
+    }
+    if (this.hatGroup) {
+      this.hatGroup.removeFromParent();
+      this.hatGroup = null;
+    }
+    if (cos?.hat && this.head) {
+      this.hatGroup = makeHat(cos.hat).clone();
+      // the head bone's +Y runs up the skull; sit the hat on the crown so it rides head motion
+      this.hatGroup.position.set(0, 0.42, 0);
+      this.head.bone.add(this.hatGroup);
+    }
   }
 
   _play(desired, speed = 1) {

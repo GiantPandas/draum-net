@@ -80,14 +80,22 @@ const readDiag = () => {
     role: d.role, code: d.code, youId: d.youId, connected: d.connected, memberCount: d.memberCount,
     phase: d.phase, roundN: d.roundN, wins: d.wins, hp: d.hp, builds: d.builds, kills: d.kills,
     bulletsFired: d.bulletsFired, maxBulletsSeen: d.maxBulletsSeen, seesBaseline: d.seesBaseline,
-    movedFrom: d.movedFrom, positions: d.positions ?? null, spect: d.spect, talkers: d.talkers,
+    movedFrom: d.movedFrom, positions: d.positions ?? null, spect: d.spect, talkers: d.talkers, cos: d.cos, bucks: d.bucks,
     rigsBuilt: d.rigsBuilt, rigsFailed: d.rigsFailed, rigsLastError: d.rigsLastError, errors: d.errors,
   };
 };
 
-async function open(query) {
+// Bob's locker arrives pre-owned so the gate can exercise equip → wire → mirror without a shop grind
+const LOCKER_INIT = () => {
+  localStorage.setItem('r3d.locker', JSON.stringify({
+    bucks: 500, owned: { skins: ['classic', 'melon'], hats: ['cap'] }, equipped: { skin: 'classic', hat: null },
+  }));
+};
+
+async function open(query, inits = []) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   await page.addInitScript(SYNTH_MIC);
+  for (const init of inits) await page.addInitScript(init);
   const errors = watch(page);
   await page.goto(`${origin}/play.html?${query}`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForFunction(() => window.draumReady !== undefined, { timeout: 30000 });
@@ -103,8 +111,8 @@ try {
   await ada.page.waitForFunction(() => window.__rounds3d?.role === 'authority' && window.__rounds3d?.code, { timeout: 25000 });
   log(`Ada hosts room ${ROOM}`);
 
-  // Bob also carries the voice leg: auto-enable + PTT held open, so his speaking edges relay
-  const bob = await open(`join=${ROOM}&name=Bob&auto=fight&voice=1&talk=1`);
+  // Bob also carries the voice + cosmetics legs: auto-enable voice, PTT held open, pre-owned locker
+  const bob = await open(`join=${ROOM}&name=Bob&auto=fight&voice=1&talk=1`, [LOCKER_INIT]);
   await bob.page.waitForFunction(() => window.__rounds3d?.connected === true, { timeout: 25000 });
   await ada.page.waitForFunction(() => window.__rounds3d?.memberCount >= 2, { timeout: 10000 });
   log('Bob joined; authority sees 2 members');
@@ -157,6 +165,21 @@ try {
   // edge must reach the authority (relay) and his own tab (local mark)
   await ada.page.waitForFunction(() => window.__rounds3d?.talkers && Object.keys(window.__rounds3d.talkers).length > 0, { timeout: 20000 });
 
+  // cosmetics leg: Bob equips melon + cap through the locker UI; the authority sanitises,
+  // mirrors it in snapshots, and both tabs must render the same look key
+  log('equipping Bob cosmetics (melon + cap)…');
+  const clickRow = (section, label) => bob.page.evaluate(
+    ([sec, lab]) => [...document.querySelectorAll(`#lsec-${sec} .lrow`)]
+      .find((r) => r.textContent.includes(lab))?.querySelector('button')?.click(),
+    [section, label],
+  );
+  await clickRow('skins', 'Melon');
+  await sleep(300);
+  await clickRow('hats', 'Baseball Cap');
+  await ada.page.waitForFunction(() => window.__rounds3d?.cos?.['1'] === 'melon:cap', { timeout: 15000 });
+  // wait on Bob's own tab too — his snapshot round-trip is independent of the authority's
+  await bob.page.waitForFunction(() => window.__rounds3d?.cos && Object.entries(window.__rounds3d.cos).some(([id, k]) => Number(id) === window.__rounds3d.youId && k === 'melon:cap'), { timeout: 15000 });
+
   a = await ada.page.evaluate(readDiag);
   const b = await bob.page.evaluate(readDiag);
 
@@ -176,6 +199,8 @@ try {
     [`avatar rigs built in every slot, none failed${a.rigsLastError ? ` (${a.rigsLastError})` : ''}`, a.rigsBuilt >= 8 && a.rigsFailed === 0],
     [`authority relays Bob's speaking state`, a.talkers?.[1] === true],
     [`Bob marks himself talking (plugin edge, local)`, b.talkers?.[b.youId] === true],
+    [`authority mirrors Bob's cosmetics (melon + cap)`, a.cos?.['1'] === 'melon:cap'],
+    [`Bob renders his own equipped look from the snapshot`, b.cos?.[b.youId] === 'melon:cap'],
     [`no script errors recorded on any tab (diag.errors)`,
       [a, b, c].every((x) => (x.errors ?? []).length === 0)],
     [`no page errors on Ada`, real(ada.errors).length === 0],

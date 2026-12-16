@@ -10,11 +10,11 @@
       true
     ],
     [
-      "Bob moved 1.90u from his spawn under authority integration",
+      "Bob moved 3.53u from his spawn under authority integration",
       true
     ],
     [
-      "authority fired bullets (bulletsFired=60)",
+      "authority fired bullets (bulletsFired=64)",
       true
     ],
     [
@@ -58,6 +58,14 @@
       true
     ],
     [
+      "authority mirrors Bob's cosmetics (melon + cap)",
+      true
+    ],
+    [
+      "Bob renders his own equipped look from the snapshot",
+      true
+    ],
+    [
       "no script errors recorded on any tab (diag.errors)",
       true
     ],
@@ -89,7 +97,7 @@
         "2": 0
       },
       "hp": {
-        "0": 23,
+        "0": 17,
         "1": 0,
         "2": 50
       },
@@ -99,7 +107,7 @@
         ]
       },
       "kills": 2,
-      "bulletsFired": 60,
+      "bulletsFired": 64,
       "maxBulletsSeen": 0,
       "seesBaseline": 0,
       "movedFrom": [
@@ -108,12 +116,12 @@
       ],
       "positions": {
         "0": [
-          5.62,
-          -0.46
+          4.99,
+          2.66
         ],
         "1": [
-          -1.44,
-          2.94
+          -1.88,
+          -0.49
         ],
         "2": [
           -3.25,
@@ -124,6 +132,12 @@
       "talkers": {
         "1": true
       },
+      "cos": {
+        "0": "classic:-",
+        "1": "melon:cap",
+        "2": "classic:-"
+      },
+      "bucks": 200,
       "rigsBuilt": 8,
       "rigsFailed": 0,
       "rigsLastError": null,
@@ -154,12 +168,12 @@
       ],
       "positions": {
         "0": [
-          5.62,
-          -0.46
+          4.99,
+          2.66
         ],
         "1": [
-          -1.44,
-          2.94
+          -1.88,
+          -0.49
         ],
         "2": [
           -3.25,
@@ -170,6 +184,12 @@
       "talkers": {
         "1": true
       },
+      "cos": {
+        "0": "classic:-",
+        "1": "melon:cap",
+        "2": "classic:-"
+      },
+      "bucks": 500,
       "rigsBuilt": 8,
       "rigsFailed": 0,
       "rigsLastError": null,
@@ -192,7 +212,7 @@
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 7,
+      "maxBulletsSeen": 10,
       "seesBaseline": 3,
       "movedFrom": [
         -3.25,
@@ -200,12 +220,12 @@
       ],
       "positions": {
         "0": [
-          0.96,
-          -2.1
+          0.16,
+          -3.19
         ],
         "1": [
-          2.93,
-          5.33
+          4.04,
+          3.5
         ],
         "2": [
           -3.25,
@@ -214,6 +234,12 @@
       },
       "spect": true,
       "talkers": {},
+      "cos": {
+        "0": "classic:-",
+        "1": "classic:-",
+        "2": "classic:-"
+      },
+      "bucks": 0,
       "rigsBuilt": 0,
       "rigsFailed": 0,
       "rigsLastError": null,

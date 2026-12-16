@@ -50,8 +50,10 @@ Playing by hand: `npm run dev`, open the printed URL, type a name, **Create room
 WASD move, Space jump, mouse aim + left-click fire, Q/E rotate your camera, **hold V to talk**
 (proximity voice from the upstream plugin — the speaking player's mouth opens; M mutes). Rounds are
 elimination; losers draft one of three cards between rounds (builds stack for the whole match),
-first to 3 rounds wins. For a quick solo test open a second browser tab — each tab is one player —
-or add `&auto=fight` to host/join URLs for a shooting bot.
+first to 3 rounds wins. **Win rounds to earn 💰 and spend it in the Locker** (skins + hats —
+cosmetic only, nothing hits harder; your locker is stored per browser). For a quick solo test open
+a second browser tab — each tab is one player — or add `&auto=fight` to host/join URLs for a
+shooting bot.
 
 URL params (used by tests, handy for debugging): `?host=CODE&name=X` hosts immediately,
 `?join=CODE&name=X&auto=fight` joins with a shooting bot, `?room=CODE` pre-fills the join menu —
@@ -77,3 +79,5 @@ The Node-authority mode arrives later (phase 5 options).
 
 - Player character rig (`games/rounds3d/assets/common-worker.glb`) and its driven-bone port:
   "common worker" from **friendslop-base** — MIT License, Copyright (c) 2026 Friendslop Base contributors.
+- Cosmetic catalogue (skins/hats) and hat geometry: **BassSpace Brawl** (`src/shared/cosmetics.ts`,
+  `scene.ts makeHat`) — MIT licensed.

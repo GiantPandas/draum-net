@@ -19,6 +19,17 @@
   #scores li { margin: 2px 0; font-size: 13px; }
   #voiceStatus { position: absolute; bottom: 12px; right: 12px; background: rgba(14,15,17,.6); padding: 4px 10px; border-radius: 8px; color: #9aa4b2; font-size: 12px; }
   #voiceBtn { position: absolute; bottom: 12px; right: 190px; background: #3a4150; color: #eef3f8; border: 0; padding: 4px 10px; border-radius: 8px; font-size: 12px; }
+  #lockerBtn { position: absolute; bottom: 44px; left: 12px; background: #3a4150; color: #eef3f8; border: 0; padding: 4px 10px; border-radius: 8px; font-size: 12px; }
+  /* .interactive re-enables pointer events on this panel for the engine's none-layer overlay */
+  #locker { pointer-events: auto; position: absolute; top: 56px; left: 12px; width: 300px; max-height: 72vh; overflow-y: auto; background: rgba(20,22,26,.94); border-radius: 10px; padding: 14px 16px; }
+  #locker .lhead { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+  #locker .lhead b { font-size: 15px; }
+  #locker #bucks { margin-left: auto; color: #ffd800; font-size: 13px; }
+  #locker .lnote { color: #9aa4b2; font-size: 12px; margin: 4px 0 10px; }
+  #locker h4 { color: #8b95a3; font-size: 11px; letter-spacing: 1px; margin: 12px 0 6px; border-bottom: 1px solid #2c313a; padding-bottom: 4px; }
+  #locker .lrow { display: flex; align-items: center; justify-content: space-between; padding: 5px 0; font-size: 13px; }
+  #locker .lrow button { pointer-events: auto; background: #2c313a; color: #eef3f8; border: 0; border-radius: 6px; padding: 3px 10px; font-size: 12px; min-width: 64px; }
+  #locker .lrow button:disabled { opacity: .45; }
   #hint { position: absolute; bottom: 12px; left: 12px; background: rgba(14,15,17,.6); padding: 4px 10px; border-radius: 8px; color: #b9c2cf; font-size: 12px; }
   #banner { position: absolute; top: 18%; left: 50%; transform: translateX(-50%); background: rgba(217,164,65,.92); color: #16181c; font-weight: 700; padding: 10px 22px; border-radius: 10px; text-align: center; }
   #xh { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border: 2px solid rgba(255,255,255,.85); border-radius: 50%; pointer-events: none; }
@@ -50,6 +61,13 @@
   <div id="hint">WASD move · Space jump · click fire · Q/E camera — losers draft cards, first to 3 rounds wins</div>
   <button id="voiceBtn">Enable voice</button>
   <div id="voiceStatus">hold V to talk · M mutes</div>
+  <button id="lockerBtn">Locker ✦</button>
+  <div id="locker" class="interactive" hidden>
+    <div class="lhead"><b>The Locker</b><span id="bucks">💰 0</span><button id="lockerClose">×</button></div>
+    <p class="lnote">Cosmetics only — nothing here hits harder. Win rounds to earn 💰.</p>
+    <div id="lsec-skins"></div>
+    <div id="lsec-hats"></div>
+  </div>
   <div id="banner" hidden></div>
   <div id="xh"></div>
   <div id="draft" hidden>

@@ -9,6 +9,7 @@ import {
   SNAP_HZ, INPUT_HZ, MAX_BULLETS, CAM_DIST, CAM_HEIGHT, CAM_SPEED, SPAWNS, onIsland, resolvePillars, pillarNormal,
 } from './level.js';
 import { CARD_POOL, computeStats } from './cards.js';
+import { SKINS, HATS, DEFAULT_COSMETICS, sanitizeCosmetics, loadLocker, saveLocker, WIN_BUCKS, MATCH_BUCKS } from './cosmetics.js';
 
 const R2 = (v) => Math.round(v * 100) / 100;
 const norm2 = (v) => {
@@ -66,6 +67,8 @@ export class RoundsGame extends Node3D {
   _ndc = new THREE.Vector2();
   _respawnSnap = false; // client: snap actors on the first snapshot after round_start
 
+  locker = null;     // this tab's cosmetic locker (bucks, owned, equipped) — load in ready()
+  cosSeq = 0;        // request ids for {t:'cos'} action requests (dedup by rid, invariant 4)
   myOffers = [];     // client: cards offered to me this draft
   _botPicked = false;
   botPrev = new Map(); // bot: id -> last-seen foe position (velocity estimate for lead shots)
@@ -83,7 +86,7 @@ export class RoundsGame extends Node3D {
       role: null, code: null, youId: null, connected: false, memberCount: 0,
       phase: 'menu', roundN: 0, wins: {}, hp: {}, builds: {}, kills: 0,
       bulletsFired: 0, maxBulletsSeen: 0, seesBaseline: 0, movedFrom: null, positions: null,
-      spect: null, pickAckOk: 0, pickAckNo: 0, rigsBuilt: 0, rigsFailed: 0, rigsLastError: null, talkers: {}, errors: this.errors,
+      spect: null, pickAckOk: 0, pickAckNo: 0, rigsBuilt: 0, rigsFailed: 0, rigsLastError: null, talkers: {}, cos: {}, bucks: 0, errors: this.errors,
     };
     window.__rounds3d = this.diag;
 
@@ -101,6 +104,9 @@ export class RoundsGame extends Node3D {
         xh.style.top = `${e.clientY}px`;
       }
     });
+
+    // the locker lives in every tab (host/join included) — wire it once, before anything else
+    this._wireLocker();
 
     // optional site config (TURN credentials, self-hosted broker): editable after deploy, absent is fine
     void this._loadConfig().then(() => {
@@ -147,6 +153,16 @@ export class RoundsGame extends Node3D {
         if (!m.talking) continue;
         const actor = this._actorFor(id);
         if (actor) actor.mouthTarget = 0.45 + 0.5 * Math.abs(Math.sin(this.simT * 9 + id * 1.3));
+      }
+      // cosmetics: apply whenever a member's equipped look changed (uniform across all tabs)
+      for (const [id, m] of this.pstate) {
+        const actor = this._actorFor(id);
+        if (!actor?.avatar?.built) continue;
+        const key = `${m.cos?.skin ?? 'classic'}:${m.cos?.hat ?? '-'}`;
+        if (actor._cosApplied === key) continue;
+        actor._cosApplied = key;
+        actor.avatar.applyCosmetics(m.cos);
+        this.diag.cos[id] = key;
       }
       if (this.role === 'authority') this._tickAuthority(dt);
       else if (this.role === 'client') this._tickClient(dt);
@@ -196,6 +212,7 @@ export class RoundsGame extends Node3D {
     const stats = computeStats([]);
     return {
       name, wins: 0, cards: [], stats, hp: stats.p.maxhp, mhp: stats.p.maxhp, talking: false,
+      cos: { ...DEFAULT_COSMETICS }, // cosmetics: render-only state, authority-sanitised
       alive: true, spect: false, x: 0, y: 0, z: 0, yaw: Math.PI, aim: [0, -1],
       vy: 0, kb: [0, 0], fireCd: 0, poisonUntil: -1, prevJump: false,
     };
@@ -297,6 +314,82 @@ export class RoundsGame extends Node3D {
     this.diag.talkers[id] = !!speaking;
   }
 
+  // ---- locker: buy/equip cosmetics (render-only; currency is local, like BassSpace's) -----------
+
+  _wireLocker() {
+    const $ = (id) => document.getElementById(id);
+    this.locker = loadLocker();
+    $('lockerBtn').addEventListener('click', () => { $('locker').hidden = !$('locker').hidden; });
+    $('lockerClose').addEventListener('click', () => { $('locker').hidden = true; });
+    this._renderLocker();
+  }
+
+  _renderLocker() {
+    const $ = (id) => document.getElementById(id);
+    if (!$('lockerBtn') || !this.locker) return;
+    this.diag.bucks = this.locker.bucks;
+    $('lockerBtn').textContent = `Locker ✦ · 💰 ${this.locker.bucks}`;
+    $('bucks').textContent = `💰 ${this.locker.bucks}`;
+    const sections = [['lsec-skins', 'SKINS', SKINS, 'skin'], ['lsec-hats', 'HATS', HATS, 'hat']];
+    for (const [secId, label, items, kind] of sections) {
+      const el = $(secId);
+      el.textContent = '';
+      const h = document.createElement('h4');
+      h.textContent = label;
+      el.append(h);
+      for (const item of items) {
+        const row = document.createElement('div');
+        row.className = 'lrow';
+        const nm = document.createElement('span');
+        nm.textContent = item.name;
+        row.append(nm);
+        const btn = document.createElement('button');
+        const owned = kind === 'skin' ? this.locker.owned.skins.includes(item.id) : this.locker.owned.hats.includes(item.id);
+        const wearing = this.locker.equipped[kind] === item.id;
+        if (wearing) btn.textContent = kind === 'skin' ? 'Wearing' : 'On';
+        else if (owned) btn.textContent = 'Equip';
+        else btn.textContent = `💰 ${item.price}`;
+        if (!owned && this.locker.bucks < item.price) btn.disabled = true;
+        btn.onclick = () => {
+          if (!owned && this.locker.bucks >= item.price) {
+            // buy then wear it in one gesture
+            this.locker.bucks -= item.price;
+            (kind === 'skin' ? this.locker.owned.skins : this.locker.owned.hats).push(item.id);
+            this.locker.equipped[kind] = item.id;
+          } else if (wearing && kind === 'hat') {
+            this.locker.equipped.hat = null; // take the hat off
+          } else if (owned || item.price === 0) {
+            this.locker.equipped[kind] = item.id;
+          }
+          saveLocker(this.locker);
+          this._renderLocker();
+          this._sendCos();
+        };
+        row.append(btn);
+        el.append(row);
+      }
+    }
+  }
+
+  /** Push my equipped look to the room: the authority sanitises and echoes it in snapshots. */
+  _sendCos() {
+    if (!this.role) return;
+    if (this.role === 'authority') {
+      // the host is not a room member: apply locally, no ack round-trip (snapshots carry it)
+      const m = this.pstate.get(0);
+      if (m) m.cos = sanitizeCosmetics(this.locker.equipped);
+    } else {
+      this.client?.send({ t: 'cos', rid: ++this.cosSeq, cos: this.locker.equipped });
+    }
+  }
+
+  _awardBucks(n) {
+    if (!this.locker) return;
+    this.locker.bucks += n;
+    saveLocker(this.locker);
+    this._renderLocker();
+  }
+
   _onPeerJoin(member) {
     const spect = this.phase === 'round' || this.phase === 'end' || this.phase === 'draft';
     const m = this._newMember(member.name || 'Guest');
@@ -335,6 +428,7 @@ export class RoundsGame extends Node3D {
   _onMessage(id, msg) {
     // inputs are consumed by room.js into lastInput; action requests land here (invariant 4: dedup by id)
     if (msg?.t === 'pick') this._handlePick(id, msg);
+    else if (msg?.t === 'cos') this._handleCos(id, msg);
     else if (msg?.t === 'talk') {
       // speaking indicator: restamp the sender from the routing member and relay to everyone
       // but the speaker (who already knows its own state)
@@ -642,11 +736,21 @@ export class RoundsGame extends Node3D {
     this._endRound();
   }
 
+  _handleCos(id, msg) {
+    // cosmetics are render-only: sanitise against the catalogue, store, answer. The look travels
+    // in the next snapshot — nothing about hitboxes or damage depends on it (design rule §18).
+    const m = this.pstate.get(id);
+    if (!m) return;
+    m.cos = sanitizeCosmetics(msg?.cos);
+    this.host.sendTo(id, { t: 'cos_ack', rid: msg?.rid, ok: true });
+  }
+
   _endRound() {
     if (this.winnerId !== null) {
       const m = this.pstate.get(this.winnerId);
       m.wins += 1;
       this.diag.wins[this.winnerId] = m.wins;
+      if (this.winnerId === 0) this._awardBucks(WIN_BUCKS); // the host tab's own round win
     }
     this.phase = 'end';
     this.phaseT = END_TIME;
@@ -664,6 +768,7 @@ export class RoundsGame extends Node3D {
       this.host.broadcast({ t: 'event', kind: 'match_end', id: this.winnerId, name: w.name });
       this.tree.playSound('win', { volume: 0.8 });
       this._banner(`${w.name} WINS THE MATCH! New match starting…`);
+      if (this.winnerId === 0) this._awardBucks(MATCH_BUCKS); // the host tab won the match
     } else {
       this._startDraft();
     }
@@ -807,7 +912,7 @@ export class RoundsGame extends Node3D {
     return [...this.pstate.entries()].map(([id, m]) => ({
       id, name: m.name, x: R2(m.x), y: R2(m.y), z: R2(m.z), yaw: R2(m.yaw),
       hp: Math.max(0, Math.ceil(m.hp)), mhp: m.mhp, wins: m.wins,
-      alive: m.alive, spect: m.spect, cards: m.cards,
+      alive: m.alive, spect: m.spect, cards: m.cards, cos: m.cos,
     }));
   }
 
@@ -968,9 +1073,11 @@ export class RoundsGame extends Node3D {
       }
       case 'round_end':
         this._banner(msg.draw ? 'Draw — no point awarded!' : `${msg.name} wins the round!`);
+        if (msg.winner === this.youId) this._awardBucks(WIN_BUCKS);
         break;
       case 'match_end':
         this._banner(`${msg.name} WINS THE MATCH! New match starting…`);
+        if (msg.id === this.youId) this._awardBucks(MATCH_BUCKS);
         break;
       case 'match_start':
         for (const m of this.pstate.values()) {
@@ -1013,6 +1120,7 @@ export class RoundsGame extends Node3D {
     m.wins = p.wins;
     m.alive = p.alive;
     m.spect = p.spect;
+    if (p.cos) m.cos = sanitizeCosmetics(p.cos); // defence in depth: the authority already sanitised
     if (p.cards && (!m.cards || m.cards.length !== p.cards.length || m.cards.some((c, i) => c !== p.cards[i]))) {
       m.cards = [...p.cards];
       m.stats = computeStats(m.cards);
