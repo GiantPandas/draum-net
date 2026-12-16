@@ -1,12 +1,14 @@
 import { Node3D } from 'draum';
 import { RigAvatar, avatarTemplate } from './avatar.js';
+import { InterpBuffer } from '../vendor/features/interp/index.js';
 import { INTERP_DELAY } from './level.js';
 
 /**
  * One pre-placed player slot. Hidden until a member claims it. The authority writes the true
- * position every tick; clients render received snapshots interpolated (ibuf) and never simulate.
- * A slot is never spawned or despawned at runtime — rooms are bounded by the scene (AGENTS.md
- * invariant 5).
+ * position every tick; clients render BETWEEN the last two received snapshots (interp plugin —
+ * never chase a 20 Hz target with an exponential lerp, it pulses velocity on every arrival) and
+ * never simulate. A slot is never spawned or despawned at runtime — rooms are bounded by the scene
+ * (AGENTS.md invariant 5).
  *
  * Visuals are the friendslop "common worker" rig (sphere head, little arms and legs, MIT);
  * gameplay geometry stays as it was: origin = feet, hitbox PLAYER_H tall, gun child at GUN_Y.
@@ -16,9 +18,9 @@ export class PlayerActor extends Node3D {
   color = '#4a7bd0'; // per-slot tint passed by the scene; skins can re-tint later
   claimedBy = null; // member id, or null while free
   authoritative = false; // authority tab: true for claimed slots
-  ibuf = null;         // client: last received snapshots [{t,x,y,z,yaw}], newest last — interpolated over
-  target = null;       // client fallback chase target when the buffer has < 2 entries
-  yawTarget = null;    // client: facing angle the mesh smooths toward
+  ibuf = new InterpBuffer({ delay: INTERP_DELAY }); // client: last received snapshots — interpolated over
+  target = null;       // client warm-up fallback chase while the buffer has < 2 entries
+  yawTarget = null;    // client: facing angle the mesh smooths toward during warm-up
   mouthTarget = 0;     // 0..1 voice level the jaw lid follows (voice plugin drives this)
 
   avatar = null;
@@ -37,40 +39,39 @@ export class PlayerActor extends Node3D {
       });
   }
 
+  /** Record one received snapshot row — arrival time is the sample clock (interp plugin). */
+  feedPose(x, y, z, yaw) {
+    this.ibuf.feed(performance.now() / 1000, { x, y, z, yaw });
+  }
+
+  /** Teleport, first reveal or departure: every interpolated pair is dead. */
+  clearPose() {
+    this.ibuf.clear();
+    this.target = null;
+    this.yawTarget = null;
+  }
+
   process(dt) {
     const av = this.avatar;
-    if (!this.authoritative && this.ibuf && this.ibuf.length >= 2) {
+    if (!this.authoritative) {
       // Render received snapshots INTERP_DELAY behind the newest pair: constant apparent motion
-      // between 20 Hz arrivals instead of an exponential chase that pulses on each one. Only
-      // known states are drawn (invariant 2) — a late snapshot corrects, never the other way.
-      const buf = this.ibuf;
-      const t = performance.now() / 1000 - INTERP_DELAY;
-      let a = buf[0];
-      let b = buf[buf.length - 1];
-      // bracket the render time between two consecutive entries; when it falls outside the buffer
-      // (a stalled stream) the k-clamp below holds the nearest end instead of extrapolating
-      for (let i = 0; i < buf.length - 1; i++) {
-        if (t >= buf[i].t && t <= buf[i + 1].t) { a = buf[i]; b = buf[i + 1]; break; }
-      }
-      const k = b.t > a.t ? Math.min(1, Math.max(0, (t - a.t) / (b.t - a.t))) : 1;
-      this.position.set(
-        a.x + (b.x - a.x) * k,
-        a.y + (b.y - a.y) * k,
-        a.z + (b.z - a.z) * k,
-      );
-      let dy = b.yaw - a.yaw; // shortest arc: facing never spins the long way between snapshots
-      dy = (((dy + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
-      this.rotation.y = a.yaw + dy * k;
-    } else if (!this.authoritative && this.target) {
-      const k = Math.min(1, dt * 12); // fallback: exponential chase while the buffer warms up
-      this.position.x += (this.target[0] - this.position.x) * k;
-      this.position.y += (this.target[1] - this.position.y) * k;
-      this.position.z += (this.target[2] - this.position.z) * k;
-      if (this.yawTarget !== null) {
-        // shortest-arc yaw smoothing so facing never spins the long way around
-        let d = this.yawTarget - this.rotation.y;
-        d = (((d + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
-        this.rotation.y += d * k;
+      // between 20 Hz arrivals instead of a chase that pulses on each one. Only known states are
+      // drawn (invariant 2); stalls hold the nearest entry, never extrapolate.
+      const pose = this.ibuf.sample(performance.now() / 1000);
+      if (pose) {
+        this.position.set(pose.x, pose.y, pose.z);
+        this.rotation.y = pose.yaw ?? this.rotation.y; // the plugin lerps yaw on the shortest arc
+      } else if (this.target) {
+        const k = Math.min(1, dt * 12); // warm-up fallback until the second snapshot lands
+        this.position.x += (this.target[0] - this.position.x) * k;
+        this.position.y += (this.target[1] - this.position.y) * k;
+        this.position.z += (this.target[2] - this.position.z) * k;
+        if (this.yawTarget !== null) {
+          // shortest-arc yaw smoothing so facing never spins the long way around
+          let d = this.yawTarget - this.rotation.y;
+          d = (((d + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+          this.rotation.y += d * k;
+        }
       }
     }
     if (!av || !av.built) return; // invisible until the template lands
@@ -96,9 +97,7 @@ export class PlayerActor extends Node3D {
   snapTo(x, y, z, yaw = null) {
     this.position.set(x, y, z);
     if (yaw !== null) this.rotation.y = yaw;
-    this.target = null;
-    this.yawTarget = null;
-    this.ibuf = null; // a teleport invalidates every interpolated pair
+    this.clearPose(); // a teleport invalidates every interpolated pair
     // teleport: drop the avatar's speed estimate so the walk cycle doesn't spew a sprint frame
     if (this.avatar?.built) {
       this.avatar._prev.set(x, y, z);

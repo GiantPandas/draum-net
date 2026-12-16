@@ -3,7 +3,7 @@ import { PlayerActor } from '../scripts/player_actor.js';
 import { BulletView } from '../scripts/bullet_view.js';
 import { RoundsGame } from '../scripts/rounds_game.js';
 import { Decor } from '../scripts/decor.js';
-import { Vfx } from '../scripts/vfx.js';
+import { Vfx } from '../vendor/features/vfx/index.js'; // upstream plugin — lifted from this game's rig
 import { ISLAND, SATS, PILLARS, SPAWNS, SLOT_COLORS, MAX_BULLETS, WEAPON, CAM_DIST, CAM_HEIGHT } from '../scripts/level.js';
 
 // The arena is the same file in every tab, so layout agrees everywhere without sync. Player slots and

@@ -137,3 +137,10 @@ worth recording upstream so the next project doesn't pay for it again.
 3. `vfx` (A-2) — matches an idea already on the upstream wishlist; lift rounds3d's pool + API shape.
 4. Docs batch (B-3, B-4, C-1, C-3, D table) — one PR of paragraphs and catalog lines.
 5. `rig-avatar` / `cosmetics` / `sandbox` — extract when a second game asks for them.
+
+> **Adopted in rounds3d (2026-12-16):** merged upstream (`56bac3d`), synced vendor, and swapped both
+> local rigs for the plugins — PlayerActor renders through `InterpBuffer` (diag renamed to `interpMax`,
+> warm-up chase kept as fallback), scene mounts the vendored `Vfx` (local `scripts/vfx.js` deleted).
+> Rounds e2e stayed green through the swap (interpMax=3 during a live round; 45/45 unit incl. their
+> interp tests; mp check byte-fresh). The plugins are now proven in TWO games — coin-rally and
+> rounds3d — which satisfies the "second caller" bar for future extractions too.

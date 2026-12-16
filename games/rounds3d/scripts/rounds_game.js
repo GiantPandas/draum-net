@@ -94,7 +94,7 @@ export class RoundsGame extends Node3D {
       role: null, code: null, youId: null, connected: false, memberCount: 0,
       phase: 'menu', roundN: 0, wins: {}, hp: {}, builds: {}, kills: 0,
       bulletsFired: 0, maxBulletsSeen: 0, seesBaseline: 0, movedFrom: null, positions: null,
-      spect: null, pickAckOk: 0, pickAckNo: 0, rigsBuilt: 0, rigsFailed: 0, rigsLastError: null, talkers: {}, cos: {}, bucks: 0, warpMax: 0, ibufMax: 0, movedPath: {}, sandbox: false, dummies: 0, errors: this.errors,
+      spect: null, pickAckOk: 0, pickAckNo: 0, rigsBuilt: 0, rigsFailed: 0, rigsLastError: null, talkers: {}, cos: {}, bucks: 0, warpMax: 0, interpMax: 0, movedPath: {}, sandbox: false, dummies: 0, errors: this.errors,
     };
     window.__rounds3d = this.diag;
 
@@ -465,8 +465,7 @@ export class RoundsGame extends Node3D {
     if (actor) {
       actor.visible = false;
       actor.claimedBy = null;
-      actor.target = null;
-      actor.yawTarget = null;
+      actor.clearPose(); // interpolated pairs across a departure are meaningless
     }
     this.offers.delete(id);
     this.diag.memberCount = this.pstate.size;
@@ -1149,9 +1148,7 @@ export class RoundsGame extends Node3D {
         if (actor) {
           actor.visible = false;
           actor.claimedBy = null;
-          actor.target = null;
-          actor.yawTarget = null;
-          actor.ibuf = null;
+          actor.clearPose(); // a departing member must not interpolate across the gap
         }
         this.diag.memberCount = this.pstate.size;
         break;
@@ -1281,9 +1278,7 @@ export class RoundsGame extends Node3D {
     const fight = p.alive && !p.spect;
     if (!fight) {
       actor.visible = false;
-      actor.target = null;
-      actor.yawTarget = null;
-      actor.ibuf = null;
+      actor.clearPose();
       actor.setPoisoned(false);
       return;
     }
@@ -1301,15 +1296,13 @@ export class RoundsGame extends Node3D {
     const jump = first || this._respawnSnap || !actor.visible;
     if (jump) actor.snapTo(p.x, p.y, p.z, p.yaw);
     else {
-      actor.target = [p.x, p.y, p.z];
+      actor.target = [p.x, p.y, p.z]; // warm-up fallback only — the buffer is the renderer's source
       actor.yawTarget = p.yaw;
-      // interpolation buffer: PlayerActor renders between the last two received snapshots, INTERP_DELAY
+      // interp plugin: PlayerActor renders between the last two received snapshots, INTERP_DELAY
       // behind them — 20 Hz arrivals stop reading as 20 Hz motion on client tabs
-      const buf = actor.ibuf ?? (actor.ibuf = []);
-      buf.push({ t: performance.now() / 1000, x: p.x, y: p.y, z: p.z, yaw: p.yaw });
-      while (buf.length > 3) buf.shift();
+      actor.feedPose(p.x, p.y, p.z, p.yaw);
       // high-water counts only DURING a live round: lobby fills would mask a snapping regression
-      if (this.phase === 'round' && (this.diag.ibufMax ?? 0) < buf.length) this.diag.ibufMax = buf.length;
+      if (this.phase === 'round' && this.diag.interpMax < actor.ibuf.size) this.diag.interpMax = actor.ibuf.size;
     }
     actor.visible = true;
   }

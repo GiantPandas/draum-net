@@ -81,7 +81,7 @@ const readDiag = () => {
     phase: d.phase, roundN: d.roundN, wins: d.wins, hp: d.hp, builds: d.builds, kills: d.kills,
     bulletsFired: d.bulletsFired, maxBulletsSeen: d.maxBulletsSeen, seesBaseline: d.seesBaseline,
     movedFrom: d.movedFrom, positions: d.positions ?? null, spect: d.spect, talkers: d.talkers, cos: d.cos, bucks: d.bucks,
-    warpMax: d.warpMax, ibufMax: d.ibufMax, movedPath: d.movedPath ?? {},
+    warpMax: d.warpMax, interpMax: d.interpMax ?? 0, movedPath: d.movedPath ?? {},
     sandbox: d.sandbox === true, dummies: d.dummies ?? 0,
     rigsBuilt: d.rigsBuilt, rigsFailed: d.rigsFailed, rigsLastError: d.rigsLastError, errors: d.errors,
   };
@@ -228,9 +228,9 @@ try {
     // bullet views track their own bullet: a target hop bigger than speed×snapshot-interval means
     // views were re-matched onto another bullet (the old index bug leapt map-wide)
     [`bullet views never warp on the client tab (warpMax=${b.warpMax}u/hop)`, Number.isFinite(b.warpMax) && b.warpMax < 8],
-    // client actors render interpolated between received snapshots (the anti-jitter path): the
-    // high-water counts ONLY during a live round, so lobby-time fills can't mask snapping again
-    [`client interpolation active during a live round (ibufMax=${b.ibufMax})`, (b.ibufMax ?? 0) >= 2],
+    // client actors render interpolated between received snapshots (interp plugin — the anti-jitter
+    // path): the high-water counts ONLY during a live round, so lobby-time fills can't mask snapping again
+    [`client interpolation active during a live round (interpMax=${b.interpMax})`, (b.interpMax ?? 0) >= 2],
     // test range: solo sandbox with dummy targets + instant card grants
     [`test range boots into a fight with dummies (${s.dummies} on ${s.memberCount} members)`, s.sandbox === true && s.dummies >= 4 && s.memberCount >= 5 && s.phase === 'round'],
     [`sandbox card grant applies instantly (${JSON.stringify(s.builds)})`, Object.values(s.builds ?? {}).some((x) => (x?.length ?? 0) > 0)],
