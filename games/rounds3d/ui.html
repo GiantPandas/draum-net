@@ -104,6 +104,8 @@
   #sandbox #sbuild { margin-top: 8px; color: #cfd6df; font-size: 12px; line-height: 1.45; }
   #sandbox .srow { display: flex; gap: 6px; margin-top: 8px; }
   #sandbox .srow button { background: #3a4150; color: #eef3f8; border: 0; padding: 5px 10px; border-radius: 7px; font-size: 12px; cursor: pointer; }
+  /* form controls need explicit pointer-events — the HUD layer re-enables only buttons/actions */
+  #sandbox .srow label { pointer-events: auto; display: flex; align-items: center; gap: 6px; color: #cfd6df; font-size: 12px; cursor: pointer; }
 </style>
 <div id="menu">
   <div class="card">
@@ -151,6 +153,7 @@
     <div id="scards"></div>
     <div id="sbuild"></div>
     <div class="srow"><button id="sHeal">Full heal</button><button id="sClear">Clear build</button></div>
+    <div class="srow"><label><input type="checkbox" id="sShooter" checked> shooter dummy fires at you</label></div>
   </div>
   <div id="banner" hidden></div>
   <div id="xh"></div>

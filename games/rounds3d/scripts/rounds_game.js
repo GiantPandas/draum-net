@@ -15,6 +15,11 @@ import { cardArt, cardChip } from './card_face.js';
 import { kindColor } from './bullet_view.js';
 import { SKINS, HATS, DEFAULT_COSMETICS, sanitizeCosmetics, loadLocker, saveLocker, WIN_BUCKS, MATCH_BUCKS } from './cosmetics.js';
 
+// Shield bubble shell — shared geometry + material for every member's bubble. depthWrite off keeps
+// the transparent shell from occluding the fighter (and the rounds) inside it.
+const BUBBLE_GEO = new THREE.SphereGeometry(1, 28, 18);
+const BUBBLE_MAT = new THREE.MeshBasicMaterial({ color: '#9fd8ff', transparent: true, opacity: 0.3, depthWrite: false });
+
 // HUD coordinate space = the view size in px; the engine letterboxes + scales the stage to fit
 // any window (see pointermove below — client pixels are not hud units).
 const [VIEW_W, VIEW_H] = game.view;
@@ -93,6 +98,12 @@ export class RoundsGame extends Node3D {
     this.pool = this.tree.getNodesInGroup('bullet');
     this.vfx = this.tree.getNodesInGroup('vfx')[0] ?? null; // pooled combat FX — cosmetic, local per tab
     this.camNode = this.tree.getNodesInGroup('camera')[0] ?? null;
+    // shield bubbles: one translucent shell per member, shown whenever that member's block is live.
+    // Purely display — authority truth (blockUntil) and the client mirror (snapshot bl bit) both feed
+    // it; the sim alone decides whether a bubble exists and what it catches (invariant 2).
+    this.bubbleGroup = new THREE.Group();
+    this.add(this.bubbleGroup);
+    this.bubbles = new Map();
 
     this.diag = {
       role: null, code: null, youId: null, connected: false, memberCount: 0,
@@ -123,6 +134,7 @@ export class RoundsGame extends Node3D {
     this.diag.wn = this.cfg.wins;
     this.diag.of = this.cfg.offers;
     this.sandbox = false; // test range: solo authority, dummy targets, instant cards, no round flow
+    this.shooterOn = true; // the shooter dummy fires by default — the panel toggles it off/on
     window.__testDraft = null; // set in _sandboxStart: render real card faces without a live draft
     // arena: this tab starts on the Ring (the scene's default variant); the authority's pick applies
     // immediately and clients adopt it from the snapshot `lv` scalar — same data, same swap everywhere
@@ -209,6 +221,7 @@ export class RoundsGame extends Node3D {
       }
       this._orbitCamera(dt);
       this._padVoice(); // edge-driven pad talk/mute rides the same tick as everything else
+      this._updateBubbles();
       // speaking members get a lively jaw: the plugin reports edges, so oscillate the level here
       for (const [id, m] of this.pstate) {
         if (!m.talking) continue;
@@ -260,6 +273,31 @@ export class RoundsGame extends Node3D {
     const c = Math.cos(this.camAz);
     const s = Math.sin(this.camAz);
     return [sx * c - sy * s, -sx * s - sy * c];
+  }
+
+  /** Draw every live block bubble. The shell is the visibility layer the split-second window always
+   *  needed: authority reads its own sim truth, clients read the snapshot `bl` bit (a ≤50 ms overshoot
+   *  at 20 Hz — invisible). Big Shield's wider radius rides stats; the subtle breathing reads "live"
+   *  instead of "flashed". Render-only, local per tab (invariant 5). */
+  _updateBubbles() {
+    for (const [id, m] of this.pstate) {
+      const lit = m.alive && !m.spect &&
+        (this.role === 'authority' ? m.blockUntil > this.simT : !!m._blSeen);
+      let b = this.bubbles.get(id);
+      if (!lit) {
+        if (b) b.visible = false;
+        continue;
+      }
+      if (!b) {
+        b = new THREE.Mesh(BUBBLE_GEO, BUBBLE_MAT);
+        this.bubbleGroup.add(b);
+        this.bubbles.set(id, b);
+      }
+      const actor = this._actorFor(id);
+      if (actor) b.position.set(actor.position.x, actor.position.y + GUN_Y * 0.8, actor.position.z);
+      b.scale.setScalar(BLOCK.r * (m.stats.p.blockR ?? 1) * (1 + 0.04 * Math.sin(this.simT * 26)));
+      b.visible = true;
+    }
   }
 
   /** Pad talk/mute shim for the voice plugin (gamepad-only; the plugin's own KeyV/KeyM DOM listeners
@@ -706,20 +744,32 @@ export class RoundsGame extends Node3D {
         else if (this.simT >= m.blockNext) {
           m.blockCharges += 1;
           m.blockNext = m.blockCharges < bcap ? this.simT + brl : -1; // full: clock idles, no overtime
+          // buffered press fires the instant the fresh charge lands — an early tap is queued intent,
+          // not a wasted click (the first human test's "I blocked but nothing happened" was this)
+          if ((m.blockWantT ?? -1) > this.simT) {
+            m.blockWantT = -1;
+            m.blockCharges -= 1;
+            this._openBubble(id, m);
+          }
         }
-      } else m.blockNext = -1;
-      if (block && !m.prevBlock && this.phase === 'round' && m.blockCharges > 0) {
-        m.blockCharges -= 1;
-        m.blockUntil = this.simT + (m.stats.p.blockT ?? BLOCK.t);
-        this.diag.blocks += 1;
-        this.tree.playSound('block', { at: [m.x, m.y + GUN_Y, m.z], volume: 0.5 });
-        this.vfx?.impact(m.x, m.y + GUN_Y * 0.8, m.z, '#9fd8ff', 12); // shield-blue pop
-        this.host.broadcast({ t: 'event', kind: 'block', by: id, x: R2(m.x), y: R2(m.y), z: R2(m.z) });
+      } else {
+        m.blockNext = -1;
+        m.blockWantT = -1; // bank full again: any stale buffer intent expires
+      }
+      if (block && !m.prevBlock && this.phase === 'round') {
+        if ((m.blockCharges ?? 0) > 0) {
+          m.blockCharges -= 1;
+          this._openBubble(id, m);
+        } else {
+          // empty bank: queue the press for 0.6s — the refill above consumes it. No silence either way:
+          // the HUD shows the recharging bank and the bubble pops when the charge lands.
+          m.blockWantT = this.simT + 0.6;
+        }
       }
       m.prevBlock = block;
       // test range only: the shooter dummy aims at you and holds fire — solo block practice
-      // without needing a second tab (same _shoot path as a real fighter)
-      if (this.sandbox && m.dummy && m.shooter) {
+      // without needing a second tab (same _shoot path as a real fighter). The panel toggles it.
+      if (this.sandbox && m.dummy && m.shooter && this.shooterOn) {
         const tgt = this.pstate.get(0);
         if (tgt?.alive && !tgt.spect) {
           aim = norm2([tgt.x - m.x, tgt.z - m.z]);
@@ -873,6 +923,16 @@ export class RoundsGame extends Node3D {
    * card flags ride along — a parried explosive still explodes, its poison still poisons, now aimed
    * at whoever threw it. The catcher owns it: friendly-fire rules flip with `o`.
    */
+  /** Light the bubble: sound, sparks and the broadcast all live here so both entry paths (charged
+   *  press, buffered refill) produce byte-identical feedback. */
+  _openBubble(id, m) {
+    m.blockUntil = this.simT + (m.stats.p.blockT ?? BLOCK.t);
+    this.diag.blocks += 1;
+    this.tree.playSound('block', { at: [m.x, m.y + GUN_Y, m.z], volume: 0.5 });
+    this.vfx?.impact(m.x, m.y + GUN_Y * 0.8, m.z, '#9fd8ff', 12); // shield-blue pop
+    this.host.broadcast({ t: 'event', kind: 'block', by: id, x: R2(m.x), y: R2(m.y), z: R2(m.z) });
+  }
+
   _parryBullet(b, blocker) {
     const foe = this.pstate.get(b.o); // the attacker, if they are still around
     let dir;
@@ -1862,8 +1922,10 @@ export class RoundsGame extends Node3D {
         const reloading = me.reloadUntil > 0 || !!me._rlSeen;
         // magazine pips, then the banked block charges — the whole combat economy in one glance
         const pips = '●'.repeat(Math.min(me.ammo ?? 0, 16));
-        const shields = '⛨'.repeat(Math.max(0, Math.min(me.blockCharges ?? 0, 6)));
-        ammoEl.textContent = reloading ? '⟳ RELOADING…' : `${pips}${shields ? `  ${shields}` : ''}`;
+        const shields = me.blockCharges > 0
+          ? '⛨'.repeat(Math.min(me.blockCharges, 6))
+          : '⛨ …recharging'; // the bank always explains itself: an empty shield is on a clock
+        ammoEl.textContent = reloading ? '⟳ RELOADING…' : `${pips}  ${shields}`;
       } else {
         ammoEl.hidden = true;
       }
@@ -1874,6 +1936,13 @@ export class RoundsGame extends Node3D {
 
   _wireSandbox() {
     const $ = (id) => document.getElementById(id);
+    // shooter dummy toggle: off turns the practice cadence into a quiet target for pure movement work
+    const shooterEl = $('sShooter');
+    if (shooterEl) {
+      this.shooterOn = shooterEl.checked;
+      shooterEl.addEventListener('keydown', (e) => e.stopPropagation()); // engine eats bound action keys mid-typing
+      shooterEl.addEventListener('change', () => { this.shooterOn = shooterEl.checked; });
+    }
     $('sHeal')?.addEventListener('click', () => {
       const m = this.pstate.get(0);
       if (!m) return;
