@@ -10,7 +10,12 @@ const PLAYER_COLORS = ['#4a7bd0', '#d9534f', '#5cb85c', '#f0ad4e', '#9b59b6', '#
 
 export default node(Node3D, { name: 'Main' }, [
   node(WorldEnvironment, { background: ['#8ec5f0', '#e8f2fa'], ambientEnergy: 0.6 }),
-  node(DirectionalLight3D, { energy: 2.6 }),
+  // One sun. shadowRange covers the WHOLE arena from the light's focus point: the engine centers the
+  // shadow box on cameraPos + forward×12 (~17u up, near the island's front edge for our isometric vantage)
+  // and follows it as the camera orbits — the default 20 left the far half of the island (pillars, south
+  // satellite) with no shadows at all, drifting with Q/E. 50 covers every orbit angle; ~49mm per texel
+  // on the engine's fixed 2048 map, fine for these stylized shapes.
+  node(DirectionalLight3D, { energy: 2.6, shadowRange: 50 }),
 
   // The floating island: grassy disc with a rocky underside; walkable top at y = 0.
   node(Node3D, { name: 'Island' }, [
