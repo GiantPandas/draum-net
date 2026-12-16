@@ -5,7 +5,7 @@ import { hostGame, joinGame, moveVector, setNetConfig } from '../vendor/net/inde
 import { attachVoice } from '../vendor/features/voice/index.js';
 import {
   SPEED, GRAV, JUMP_V, PLAYER_R, PLAYER_H, GUN_Y, AIM_PLANE_Y, KILL_Y, HP, WEAPON,
-  ROUND_TIME, WINS_NEEDED, INTRO_TIME, END_TIME, DRAFT_TIME, MATCH_RESET, SUDDEN_DPS, SOLO_WAIT,
+  ROUND_TIME, WINS_NEEDED, OFFERS_DEFAULT, INTRO_TIME, END_TIME, DRAFT_TIME, MATCH_RESET, SUDDEN_DPS, SOLO_WAIT,
   POISON_DPS, POISON_TIME, EXPLODE_R, HOMING_TIME, HOMING_TURN, BLOCK, angleDelta,
   SNAP_HZ, INPUT_HZ, MAX_BULLETS, CAM_DIST, CAM_HEIGHT, CAM_SPEED, SPAWNS, slotColor, onIsland, resolvePillars, pillarNormal,
 } from './level.js';
@@ -58,6 +58,7 @@ export class RoundsGame extends Node3D {
   winnerId = null;
   losers = [];
   offers = new Map();      // authority: id -> offered card ids (emptied on pick)
+  cfg = null;              // match settings { wins, offers } — host picks in the menu; clients mirror via snapshots
   pickedDraft = new Set(); // authority: ids that picked this draft
   seenPicks = new Map();   // authority: id -> Set of request ids (dedup, invariant 4)
 
@@ -68,6 +69,7 @@ export class RoundsGame extends Node3D {
   pickSeq = 0;
 
   camAz = 0; // local cosmetic camera azimuth — never networked
+  camZoom = 1; // local cosmetic wheel zoom (0.55–2.4× of the base rig); never networked
   ptr = { x: 0, y: 0 };
   canvas = null;
   _ray = new THREE.Raycaster();
@@ -93,7 +95,7 @@ export class RoundsGame extends Node3D {
     this.diag = {
       role: null, code: null, youId: null, connected: false, memberCount: 0,
       phase: 'menu', roundN: 0, wins: {}, hp: {}, builds: {}, kills: 0,
-      bulletsFired: 0, maxBulletsSeen: 0, seesBaseline: 0, movedFrom: null, positions: null, caught: 0, blocks: 0, reloads: 0, lastJoinPhase: null,
+      bulletsFired: 0, maxBulletsSeen: 0, seesBaseline: 0, movedFrom: null, positions: null, caught: 0, blocks: 0, reloads: 0, lastJoinPhase: null, wn: null, of: null,
       spect: null, pickAckOk: 0, pickAckNo: 0, rigsBuilt: 0, rigsFailed: 0, rigsLastError: null, talkers: {}, cos: {}, bucks: 0, warpMax: 0, interpMax: 0, movedPath: {}, sandbox: false, dummies: 0, errors: this.errors,
     };
     window.__rounds3d = this.diag;
@@ -102,10 +104,31 @@ export class RoundsGame extends Node3D {
     this._auto = params.get('auto') === 'fight';
     this._voiceParam = params.get('voice') === '1'; // auto-enable voice (tests)
     this._forceTalk = params.get('talk') === '1';   // hold the PTT gate open (tests)
+    // Match settings: how many rounds a match runs to and how many cards each loser drafts from.
+    // URL params win, then the host's remembered pick, then defaults. The host's menu re-picks and
+    // persists; clients adopt whatever their room broadcasts (snap scalars wn/of — additive).
+    const cfgNum = (raw, dflt, lo, hi) => {
+      const n = Math.round(Number(raw));
+      return raw == null || !Number.isFinite(n) ? dflt : Math.min(hi, Math.max(lo, n));
+    };
+    let savedCfg = null;
+    try { savedCfg = JSON.parse(localStorage.getItem('rounds3d_cfg') ?? 'null'); } catch { /* private mode */ }
+    this.cfg = {
+      wins: cfgNum(params.get('wins') ?? savedCfg?.wins, WINS_NEEDED, 1, 10),
+      offers: cfgNum(params.get('offers') ?? savedCfg?.offers, OFFERS_DEFAULT, 1, 6),
+    };
+    this.diag.wn = this.cfg.wins;
+    this.diag.of = this.cfg.offers;
     this.sandbox = false; // test range: solo authority, dummy targets, instant cards, no round flow
     this.canvas = document.querySelector('canvas');
     // RMB is the block button: never let the browser menu steal it mid-duel
     this.canvas?.addEventListener('contextmenu', (e) => e.preventDefault());
+    // wheel zooms the orbit rig — local cosmetic like Q/E; aiming keeps working at any zoom
+    // because the aim ray is cast through the real camera wherever it sits
+    this.canvas?.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      this.camZoom = Math.min(2.4, Math.max(0.55, this.camZoom * (e.deltaY > 0 ? 1.12 : 1 / 1.12)));
+    }, { passive: false });
     window.addEventListener('pointermove', (e) => {
       this.ptr.x = e.clientX;
       this.ptr.y = e.clientY;
@@ -198,7 +221,8 @@ export class RoundsGame extends Node3D {
     if (Input.isActionPressed('camleft')) d += 1;
     if (Input.isActionPressed('camright')) d -= 1;
     if (d !== 0) this.camAz += d * CAM_SPEED * dt;
-    this.camNode.position.set(Math.sin(this.camAz) * CAM_DIST, CAM_HEIGHT, Math.cos(this.camAz) * CAM_DIST);
+    const z = this.camZoom; // scale the whole rig: distance AND height, so the isometric angle survives zoom
+    this.camNode.position.set(Math.sin(this.camAz) * CAM_DIST * z, CAM_HEIGHT * z, Math.cos(this.camAz) * CAM_DIST * z);
     this.camNode.lookAt(0, 1, 0);
   }
 
@@ -1010,7 +1034,7 @@ export class RoundsGame extends Node3D {
 
   _afterEnd() {
     const w = this.winnerId !== null ? this.pstate.get(this.winnerId) : null;
-    if (w && w.wins >= WINS_NEEDED) {
+    if (w && w.wins >= (this.cfg?.wins ?? WINS_NEEDED)) {
       this.phase = 'matchend';
       this.phaseT = MATCH_RESET;
       this.host.broadcast({ t: 'event', kind: 'match_end', id: this.winnerId, name: w.name });
@@ -1022,13 +1046,13 @@ export class RoundsGame extends Node3D {
     }
   }
 
-  _dealThree() {
+  _dealOffers() {
     const ids = CARD_POOL.map((c) => c.id);
     for (let i = ids.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [ids[i], ids[j]] = [ids[j], ids[i]];
     }
-    return ids.slice(0, 3);
+    return ids.slice(0, this.cfg?.offers ?? OFFERS_DEFAULT);
   }
 
   _startDraft() {
@@ -1037,7 +1061,7 @@ export class RoundsGame extends Node3D {
     for (const id of this.losers) {
       const m = this.pstate.get(id);
       if (!m) continue; // left before the draft
-      const cards = this._dealThree();
+      const cards = this._dealOffers();
       this.offers.set(id, cards);
       this.host.broadcast({ t: 'event', kind: 'offer', by: id, cards });
     }
@@ -1188,6 +1212,7 @@ export class RoundsGame extends Node3D {
     this.host.broadcast({
       t: 'snap', seq: ++this.snapSeq, ph: this.phase, n: this.roundN,
       tm: R2(Math.max(0, this.phase === 'round' ? this.roundT : this.phaseT)), sd: this.sudden,
+      wn: this.cfg.wins, of: this.cfg.offers, // match settings ride every snapshot (additive): late joiners learn the rules
       players, bullets,
     });
     // the authority never receives its own broadcasts: drive the host tab's HUD from the same state
@@ -1260,6 +1285,14 @@ export class RoundsGame extends Node3D {
       this.sudden = msg.sd;
       this.diag.phase = msg.ph;
       this.diag.roundN = msg.n;
+      // match settings mirror: clamped again on receipt — defence in depth, same discipline as cosmetics
+      if (Number.isFinite(msg.wn) || Number.isFinite(msg.of)) {
+        const clamp = (v, dflt, lo, hi) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : dflt);
+        this.cfg = { wins: clamp(msg.wn, WINS_NEEDED, 1, 10), offers: clamp(msg.of, OFFERS_DEFAULT, 1, 6) };
+        this.diag.wn = this.cfg.wins;
+        this.diag.of = this.cfg.offers;
+        this._cfgHint();
+      }
       if (msg.bullets && msg.bullets.length > this.diag.maxBulletsSeen) this.diag.maxBulletsSeen = msg.bullets.length;
       for (const p of msg.players) this._applySnapPlayer(p, false);
       this._respawnSnap = false; // consumed: only the ONE snapshot after round_start snaps to spawns
@@ -1640,9 +1673,27 @@ export class RoundsGame extends Node3D {
     // the engine prevents default for bound action keys on window keydown — without stopPropagation,
     // typing a name eats Space/WASD/Q/E. Same fix as pointer-events (see coin-rally _wireMenu).
     for (const id of ['name', 'code']) $(id).addEventListener('keydown', (e) => e.stopPropagation());
-    $('create').addEventListener('click', () => void this._startAuthority(null, $('name').value.trim()));
+    // match settings the host picks before creating: rounds-to-win + draft offer count. The room
+    // broadcasts them to everyone; joiners get whatever their host chose, so these inputs are
+    // authority-side only (the join flow ignores them).
+    const setWins = $('setWins');
+    const setOffers = $('setOffers');
+    if (setWins) setWins.value = this.cfg.wins;
+    if (setOffers) setOffers.value = this.cfg.offers;
+    for (const el of [setWins, setOffers]) el?.addEventListener('keydown', (e) => e.stopPropagation());
+    const readCfg = () => {
+      const num = (el, dflt, lo, hi) => {
+        const n = Math.round(Number(el?.value));
+        return el && Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt;
+      };
+      this.cfg = { wins: num(setWins, WINS_NEEDED, 1, 10), offers: num(setOffers, OFFERS_DEFAULT, 1, 6) };
+      try { localStorage.setItem('rounds3d_cfg', JSON.stringify(this.cfg)); } catch { /* private mode */ }
+      this.diag.wn = this.cfg.wins;
+      this.diag.of = this.cfg.offers;
+    };
+    $('create').addEventListener('click', () => { readCfg(); void this._startAuthority(null, $('name').value.trim()); });
     $('joinBtn').addEventListener('click', () => void this._startClient($('code').value.trim(), $('name').value.trim()));
-    $('testBtn')?.addEventListener('click', () => void this._startAuthority(undefined, $('name').value.trim() || 'Tester', { sandbox: true }));
+    $('testBtn')?.addEventListener('click', () => { readCfg(); void this._startAuthority(undefined, $('name').value.trim() || 'Tester', { sandbox: true }); });
     $('code').addEventListener('keydown', (e) => {
       if (e.key === 'Enter') void this._startClient($('code').value.trim(), $('name').value.trim());
     });
@@ -1652,7 +1703,8 @@ export class RoundsGame extends Node3D {
     const $ = (id) => document.getElementById(id);
     $('menu').hidden = true;
     $('hud').hidden = false;
-    $('room').textContent = `room ${this.code}`;
+    $('room').textContent = `room ${this.code ?? 'solo'}`;
+    this._cfgHint(); // the hint quotes our first-to target (params/storage/menu pick)
     this._updateHud();
   }
 
@@ -1748,22 +1800,25 @@ export class RoundsGame extends Node3D {
       : 'Build: base weapon — click a card above to add it';
   }
 
+  /** Draft overlay: one card per offer, built dynamically (offer count is a host setting). */
   _showDraft(cards) {
     const $ = (id) => document.getElementById(id);
     $('dtitle').textContent = 'Choose a card — it stacks for the rest of the match';
-    for (let i = 0; i < 3; i++) {
-      const btn = $(`pick${i}`);
-      const c = CARD_POOL.find((k) => k.id === cards[i]);
-      btn.textContent = c ? `${c.name} — ${c.desc}` : cards[i];
-      btn.disabled = false;
+    const row = $('drow');
+    row.textContent = '';
+    cards.forEach((cid) => {
+      const c = CARD_POOL.find((k) => k.id === cid);
+      const btn = document.createElement('button');
+      btn.textContent = c ? `${c.name} — ${c.desc}` : cid;
       btn.onclick = () => {
-        for (let j = 0; j < 3; j++) $(`pick${j}`).disabled = true;
+        for (const b of row.children) b.disabled = true;
         $('dtitle').textContent = 'Pick sent — waiting for the others…';
         // the host applies its own pick directly; clients send a deduplicated action request
-        if (this.role === 'authority') this._applyPick(0, cards[i], false);
-        else this.client?.send({ t: 'pick', rid: ++this.pickSeq, card: cards[i] });
+        if (this.role === 'authority') this._applyPick(0, cid, false);
+        else this.client?.send({ t: 'pick', rid: ++this.pickSeq, card: cid });
       };
-    }
+      row.append(btn);
+    });
     $('draft').hidden = false;
   }
 
@@ -1777,6 +1832,12 @@ export class RoundsGame extends Node3D {
     const el = document.getElementById('banner');
     el.textContent = text;
     el.hidden = false;
+  }
+
+  /** The hint line quotes the room's first-to target — refresh it whenever settings settle. */
+  _cfgHint() {
+    const el = document.getElementById('hint');
+    if (el) el.textContent = `WASD move · Space jump · click fire · RMB block bubble · Q/E camera — losers draft cards, first to ${this.cfg?.wins ?? WINS_NEEDED} rounds wins`;
   }
 
   _hideBanner() {

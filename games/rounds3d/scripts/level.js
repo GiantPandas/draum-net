@@ -26,7 +26,8 @@ export const WEAPON = {
 // Match and round structure: elimination rounds, first to WINS_NEEDED wins the match.
 export const SOLO_WAIT = 15;     // lobby grace: a lone host starts without players after this
 export const ROUND_TIME = 90;    // authority-owned round timer; sudden death chip damage after it
-export const WINS_NEEDED = 3;
+export const WINS_NEEDED = 3;    // default first-to for a match (host settings override it 1–10)
+export const OFFERS_DEFAULT = 3; // cards a loser drafts from by default (host settings override 1–6)
 export const INTRO_TIME = 3;     // countdown before each round
 export const END_TIME = 3.5;     // round-end banner before the draft
 export const DRAFT_TIME = 20;    // losers pick cards; auto-pick first offered when it expires

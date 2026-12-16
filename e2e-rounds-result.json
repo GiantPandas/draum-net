@@ -10,11 +10,11 @@
       true
     ],
     [
-      "Bob traveled 11.79u under authority integration",
+      "Bob traveled 12.40u under authority integration",
       true
     ],
     [
-      "authority fired bullets (bulletsFired=41)",
+      "authority fired bullets (bulletsFired=22)",
       true
     ],
     [
@@ -22,11 +22,11 @@
       true
     ],
     [
-      "block bubbles pop authority-side (blocks=2)",
+      "block bubbles pop authority-side (blocks=1)",
       true
     ],
     [
-      "caught rounds parry back at their shooter (caught=2)",
+      "caught rounds parry back at their shooter (caught=1)",
       true
     ],
     [
@@ -34,15 +34,15 @@
       true
     ],
     [
-      "the round ended in a kill/draft (kills=8)",
+      "the round ended in a kill/draft (kills=3)",
       true
     ],
     [
-      "card picks applied to builds ({\"0\":[\"fastball\"],\"1\":[\"lifetap\"]})",
+      "card picks applied to builds ({\"1\":[\"leaping\",\"poison\"]})",
       true
     ],
     [
-      "loop closed: round 2 is running after the draft",
+      "loop closed: round 3 is running after the draft",
       true
     ],
     [
@@ -54,7 +54,11 @@
       true
     ],
     [
-      "Cleo's seating mirrors the authority's join decision (player · joined in 'intro')",
+      "clients mirror the match settings (first to 3, 3 offers)",
+      true
+    ],
+    [
+      "Cleo's seating mirrors the authority's join decision (spectator · joined in 'end')",
       true
     ],
     [
@@ -78,7 +82,7 @@
       true
     ],
     [
-      "bullet views never warp on the client tab (warpMax=3.26u/hop)",
+      "bullet views never warp on the client tab (warpMax=1.31u/hop)",
       true
     ],
     [
@@ -129,49 +133,49 @@
       "youId": null,
       "connected": true,
       "memberCount": 3,
-      "phase": "end",
+      "phase": "matchend",
       "roundN": 3,
       "wins": {
-        "0": 2,
-        "1": 1,
-        "2": 0
-      },
-      "hp": {
-        "0": 100,
+        "0": 3,
         "1": 0,
         "2": 0
       },
+      "hp": {
+        "0": 59,
+        "1": 0,
+        "2": 100
+      },
       "builds": {
-        "0": [
-          "fastball"
-        ],
         "1": [
-          "lifetap"
+          "leaping",
+          "poison"
         ]
       },
-      "kills": 8,
-      "bulletsFired": 41,
+      "kills": 3,
+      "bulletsFired": 22,
       "maxBulletsSeen": 0,
       "seesBaseline": 0,
-      "caught": 2,
-      "blocks": 2,
+      "caught": 1,
+      "blocks": 1,
       "reloads": 0,
-      "lastJoinPhase": "intro",
+      "lastJoinPhase": "end",
+      "wn": 3,
+      "of": 3,
       "movedFrom": [
         7.86,
         3.25
       ],
       "positions": {
         "0": [
-          1.19,
-          2.36
+          -3.54,
+          -6.4
         ],
         "1": [
-          1.98,
-          11.46
+          -2.73,
+          1.24
         ],
         "2": [
-          -4.61,
+          -3.25,
           7.86
         ]
       },
@@ -184,13 +188,12 @@
         "1": "melon:cap",
         "2": "classic:-"
       },
-      "bucks": 750,
+      "bucks": 550,
       "warpMax": 0,
       "interpMax": 0,
       "movedPath": {
-        "0": 54.88,
-        "1": 49.35,
-        "2": 1.36
+        "0": 33.46,
+        "1": 33.14
       },
       "sandbox": false,
       "dummies": 0,
@@ -205,16 +208,14 @@
       "youId": 1,
       "connected": true,
       "memberCount": 3,
-      "phase": "end",
+      "phase": "matchend",
       "roundN": 3,
       "wins": {},
       "hp": {},
       "builds": {
-        "0": [
-          "fastball"
-        ],
         "1": [
-          "lifetap"
+          "leaping",
+          "poison"
         ]
       },
       "kills": 0,
@@ -225,21 +226,23 @@
       "blocks": 0,
       "reloads": 0,
       "lastJoinPhase": null,
+      "wn": 3,
+      "of": 3,
       "movedFrom": [
         3.25,
         7.86
       ],
       "positions": {
         "0": [
-          1.19,
-          2.36
+          -3.54,
+          -6.4
         ],
         "1": [
-          1.98,
-          11.46
+          -2.73,
+          1.24
         ],
         "2": [
-          -4.61,
+          -3.25,
           7.86
         ]
       },
@@ -252,8 +255,8 @@
         "1": "melon:cap",
         "2": "classic:-"
       },
-      "bucks": 700,
-      "warpMax": 3.26,
+      "bucks": 500,
+      "warpMax": 1.31,
       "interpMax": 3,
       "movedPath": {},
       "sandbox": false,
@@ -269,45 +272,32 @@
       "youId": 2,
       "connected": true,
       "memberCount": 3,
-      "phase": "intro",
-      "roundN": 3,
+      "phase": "menu",
+      "roundN": 0,
       "wins": {},
       "hp": {},
       "builds": {
-        "0": [
-          "fastball"
-        ],
         "1": [
-          "lifetap"
+          "leaping",
+          "poison"
         ]
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 1,
+      "maxBulletsSeen": 0,
       "seesBaseline": 3,
       "caught": 0,
       "blocks": 0,
       "reloads": 0,
       "lastJoinPhase": null,
+      "wn": 3,
+      "of": 3,
       "movedFrom": [
         -3.25,
         7.86
       ],
-      "positions": {
-        "0": [
-          5.95,
-          1.59
-        ],
-        "1": [
-          1.47,
-          7.59
-        ],
-        "2": [
-          -3.25,
-          7.86
-        ]
-      },
-      "spect": false,
+      "positions": null,
+      "spect": true,
       "talkers": {},
       "cos": {
         "0": "classic:-",

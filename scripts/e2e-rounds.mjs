@@ -82,6 +82,7 @@ const readDiag = () => {
     phase: d.phase, roundN: d.roundN, wins: d.wins, hp: d.hp, builds: d.builds, kills: d.kills,
     bulletsFired: d.bulletsFired, maxBulletsSeen: d.maxBulletsSeen, seesBaseline: d.seesBaseline,
     caught: d.caught ?? 0, blocks: d.blocks ?? 0, reloads: d.reloads ?? 0, lastJoinPhase: d.lastJoinPhase ?? null,
+    wn: d.wn ?? null, of: d.of ?? null,
     movedFrom: d.movedFrom, positions: d.positions ?? null, spect: d.spect, talkers: d.talkers, cos: d.cos, bucks: d.bucks,
     warpMax: d.warpMax, interpMax: d.interpMax ?? 0, movedPath: d.movedPath ?? {},
     sandbox: d.sandbox === true, dummies: d.dummies ?? 0,
@@ -245,6 +246,8 @@ try {
     [`loop closed: round ${closed.roundN} is running after the draft`, closed.phase === 'round' && closed.roundN >= 2],
     [`third peer got a welcome baseline (${c.seesBaseline} players before him)`, c.seesBaseline >= 2],
     [`authority now holds 3 members`, a.memberCount === 3],
+    // match settings ride every snapshot (additive): clients mirror the host's first-to and offer count
+    [`clients mirror the match settings (first to ${a.wn}, ${a.of} offers)`, b.wn === a.wn && b.of === a.of],
     // late-join seating is decided authority-side AT JOIN (round/end/draft → spectator, intro/lobby
     // → seated player for the coming round). Which branch fires depends on fight tempo, so the gate
     // proves the mirroring: Cleo's tab must agree with the authority's recorded join-phase decision.
