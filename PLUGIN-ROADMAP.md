@@ -1,5 +1,15 @@
 # Plugin extraction & engine feature roadmap
 
+> **Upstream dispositions (draum-net template session, 2026-12-16):** A-1 `interp` **landed**
+> (`abe1c95`, plugin + 8 unit tests + coin-rally adoption), A-2 `vfx` **landed** (`abe1c95`, lifted
+> as-is with `diag.exhausted` + scene mounting like yours), B-2 e2e lib **landed** (`2c57357` — all
+> three gates refactored onto `scripts/e2e-lib.mjs`, green), B-3 wire-field policy **documented**
+> (AGENTS.md invariant 6, `4a44414`), B-4 sounds **doc note landed** (new-game.md; no helper extracted
+> — the 0.3-scaling convention is the fix), A-6 letterbox **doc line landed** (AGENTS.md sharp edge +
+> new-game.md), D-table bug classes **folded into PLAN.md's catalog** (`4a44414`), C-items **queued in
+> PLAN.md phase 5** as draum-engine asks (that repo is a separate upstream — flag them there). A-3/4/5
+> deferred exactly as you suggested: extract when a second caller exists.
+
 Tracking file for turning what Rounds 3D proved out into **draum-net feature plugins** (so no game
 re-invents a wheel or re-squashes a bug) and for the **feature requests** owed to the draum-net and
 draum engine devs. Written from `games/rounds3d` after its style/VFX/sandbox pass (Dec 2026).
@@ -9,6 +19,7 @@ Upstream contract reminder (`packages/features/README.md`): one folder per featu
 clean dispose. `npm run sync` vendors features into each game.
 
 Status legend: `[ ]` idea, `[~]` scoped, `[x]` proven in rounds3d and ready to lift, `[!]` bug class
+Landed upstream: see the dispositions block at the top (draum-net `4a44414`).
 worth recording upstream so the next project doesn't pay for it again.
 
 ---
