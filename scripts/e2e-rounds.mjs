@@ -87,6 +87,7 @@ const readDiag = () => {
     wn: d.wn ?? null, of: d.of ?? null, lv: d.lv ?? null, dft: d.dft ?? null, draftStartT: d.draftStartT ?? null,
     countTicks: d.countTicks ?? 0, countGo: d.countGo ?? 0, feed: d.feed ?? 0,
     arcShots: d.arcShots ?? 0, arcRise: d.arcRise ?? 0, // REQ-013 gate hooks (authority-only)
+    hintDots: d.hintDots ?? 0, // REQ-013: trajectory-hint dots rendered on THIS tab
     movedFrom: d.movedFrom, positions: d.positions ?? null, spect: d.spect, talkers: d.talkers, cos: d.cos, bucks: d.bucks,
     warpMax: d.warpMax, interpMax: d.interpMax ?? 0, roundStartResets: d.roundStartResets ?? 0, movedPath: d.movedPath ?? {},
     sandbox: d.sandbox === true, dummies: d.dummies ?? 0,
@@ -340,6 +341,11 @@ try {
     } catch { /* assert below */ }
     await pad.page.mouse.up();
   }
+  // REQ-013: the hint gate rides the pitch leg — read BEFORE the reseat (below): right after the
+  // mouse-driven hit the pad tab's player is alive, in the round phase, cursor on a real in-range
+  // aim point, so the dotted trajectory hint MUST be rendering there (hintDots > 0). Deterministic:
+  // no bot-death flake, and the reseat could otherwise push the stale cursor point out of range.
+  const hintPitch = await pad.page.evaluate(() => window.__rounds3d?.hintDots ?? 0);
   await pad.page.evaluate(([x, z]) => window.__testPlace(x, z, 0), ringLv.spawns[0]); // reseat for the gamepad leg's rim math
   await pad.page.evaluate(() => { // shooter defaults OFF now (author call) — the parry proof opts in
     const el = document.getElementById('sShooter');
@@ -450,6 +456,8 @@ try {
     // deterministically in tests/ballistics.test.mjs — this is the sim-level sanity net)
     [`ballistic solves are firing (arcShots=${a.arcShots})`, a.arcShots >= 1],
     [`mortar arcs visibly rise (arcRise=${(a.arcRise ?? 0).toFixed(2)}u)`, a.arcRise > 0.2],
+    // REQ-013: the trajectory hint renders on the aiming tab (read right after the pitch leg's hit)
+    [`trajectory hint dots render while aiming (hintDots=${hintPitch})`, hintPitch > 0],
     [`card picks applied to builds (${JSON.stringify(a.builds)})`, Object.values(a.builds).some((x) => x.length > 0)],
     [`loop closed: round ${closed.roundN} is running after the draft`, closed.phase === 'round' && closed.roundN >= 2],
     [`third peer got a welcome baseline (${c.seesBaseline} players before him)`, c.seesBaseline >= 2],

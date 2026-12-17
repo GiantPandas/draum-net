@@ -10,7 +10,8 @@ import {
   SNAP_HZ, INPUT_HZ, MAX_BULLETS, CAM_DIST, CAM_HEIGHT, CAM_SPEED, SPAWNS, slotColor, onIsland, resolveSolids, pillarNormal, setActiveLevel,
   snapGround, padAt, PAD_V, PAD_CD, DECKS,
 } from './level.js';
-import { solveLaunch } from './ballistics.js'; // REQ-013: mortar-round launch solve (pure module)
+import { solveLaunch, samplePath } from './ballistics.js'; // REQ-013: mortar-round launch solve (pure module)
+import { TrajHint, DOTS as HINT_DOTS } from './traj_hint.js'; // REQ-013: the dotted trajectory hint
 import { LEVELS, levelById } from './levels.js';
 import { CARD_POOL, computeStats } from './cards.js';
 import { cardArt, cardChip } from './card_face.js';
@@ -103,6 +104,7 @@ export class RoundsGame extends Node3D {
     this.pool = this.tree.getNodesInGroup('bullet');
     this.vfx = this.tree.getNodesInGroup('vfx')[0] ?? null; // pooled combat FX — cosmetic, local per tab
     this.juice = this.tree.getNodesInGroup('juice')[0] ?? null; // round-start pulses + sudden-death rim (§E) — cosmetic, local per tab
+    this.hint = this.tree.getNodesInGroup('hint')[0] ?? null; // REQ-013 trajectory hint — cosmetic, local per tab
     this.camNode = this.tree.getNodesInGroup('camera')[0] ?? null;
     // shield bubbles: one translucent shell per member, shown whenever that member's block is live.
     // Purely display — authority truth (blockUntil) and the client mirror (snapshot bl bit) both feed
@@ -118,6 +120,7 @@ export class RoundsGame extends Node3D {
       feed: 0, // POLISH-PLAN §E: kill-feed lines this tab has rendered (gate hook — DOM entries expire)
       arcShots: 0, arcRise: 0, // REQ-013 gate hooks: ballistic rounds fired + the highest arc rise
       // above a muzzle (authority-only facts; e2e asserts both after a fight leg)
+      hintDots: 0, // REQ-013 gate hook: trajectory-hint dots currently rendered on THIS tab (e2e)
       spect: null, pickAckOk: 0, pickAckNo: 0, rigsBuilt: 0, rigsFailed: 0, rigsLastError: null, talkers: {}, cos: {}, chars: {}, bucks: 0, warpMax: 0, interpMax: 0, roundStartResets: 0, movedPath: {}, sandbox: false, dummies: 0, errors: this.errors,
       // REQ-007/008 gates: the draft timer actually started at the configured time (authority),
       // the mirrored draft time (every tab) and the countdown ticks/GO flashes (every tab)
@@ -283,9 +286,39 @@ export class RoundsGame extends Node3D {
       }
       if (this.role === 'authority') this._tickAuthority(dt);
       else if (this.role === 'client') this._tickClient(dt);
+      this._updateHint(); // REQ-013: the dotted trajectory hint — per frame, local per tab
     } catch (e) {
       if (this.errors.length < 8) this.errors.push(`tick: ${e?.message ?? e}`);
     }
+  }
+
+  /**
+   * REQ-013 trajectory hint (piece 3): the local player's own aiming aid — a dotted arc showing
+   * the FIRST THIRD of the mortar path to the current aim point. Purely local per tab (invariant
+   * 5): every screen solves and draws its own hint from its own cursor/stick/bot aim state,
+   * exactly like the reticle — zero wire. The solve uses the local weapon's current speed (the
+   * authority has live stats; clients compute from their mirrored cards), so speed cards reshape
+   * the hint for free. Hidden whenever there's nothing to hint: not in the round phase, dead,
+   * spectating, no resolved aim point, or out of solve range (the shot would fly straight).
+   */
+  _updateHint() {
+    const hint = this.hint;
+    if (!hint) return;
+    const id = this.youId ?? 0; // the authority is member 0 and has no youId
+    const m = this.pstate.get(id);
+    const ap = this._localAim ?? null;
+    if (!m || !m.alive || m.spect || this.phase !== 'round'
+      || !Array.isArray(ap) || ap.length !== 3) {
+      hint.hide();
+      this.diag.hintDots = 0;
+      return;
+    }
+    const w = m.stats?.w ?? computeStats(m.cards ?? []).w;
+    const sol = solveLaunch(m.x, m.y + GUN_Y, m.z, ap[0], ap[1], ap[2], w.speed, BULLET_GRAV);
+    if (!sol) { hint.hide(); this.diag.hintDots = 0; return; }
+    hint.setPath(samplePath(m.x, m.y + GUN_Y, m.z, sol.vx, sol.vy, sol.vz,
+      BULLET_GRAV, sol.t / 3, HINT_DOTS));
+    this.diag.hintDots = HINT_DOTS;
   }
 
   /** Swap the live arena: physics bindings + scene visibility, both from the shared level data —
@@ -811,6 +844,9 @@ export class RoundsGame extends Node3D {
           // tick — the bubble is edge-triggered, so each evaluate arms ONE activation
           if (window.__forceBlock) { block = true; window.__forceBlock = false; }
         }
+        // REQ-013: the hint reads the shot's OWN aim point (bot or human, cursor or stick) —
+        // stashed here so _updateHint (per frame) always solves the arc the next shot would fly.
+        this._localAim = aimPt;
       } else {
         const li = this.host.room.members.get(id)?.lastInput;
         move = moveVector(li?.move);
@@ -2061,6 +2097,9 @@ export class RoundsGame extends Node3D {
       if (window.__forceBlock) { block = true; window.__forceBlock = false; this._fbHold = 0.25; }
       else if ((this._fbHold ?? 0) > 0) { block = true; this._fbHold -= 1 / INPUT_HZ; }
     }
+    // REQ-013: stash the resolved aim point for the per-frame hint (null outside the round phase —
+    // dead/spectating/no-cursor all hide the hint through _updateHint's own guards)
+    this._localAim = aimP;
     // the bot drafts like everyone else: first offered card, deduplicated by a fresh request id
     if (this._auto && this.myOffers.length > 0 && !this._botPicked) {
       this._botPicked = true;

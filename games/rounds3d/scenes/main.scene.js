@@ -5,6 +5,7 @@ import { SceneGun } from '../scripts/scene_gun.js';
 import { RoundsGame } from '../scripts/rounds_game.js';
 import { Decor } from '../scripts/decor.js';
 import { RoundJuice } from '../scripts/round_juice.js';
+import { TrajHint } from '../scripts/traj_hint.js';
 import { Vfx } from '../vendor/features/vfx/index.js'; // upstream plugin — lifted from this game's rig
 import { LEVELS } from '../scripts/levels.js';
 // SPAWNS is a live binding now (the arena can swap mid-session) — the rig pool pre-places on the
@@ -91,6 +92,7 @@ export default node(Node3D, { name: 'Main' }, [
   node(Decor, { name: 'Decor' }),
   node(Vfx, { name: 'Vfx', groups: ['vfx'] }),
   node(RoundJuice, { name: 'Juice', groups: ['juice'] }),
+  node(TrajHint, { name: 'Hint', groups: ['hint'] }), // REQ-013: the dotted first-third arc — local per tab
 
   node(RoundsGame, { name: 'Game' }),
 
