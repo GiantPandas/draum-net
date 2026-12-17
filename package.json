@@ -16,6 +16,6 @@
     "test:e2e:rounds": "node engine/node_modules/tsx/dist/cli.mjs scripts/e2e-rounds.mjs",
     "test:e2e:voice": "node engine/node_modules/tsx/dist/cli.mjs scripts/e2e-voice.mjs",
     "test:load": "node engine/node_modules/tsx/dist/cli.mjs scripts/e2e-load.mjs",
-    "check": "node packages/cli/check.mjs"
+    "check": "node packages/cli/check.mjs && node scripts/check-staleness.mjs"
   }
 }
