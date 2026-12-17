@@ -6,6 +6,11 @@ import { LEVELS, levelById } from './levels.js';
 
 export const SPEED = 8;        // units per second ground speed; the authority integrates everyone
 export const GRAV = -25;       // m/s², negative is down (engine-style sign)
+export const BULLET_GRAV = 25; // REQ-013: mortar-round drop, DOWNWARD MAGNITUDE convention (the
+                               // solver + samplePath take magnitudes so signs never mix; player
+                               // gravity above stays signed). Same magnitude as the island's pull —
+                               // the arcs and the jumps live in one gravity. Tuning knob: raise
+                               // for higher lobs, lower for flatter rounds.
 export const JUMP_V = 9.5;     // jump launch velocity; apex ≈ 1.8u, airtime ≈ 0.76s — clears the 4u gaps
 export const PLAYER_R = 0.4;   // player collision radius
 export const PLAYER_H = 1.6;   // player capsule height (feet to head)

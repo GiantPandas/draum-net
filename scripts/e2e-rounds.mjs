@@ -86,6 +86,7 @@ const readDiag = () => {
     caught: d.caught ?? 0, blocks: d.blocks ?? 0, reloads: d.reloads ?? 0, lastJoinPhase: d.lastJoinPhase ?? null,
     wn: d.wn ?? null, of: d.of ?? null, lv: d.lv ?? null, dft: d.dft ?? null, draftStartT: d.draftStartT ?? null,
     countTicks: d.countTicks ?? 0, countGo: d.countGo ?? 0, feed: d.feed ?? 0,
+    arcShots: d.arcShots ?? 0, arcRise: d.arcRise ?? 0, // REQ-013 gate hooks (authority-only)
     movedFrom: d.movedFrom, positions: d.positions ?? null, spect: d.spect, talkers: d.talkers, cos: d.cos, bucks: d.bucks,
     warpMax: d.warpMax, interpMax: d.interpMax ?? 0, roundStartResets: d.roundStartResets ?? 0, movedPath: d.movedPath ?? {},
     sandbox: d.sandbox === true, dummies: d.dummies ?? 0,
@@ -444,6 +445,11 @@ try {
     [`the round ended in a kill/draft (kills=${a.kills})`, killedOk && a.kills >= 1],
     // §E: every kill feeds the kill list (the counter, not the DOM — entries expire after 4.5s)
     [`kill feed rendered the kill (feed=${a.feed})`, a.feed >= 1],
+    // REQ-013: mortar rounds are live — aimed shots solve a ballistic arc (wiring proof), and the
+    // fight's longest round visibly rises above its muzzle (arc proof; the math itself is pinned
+    // deterministically in tests/ballistics.test.mjs — this is the sim-level sanity net)
+    [`ballistic solves are firing (arcShots=${a.arcShots})`, a.arcShots >= 1],
+    [`mortar arcs visibly rise (arcRise=${(a.arcRise ?? 0).toFixed(2)}u)`, a.arcRise > 0.2],
     [`card picks applied to builds (${JSON.stringify(a.builds)})`, Object.values(a.builds).some((x) => x.length > 0)],
     [`loop closed: round ${closed.roundN} is running after the draft`, closed.phase === 'round' && closed.roundN >= 2],
     [`third peer got a welcome baseline (${c.seesBaseline} players before him)`, c.seesBaseline >= 2],

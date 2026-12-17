@@ -4,12 +4,13 @@ import { game } from '../game.js';
 import { hostGame, joinGame, moveVector, setNetConfig } from '../vendor/net/index.js';
 import { attachVoice } from '../vendor/features/voice/index.js';
 import {
-  SPEED, GRAV, JUMP_V, PLAYER_R, PLAYER_H, GUN_Y, AIM_PLANE_Y, KILL_Y, HP, WEAPON,
+  SPEED, GRAV, BULLET_GRAV, JUMP_V, PLAYER_R, PLAYER_H, GUN_Y, AIM_PLANE_Y, KILL_Y, HP, WEAPON,
   ROUND_TIME, WINS_NEEDED, OFFERS_DEFAULT, INTRO_TIME, END_TIME, DRAFT_TIME, MATCH_RESET, SUDDEN_DPS, SOLO_WAIT,
   POISON_DPS, POISON_TIME, EXPLODE_R, HOMING_TIME, HOMING_TURN, BLOCK, angleDelta,
   SNAP_HZ, INPUT_HZ, MAX_BULLETS, CAM_DIST, CAM_HEIGHT, CAM_SPEED, SPAWNS, slotColor, onIsland, resolveSolids, pillarNormal, setActiveLevel,
   snapGround, padAt, PAD_V, PAD_CD, DECKS,
 } from './level.js';
+import { solveLaunch } from './ballistics.js'; // REQ-013: mortar-round launch solve (pure module)
 import { LEVELS, levelById } from './levels.js';
 import { CARD_POOL, computeStats } from './cards.js';
 import { cardArt, cardChip } from './card_face.js';
@@ -115,6 +116,8 @@ export class RoundsGame extends Node3D {
       phase: 'menu', roundN: 0, wins: {}, hp: {}, builds: {}, kills: 0,
       bulletsFired: 0, maxBulletsSeen: 0, seesBaseline: 0, movedFrom: null, positions: null, caught: 0, blocks: 0, reloads: 0, lastJoinPhase: null, wn: null, of: null, lv: null,
       feed: 0, // POLISH-PLAN §E: kill-feed lines this tab has rendered (gate hook — DOM entries expire)
+      arcShots: 0, arcRise: 0, // REQ-013 gate hooks: ballistic rounds fired + the highest arc rise
+      // above a muzzle (authority-only facts; e2e asserts both after a fight leg)
       spect: null, pickAckOk: 0, pickAckNo: 0, rigsBuilt: 0, rigsFailed: 0, rigsLastError: null, talkers: {}, cos: {}, chars: {}, bucks: 0, warpMax: 0, interpMax: 0, roundStartResets: 0, movedPath: {}, sandbox: false, dummies: 0, errors: this.errors,
       // REQ-007/008 gates: the draft timer actually started at the configured time (authority),
       // the mirrored draft time (every tab) and the countdown ticks/GO flashes (every tab)
@@ -998,6 +1001,17 @@ export class RoundsGame extends Node3D {
     const mag = Math.max(1, Math.floor(w.mag ?? WEAPON.mag));
     const dmg = w.dmg * (p.deadeye ? 1 + p.deadeye * (1 - Math.min(m.ammo, mag) / mag) : 1);
     const base = Math.atan2(aim[0], aim[1]);
+    // REQ-013 ballistic core: solve the volley's mortar arc ONCE (from the body center) so the
+    // parabola passes through the aim point — note #5's "fires AT the cursor" upgraded from a
+    // pitch clamp to a landed-on guarantee. Each pellet's velocity is then rotated about Y by its
+    // spread (rotation preserves |v| = w.speed, so the fan survives and arcs don't cheat speed).
+    // Out of solve range (or hip fire, no aim point): the old straight pitch takes over; hip fire
+    // flies flat and simply drops under BULLET_GRAV in flight.
+    let sol = null;
+    if (aimPt) {
+      sol = solveLaunch(m.x, m.y + GUN_Y, m.z, aimPt[0], aimPt[1], aimPt[2], w.speed, BULLET_GRAV);
+      if (sol) this.diag.arcShots += 1; // gate hook: the ballistic path is live
+    }
     for (let i = 0; i < w.count; i++) {
       const off = w.count > 1 ? w.spread * (i / (w.count - 1) - 0.5) * 2 : 0;
       const ang = base + off;
@@ -1005,30 +1019,41 @@ export class RoundsGame extends Node3D {
       const ox = m.x + dir[0] * 0.6;
       const oy = m.y + GUN_Y;
       const oz = m.z + dir[1] * 0.6;
-      // pitch: an aim point under the cursor fires AT it (author report — flat rounds sailed over
-      // elevated targets). Total speed stays w.speed; slope clamped so shots never go vertical.
-      let vy = 0;
-      if (aimPt) {
-        const dx = aimPt[0] - ox;
-        const dz = aimPt[2] - oz;
-        const hd = Math.hypot(dx, dz);
-        const dy = Math.min(0.85 * hd, Math.max(-0.85 * hd, aimPt[1] - oy));
-        const len = Math.hypot(hd, dy) || 1;
-        vy = w.speed * (dy / len);
-        // horizontal velocity rescales so the total stays w.speed — 2D `aim` still carries yaw/spread
-        if (hd > 0.001) {
-          const k = hd / len;
-          dir[0] *= k; dir[1] *= k;
+      let vx, vy, vz;
+      if (sol) {
+        const c = Math.cos(off), s = Math.sin(off);
+        vx = sol.vx * c - sol.vz * s;
+        vz = sol.vx * s + sol.vz * c;
+        vy = sol.vy;
+      } else {
+        // pitch: an aim point under the cursor fires AT it (author report — flat rounds sailed over
+        // elevated targets). Total speed stays w.speed; slope clamped so shots never go vertical.
+        vy = 0;
+        vx = dir[0] * w.speed;
+        vz = dir[1] * w.speed;
+        if (aimPt) {
+          const dx = aimPt[0] - ox;
+          const dz = aimPt[2] - oz;
+          const hd = Math.hypot(dx, dz);
+          const dy = Math.min(0.85 * hd, Math.max(-0.85 * hd, aimPt[1] - oy));
+          const len = Math.hypot(hd, dy) || 1;
+          vy = w.speed * (dy / len);
+          // horizontal velocity rescales so the total stays w.speed — 2D `aim` still carries yaw/spread
+          if (hd > 0.001) {
+            const k = hd / len;
+            vx *= k; vz *= k;
+          }
         }
       }
       this.bullets.push({
         id: this.nextBid++, o: id,
         x: ox, y: oy, z: oz,
-        vx: dir[0] * w.speed, vy, vz: dir[1] * w.speed,
+        vx, vy, vz,
         dmg, r: w.radius, b: w.bounces, kp: w.bounceKeep, kn: w.knock,
         ex: !!w.explosive, hom: !!w.homing, poi: !!w.poison, homT: 0,
         life: w.life, s: w.radius / WEAPON.radius,
         th: R2(dmg / WEAPON.dmg), // threat scalar (damage ÷ base) — drives the visual menace, rides snapshots
+        oy0: sol ? oy : undefined, ry: sol ? oy : undefined, // REQ-013 arc-rise gate tracking (ballistic rounds only)
       });
     }
     this.diag.bulletsFired += w.count;
@@ -1137,7 +1162,13 @@ export class RoundsGame extends Node3D {
         const py = b.y; // deck/ground crossing test needs the pre-step height
         b.x += b.vx * h;
         b.z += b.vz * h;
-        b.y += (b.vy ?? 0) * h;
+        // REQ-013: mortar gravity — vy bleeds downward every substep, so aimed rounds fly arcs and
+        // hip fire simply drops. The existing surface/deck/pillar collision is already arc-aware
+        // (pillar height checks, one-way decks), so landing + bounce physics ride on it.
+        b.vy = (b.vy ?? 0) - BULLET_GRAV * h;
+        b.y += b.vy * h;
+        // gate hook: track the highest point a ballistic round reaches (diag.arcRise, read by e2e)
+        if (b.oy0 !== undefined && b.y > (b.ry ?? -999)) b.ry = b.y;
 
         // homing guidance after a bounce (Target Bounce): steer at the foe nearest the bullet.
         // Speed is re-read per substep (a stale pre-bounce speed would undo the damping) and the
@@ -1182,9 +1213,13 @@ export class RoundsGame extends Node3D {
           }
         }
 
-        // surface collision for pitched rounds: the deck top it crosses downward, or the island/satellite
-        // floor below it — pop like any other impact (flat rounds never reach y=0, so this only arms
-        // when aiming down from a deck; decks are one-way, rising rounds pass through)
+        // REQ-013 gate fold: the highest rise any ballistic round reached (e2e reads diag.arcRise)
+        if (b.oy0 !== undefined) this.diag.arcRise = Math.max(this.diag.arcRise ?? 0, (b.ry ?? b.y) - b.oy0);
+
+        // surface collision: the deck top it crosses downward, or the island/satellite floor below
+        // it — pop like any other impact. REQ-013: with mortar gravity every round eventually
+        // descends, so this is the landing mechanism for aimed shots; ascending rounds still pass
+        // through one-way decks (py >= h gate below), and flat hip-fire rounds simply drop into it.
         if ((b.vy ?? 0) < 0) {
           for (const dk of DECKS) {
             if (py >= dk.h && b.y <= dk.h && Math.abs(b.x - dk.x) <= dk.hw + b.r && Math.abs(b.z - dk.z) <= dk.hd + b.r) {
