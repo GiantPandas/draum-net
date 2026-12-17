@@ -45,10 +45,10 @@ export const SUDDEN_DPS = 6;     // chip damage per second to every fighter once
 export const POISON_DPS = 2;     // 2/s for POISON_TIME s = 8 damage
 export const POISON_TIME = 4;
 
-// Explosive splash and post-bounce homing.
+// Explosive splash. (The old post-bounce homing constants — HOMING_TIME/HOMING_TURN — are gone
+// with REQ-013's rework: homing rounds no longer steer continuously, they re-solve a trajectory at
+// the nearest foe on each bounce, so there is no guidance window or turn rate to tune.)
 export const EXPLODE_R = 3.0;
-export const HOMING_TIME = 2.0;  // seconds of guidance after a bounce
-export const HOMING_TURN = 9.0;  // rad/s at base bullet speed, scaled by speed — turning radius ≈ 3u for every bullet card
 
 // Block bubble (Rounds2d.md §1's defensive ability). A press spends a banked charge: an
 // omnidirectional bubble lives a split second around the blocker, and every round inside it is

@@ -6,7 +6,7 @@ import { attachVoice } from '../vendor/features/voice/index.js';
 import {
   SPEED, GRAV, BULLET_GRAV, JUMP_V, PLAYER_R, PLAYER_H, GUN_Y, AIM_PLANE_Y, KILL_Y, HP, WEAPON,
   ROUND_TIME, WINS_NEEDED, OFFERS_DEFAULT, INTRO_TIME, END_TIME, DRAFT_TIME, MATCH_RESET, SUDDEN_DPS, SOLO_WAIT,
-  POISON_DPS, POISON_TIME, EXPLODE_R, HOMING_TIME, HOMING_TURN, BLOCK, angleDelta,
+  POISON_DPS, POISON_TIME, EXPLODE_R, BLOCK,
   SNAP_HZ, INPUT_HZ, MAX_BULLETS, CAM_DIST, CAM_HEIGHT, CAM_SPEED, SPAWNS, slotColor, onIsland, resolveSolids, pillarNormal, setActiveLevel,
   snapGround, padAt, PAD_V, PAD_CD, DECKS,
 } from './level.js';
@@ -1050,7 +1050,7 @@ export class RoundsGame extends Node3D {
         x: ox, y: oy, z: oz,
         vx, vy, vz,
         dmg, r: w.radius, b: w.bounces, kp: w.bounceKeep, kn: w.knock,
-        ex: !!w.explosive, hom: !!w.homing, poi: !!w.poison, homT: 0,
+        ex: !!w.explosive, hom: !!w.homing, poi: !!w.poison,
         life: w.life, s: w.radius / WEAPON.radius,
         th: R2(dmg / WEAPON.dmg), // threat scalar (damage ÷ base) — drives the visual menace, rides snapshots
         oy0: sol ? oy : undefined, ry: sol ? oy : undefined, // REQ-013 arc-rise gate tracking (ballistic rounds only)
@@ -1119,11 +1119,22 @@ export class RoundsGame extends Node3D {
     b.x = blocker.x + (thd > 0.001 ? (tx / thd) * 0.6 : 0);
     b.y = blocker.y + GUN_Y;
     b.z = blocker.z + (thd > 0.001 ? (tz / thd) * 0.6 : 0);
-    const hk = spd * (thd / tlen);
-    b.vx = (thd > 0.001 ? (tx / thd) * hk : dir[0] * spd);
-    b.vy = spd * (tdy / tlen);
-    b.vz = (thd > 0.001 ? (tz / thd) * hk : dir[1] * spd);
-    b.homT = b.hom ? HOMING_TIME : 0; // bounced-parry rounds re-home like any Target Bounce round
+    // REQ-013: the relaunch flies the same mortar arc as any aimed shot — solve a low arc through
+    // the attacker's chest at the round's current speed (the catch never re-stats, it re-aims);
+    // out of solve range the old pitched relaunch takes over. No foe: keep the incoming direction.
+    const psol = (foe && foe.alive && !foe.spect)
+      ? solveLaunch(b.x, b.y, b.z, foe.x, foe.y + GUN_Y * 0.8, foe.z, spd, BULLET_GRAV)
+      : null;
+    if (psol) {
+      b.vx = psol.vx; b.vy = psol.vy; b.vz = psol.vz;
+    } else {
+      const hk = spd * (thd / tlen);
+      b.vx = (thd > 0.001 ? (tx / thd) * hk : dir[0] * spd);
+      b.vy = spd * (tdy / tlen);
+      b.vz = (thd > 0.001 ? (tz / thd) * hk : dir[1] * spd);
+    }
+    // (homT is gone — REQ-013: bounced-parry rounds re-target at bounce moments like any
+    //  Target Bounce round, via the bounce-triggered _retargetHoming)
     b.life = w.life;                  // a fresh lease: rallies can run long
     b.dmg *= (blocker.stats.p.parryDmg ?? 1); // Vengeance: your round comes back harder than it left
     b.th = R2(b.dmg / WEAPON.dmg);           // …and the look follows: a vengeance return reads heavier mid-air
@@ -1170,24 +1181,9 @@ export class RoundsGame extends Node3D {
         // gate hook: track the highest point a ballistic round reaches (diag.arcRise, read by e2e)
         if (b.oy0 !== undefined && b.y > (b.ry ?? -999)) b.ry = b.y;
 
-        // homing guidance after a bounce (Target Bounce): steer at the foe nearest the bullet.
-        // Speed is re-read per substep (a stale pre-bounce speed would undo the damping) and the
-        // turn rate scales with it, so the turning radius — not the wobble — stays constant across
-        // bullet-speed cards.
-        if (b.homT > 0) {
-          b.homT -= h;
-          const tgt = this._nearestFoe(b.o, b.x, b.z);
-          if (tgt) {
-            const want = Math.atan2(tgt.x - b.x, tgt.z - b.z);
-            const cur = Math.atan2(b.vx, b.vz);
-            const d = angleDelta(cur, want);
-            const sp = Math.hypot(b.vx, b.vz);
-            const om = HOMING_TURN * (sp / WEAPON.speed);
-            const ang = cur + Math.max(-om * h, Math.min(om * h, d));
-            b.vx = Math.sin(ang) * sp;
-            b.vz = Math.cos(ang) * sp;
-          }
-        }
+        // REQ-013 homing rework: the old continuous steering window (homT) is GONE — "homing was
+        // crazy over powered anyway" (author). Rounds now re-target only at bounce moments (see
+        // the pillar-bounce block below → _retargetHoming), so movers can dodge between bounces.
 
         // pillar collision: bounce, explode, or die — the flight's own height decides whether
         // the box is in the way (shots lobbed over a short pillar pass; BUG-006 prep)
@@ -1204,7 +1200,9 @@ export class RoundsGame extends Node3D {
             else b.vz = -b.vz;
             b.vx *= b.kp;
             b.vz *= b.kp;
-            if (b.hom) b.homT = HOMING_TIME;
+            // REQ-013: bounce-triggered re-target (replaces the old homT steering window) — the
+            // round re-solves a fresh arc at the nearest living foe, no leading (dodgeable).
+            if (b.hom) this._retargetHoming(b);
             this._bulletChips(b); // a ricochet sparks off the surface — bounces stop being silent
           } else {
             this._bulletChips(b, true); // no bounce left: pop where the round dies instead of vanishing into the pillar
@@ -1310,6 +1308,22 @@ export class RoundsGame extends Node3D {
       }
     }
     return best;
+  }
+
+  /**
+   * REQ-013 homing rework (author: "homing was crazy over powered anyway" → "less heatseeking and
+   * more retarget trajectory to nearest player on bounce"): called at every bounce. Solves a fresh
+   * low arc from the bounce point at the nearest living foe's chest using the round's CURRENT total
+   * speed (bounce damping included), with NO leading — the foe can sidestep the second arc, which
+   * is the dodge window the old continuous steering never gave. No foe in range / out of solve
+   * range: the reflected velocity carries on and the round flies its remaining arc untouched.
+   */
+  _retargetHoming(b) {
+    const tgt = this._nearestFoe(b.o, b.x, b.z);
+    if (!tgt) return;
+    const sp = Math.hypot(b.vx, b.vy ?? 0, b.vz);
+    const sol = solveLaunch(b.x, b.y, b.z, tgt.x, tgt.y + GUN_Y * 0.8, tgt.z, sp, BULLET_GRAV);
+    if (sol) { b.vx = sol.vx; b.vy = sol.vy; b.vz = sol.vz; }
   }
 
   _hitPlayer(b, fid) {
