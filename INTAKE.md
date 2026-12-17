@@ -109,6 +109,34 @@ red gate; `declined` entries are answers, not silences — the filing session re
   while `engine/dist/lib/engine-*.js` has it, or diff the two lib chunk sets.
 - STATUS: open
 
+### BUG-004 | Orphan 3-byte noodle.params.json — untracked in the engine clone, referenced by nothing
+- date: 2026-12-16
+- from: Hermes survey session (portfolio survey + draum-net health pass, 2026-12-16)
+- type: bug
+- detail: `games/rounds3d/assets/noodle.params.json` exists untracked in the draum-net clone only:
+  3 bytes, referenced by no script, scene, playtest or doc (`grep -r noodle.params` is empty), and
+  absent from origin/main and from the RaverRounds3D clone (which tracks `noodle.asset.js` +
+  `noodle.feedback.md` but no params file). Likely an accidental artifact of the noodle character
+  work (`2addc12` era) — the noodle playtest builds from `noodle.asset.js` alone. Either the params
+  belong in the repo (commit + reference them) or the file is clutter (delete). Left in place by the
+  filing session — it could be someone's WIP.
+- repro: `git status --short` in the draum-net clone shows `?? games/rounds3d/assets/noodle.params.json`;
+  `git cat-file -e origin/main:games/rounds3d/assets/noodle.params.json` fails; no references in
+  `games/rounds3d/**`.
+- STATUS: open
+
+### REQ-002 | rounds_game.js (~104 KB) — split candidate, speculative / low priority
+- date: 2026-12-16
+- from: Hermes survey session (draum-net health pass)
+- type: feature
+- detail: `games/rounds3d/scripts/rounds_game.js` is ~104 KB — the whole match/round/card-draft/arena
+  flow in one file. Nothing is broken; this is a maintainability note from a survey, not a defect
+  report. If the game session agrees it pays for itself, candidate seams: round flow, card draft,
+  arena glue, HUD wiring. **Speculative — decline guilt-free** if the file works and the game
+  session prefers it whole; this ticket exists so the note is on the record, not because action is
+  owed.
+- STATUS: open
+
 ---
 
 ## Session log (progress handoff)
