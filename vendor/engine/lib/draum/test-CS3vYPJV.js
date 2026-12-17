@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { H as texturesLoaded, I as MeshInstance3D, J as CharacterBody3D, Q as RigidBody3D, St as locate, Y as CollisionObject3D, _ as Asset, at as isKeyCode, bt as io, c as timeline, d as stageIds, dt as isBuiltin, h as MultiMesh3D, ht as propNames, l as clickEntries, m as ScreenEffect, mt as pathOf, n as getEngine, nt as ScriptedInput, ot as Node3D, rt as KEY_CODE_EXAMPLES, ut as fieldsOf, xt as natives } from "./engine-HVn3T0hV.js";
+import { H as texturesLoaded, I as MeshInstance3D, J as CharacterBody3D, Q as RigidBody3D, St as locate, Y as CollisionObject3D, _ as Asset, at as isKeyCode, bt as io, c as timeline, d as stageIds, dt as isBuiltin, h as MultiMesh3D, ht as propNames, l as clickEntries, m as ScreenEffect, mt as pathOf, n as getEngine, nt as ScriptedInput, ot as Node3D, rt as KEY_CODE_EXAMPLES, ut as fieldsOf, xt as natives } from "./engine-DQ8dUvIe.js";
 // src/engine/inspect.ts
 /** Reading a running game as plain data: for traces, run summaries and the dev page's inspector. */
 function r(n) {
@@ -725,15 +725,15 @@ var TestContext = class {
 		this.halt();
 		return new Expect(value);
 	}
-	/** Saves a screenshot of now (under the CLI), and returns its path. */
-	shot(label = `t${this.time.toFixed(2)}`) {
-		return this.moving(() => this.shotNow(label));
+	/** Saves a screenshot of now (under the CLI), and returns its path. With `{ hideHud }`, the HUD overlays are left out — a clean 3D frame. */
+	shot(label = `t${this.time.toFixed(2)}`, opts = {}) {
+		return this.moving(() => this.shotNow(label, opts.hideHud ?? false));
 	}
-	async shotNow(label) {
+	async shotNow(label, hideHud) {
 		await texturesLoaded();
 		this.engine.render();
 		if (!window.__draumShot) return null;
-		const p = await window.__draumShot(label);
+		const p = await window.__draumShot(label, hideHud);
 		this.shots.push(p);
 		return p;
 	}

@@ -5819,6 +5819,9 @@ function firstCamera(tree, skip) {
 var AIM_KEYS = ["target", "direction"];
 var _pos$1 = new THREE.Vector3();
 var _dir = new THREE.Vector3();
+/** Scratch for shadowAutoRange's per-frame bounds measure (see shadowBounds). */
+var _bounds = new THREE.Box3();
+var _sphere = new THREE.Sphere();
 /**
 * `v` as an aim, checked: [x, y, z], { x, y, z } or a THREE.Vector3 of finite numbers, or null. { x, y, z } becomes the
 * Vector3 vec3 makes of it; an array or a Vector3 is kept as it is given (a light aimed at a node's position follows
@@ -5890,16 +5893,50 @@ function cameraFocus(cam, out) {
 	return out.copy(p).addScaledVector(dir, 12);
 }
 /**
+* The bounds of what actually lands in a shadow map: the visible meshes that cast or receive shadows. Hidden props
+* (pooled bullets parked below the map, inactive arena levels) and scenery that casts nothing (cloud drifts) are left
+* out — invisible subtrees are skipped whole — so the box fits the play space instead of every object in the scene.
+* Measuring everything would let one stray parked mesh or a distant cloud ring inflate the frustum and cost the
+* arena its shadow resolution. World space; `out` is filled and returned.
+*/
+function shadowBounds(scene, out) {
+	out.makeEmpty();
+	const b = new THREE.Box3();
+	scene.updateWorldMatrix(true, true);
+	const visit = (o) => {
+		if (!o.visible) return;
+		const mesh = o;
+		if (mesh.isMesh && mesh.geometry && (mesh.castShadow || mesh.receiveShadow)) {
+			if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+			if (mesh.geometry.boundingBox) {
+				b.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
+				out.union(b);
+			}
+		}
+		for (const c of o.children) visit(c);
+	};
+	visit(scene);
+	return out;
+}
+/**
 * Sunlight from the node's −Z (rotate the node to aim it), or toward `target` (a world point, seen from the node's
 * position), or along `direction` (a world direction). It casts shadows unless `shadows: false`; they cover
-* `shadowRange` metres around what the camera looks at, and follow it. Each shadow-casting light draws the scene
-* again into its shadow map, so a fill light usually wants `shadows: false`.
+* `shadowRange` metres around what the camera looks at, and follow it — or, with `shadowAutoRange`, cover the
+* whole scene. Each shadow-casting light draws the scene again into its shadow map, so a fill light usually wants
+* `shadows: false`.
 */
 var DirectionalLight3D = class extends Node3D {
 	color = "#ffffff";
 	energy = 2.5;
 	shadows = true;
 	shadowRange = 20;
+	/**
+	* Size and centre the shadow box on the scene's own bounds instead of a fixed `shadowRange` around the camera's
+	* focus. The camera-focus box (the default) drifts off a big arena as the camera orbits, so its far half loses
+	* shadows; this fits the box to what is actually in the scene, so the whole of it stays shadowed from any angle.
+	* One flag instead of a hand-guessed range. Recomputed when nodes enter or leave, not every frame.
+	*/
+	shadowAutoRange = false;
 	/** @internal */
 	_target = null;
 	/** @internal */
@@ -5942,10 +5979,30 @@ var DirectionalLight3D = class extends Node3D {
 		l.intensity = this.energy;
 		l.castShadow = this.shadows;
 		const dir = shineDirection(this, _dir);
+		const cam = l.shadow.camera;
+		if (this.shadowAutoRange) {
+			const s = shadowBounds(this.tree.scene, _bounds).getBoundingSphere(_sphere);
+			if (Number.isFinite(s.radius) && s.radius > 0) {
+				const r = s.radius * 1.1 + 2;
+				const back = s.radius + 60;
+				l.target.position.copy(s.center);
+				l.position.copy(s.center).addScaledVector(dir, -back);
+				if (cam.right !== r) {
+					cam.left = -r;
+					cam.right = r;
+					cam.top = r;
+					cam.bottom = -r;
+					cam.near = 1;
+					cam.far = 2 * s.radius + 150;
+					cam.updateProjectionMatrix();
+				}
+				l.target.updateMatrixWorld();
+				return;
+			}
+		}
 		const focus = cameraFocus(gameCameras.get(this.tree) ?? null, new THREE.Vector3());
 		l.target.position.copy(focus);
 		l.position.copy(focus).addScaledVector(dir, -60);
-		const cam = l.shadow.camera;
 		const r = this.shadowRange;
 		if (cam.right !== r) {
 			cam.left = -r;
