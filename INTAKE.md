@@ -322,9 +322,11 @@ red gate; `declined` entries are answers, not silences — the filing session re
   (symmetric NAT) add latency no client-side tuning removes.
 - repro: n/a — tuning request from the author's playtest feel; the numbers above are the state
   before/after.
-- STATUS: landed c2feedc — part 1 `90dbde5` (30 Hz / 50 ms, unit 110/110 + e2e green, bullet warp
-  1.31→0.88 u/hop); part 2 `c2feedc` (INPUT_HZ 60, unit + e2e green). Headroom beyond this is
-  scoped in REQ-010 (prediction) — the structural fix.
+- STATUS: landed 32e1f85 — part 1 `90dbde5` (30 Hz / 50 ms; bullet warp 1.31→0.88 u/hop);
+  part 2 `c2feedc` (INPUT_HZ 60 — its "e2e green" was a truncated-grep misread; the block leg
+  was deterministically red under it, fixed in part 3); part 3 `32e1f85` (SNAP_HZ 60 / 33 ms
+  buffer + hold-window block hook; unit 110/110, check clean, e2e 43/43 with blocks=1).
+  Headroom beyond this is scoped in REQ-010 (prediction) — the structural fix.
 
 ### REQ-010 | Client-side prediction for the local player — the structural fix for action feel
 - date: 2026-12-17
@@ -345,6 +347,14 @@ red gate; `declined` entries are answers, not silences — the filing session re
   snapshot corrects — hit decisions stay authority-side; (5) e2e proves it: a client tab's local
   actor moves before the first post-input snapshot lands, and converges to the authority position.
   Scope: `player_actor.js` + a shared movement step + `rounds_game.js` snapshot field + e2e.
+- note (2026-12-17, gate run): INPUT_HZ 60 exposed a fold property of the net layer — room.js keeps one
+  `lastInput` per member (latest-wins), so inputs arriving faster than the authority's tick get folded.
+  Real presses (50 ms+ = 3+ sends) survive a 60 fps authority, but sub-33 ms taps can be lost if the
+  authority hitches below the input rate. The e2e block leg now HOLDS its press across sends for this
+  reason (the single-pulse harness was deterministic-red at 60 Hz input: blocks=0, twice). Candidate fix
+  if the author wants block/jump drop-proof on slow hosts: authority-side edge latch ("any
+  block/jump=true since the last processed tick counts as a rising edge") — a semantics change, so it
+  gets its own gate, not a piggyback on prediction.
 - STATUS: open
 
 ---
