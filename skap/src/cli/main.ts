@@ -1,5 +1,5 @@
 import { Command, InvalidArgumentError, Option } from "commander";
-import { existsSync, readFileSync, statSync, writeFileSync, appendFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync, appendFileSync } from "node:fs";
 import path from "node:path";
 import { readNotes, updateNote } from "../node/files.js";
 import { writeImport, type GlbInfo } from "../node/import-glb.js";
@@ -314,44 +314,69 @@ program
   });
 
 program
-  .command("import <glb>")
-  .description("import a rigged .glb as a skap asset: copies it beside a generated <name>.asset.js and <name>.clips.js holding its keyframed clips")
-  .option("--out <folder>", "where to write the asset (default: the GLB's folder)")
-  .option("--name <name>", "asset name (default: the file's name); the file stem is its slug")
+  .command("import <glb-or-folder>")
+  .description("import rigged .glb files as skap assets: each gets a generated <name>.asset.js and <name>.clips.js beside it (a folder imports every .glb in it, in place)")
+  .option("--out <folder>", "where to write the asset (single file only; default: the GLB's folder)")
+  .option("--name <name>", "asset name (single file only; default: the file's name), the file stem is its slug")
   .option("--type <type>", "asset type (character, prop, vehicle, …)", "character")
-  .action((glb: string, o) => {
-    const src = path.resolve(glb);
-    if (!existsSync(src) || !statSync(src).isFile()) {
-      console.error(`error: no file ${glb}`);
+  .action((arg: string, o) => {
+    const src = path.resolve(arg);
+    if (!existsSync(src)) {
+      console.error(`error: no file or folder ${arg}`);
       process.exit(2);
     }
-    if (!/\.glb$/i.test(src)) {
-      console.error("error: import takes a .glb file");
+    const isDir = statSync(src).isDirectory();
+    if (isDir && (o.name || o.out)) {
+      console.error("error: --name and --out are for a single file; a folder imports every .glb in it, in place");
       process.exit(2);
     }
-    try {
-      const stem =
-        (o.name ?? path.basename(src, path.extname(src)))
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, "-")
-          .replace(/^-+|-+$/g, "") || "imported";
-      const displayName = o.name ?? (stem[0].toUpperCase() + stem.slice(1));
-      const outDir = o.out ? path.resolve(o.out) : path.dirname(src);
-      const { info, files } = writeImport(src, outDir, displayName, stem, o.type);
-      const looping = info.clips.filter((c) => c.loop).length;
-      console.log(
-        `${displayName}: ${info.triangles} tris, ${info.materials} materials, ${info.textures} textures, ${info.skins} skin(s), ` +
-          `${info.clips.length} clip(s)${looping ? ` (${looping} looping)` : ""}`,
-      );
-      for (const w of info.warnings.slice(0, 8)) console.log(`warning: ${w}`);
-      if (info.warnings.length > 8) console.log(`warning: … and ${info.warnings.length - 8} more`);
-      console.log(`wrote ${files.map((f) => shown(f)).join(", ")}`);
-      console.log(`next: skap check ${shown(files[1])}   ·   skap view ${shown(outDir)}`);
-      process.exit(0);
-    } catch (e) {
-      console.error(`error: ${(e as Error).message}`);
+    const files = isDir
+      ? readdirSync(src)
+          .filter((f) => /\.glb$/i.test(f))
+          .sort()
+          .map((f) => path.join(src, f))
+      : [src];
+    if (!files.length) {
+      console.error(`error: no .glb files in ${arg}`);
+      process.exit(2);
+    }
+    if (!isDir && !/\.glb$/i.test(src)) {
+      console.error("error: import takes a .glb file or a folder of them");
+      process.exit(2);
+    }
+    let failed = 0;
+    let lastAsset = "";
+    for (const file of files) {
+      try {
+        const base = isDir ? path.basename(file, path.extname(file)) : (o.name ?? path.basename(file, path.extname(file)));
+        const stemName =
+          base
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-+|-+$/g, "") || "imported";
+        const displayName = stemName[0].toUpperCase() + stemName.slice(1);
+        const outDir = isDir ? path.dirname(file) : o.out ? path.resolve(o.out) : path.dirname(file);
+        const { info, files: written } = writeImport(file, outDir, displayName, stemName, o.type);
+        lastAsset = written[1];
+        const looping = info.clips.filter((c) => c.loop).length;
+        console.log(
+          `${displayName}: ${info.triangles} tris, ${info.materials} materials, ${info.textures} textures, ${info.skins} skin(s), ` +
+            `${info.clips.length} clip(s)${looping ? ` (${looping} looping)` : ""}`,
+        );
+        for (const w of info.warnings.slice(0, 8)) console.log(`warning: ${w}`);
+        if (info.warnings.length > 8) console.log(`warning: … and ${info.warnings.length - 8} more`);
+        console.log(`wrote ${written.map((f) => shown(f)).join(", ")}`);
+      } catch (e) {
+        failed++;
+        console.error(`error: ${file}: ${(e as Error).message}`);
+      }
+    }
+    if (failed) {
+      console.error(`${failed} of ${files.length} failed`);
       process.exit(1);
     }
+    console.log(isDir ? `next: skap check ${shown(src)}   ·   skap view ${shown(src)}` : `next: skap check ${shown(lastAsset)}`);
+    process.exit(0);
   });
 
 await program.parseAsync();
