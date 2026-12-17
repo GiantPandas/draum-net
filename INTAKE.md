@@ -469,12 +469,26 @@ red gate; `declined` entries are answers, not silences — the filing session re
   clip animates. Scope: `rigged_avatar.js` state machine + mixer layering; a gate that proves a
   moving avatar stays in a locomotion state while a one-shot plays (no leg freeze) and that a
   one-shot cancels without stranding `_holdUntil`.
-- STATUS: triaged 2026-12-17 — accepted; the ticket's open question ("plugin first or in-game
-  first — dev's call") is answered: **the in-game version lands FIRST** (faster author feedback,
-  the gate is already specified), then it gets lifted into REQ-012's plugin from the proven code.
-  Queued as the next animation work session. Lane note (2026-12-17, game session): the in-game
-  pass is `games/*` work — claimed by the RaverRounds3D game session per the new lane rule; the
-  REQ-012 plugin lift stays with the draum-net session.
+- STATUS: landed `8afd8e4` — the in-game pass is in: the rigged avatar is a TWO-CHANNEL system.
+  The base channel always resolves locomotion (idle/jog with the speed-scaled rate, jump arc,
+  shield, death, dance, talking) and keeps playing at weight 1; shoot/reload/hit one-shots ride
+  the overlay channel as above-waist-filtered clips with a weight envelope — legs keep cycling
+  through them, one-shots cancel on trigger, and the `_holdUntil`-blocks-the-resolver mechanism
+  is gone (the envelope owns the lifecycle; expiry self-terminates, nothing strands). playShot/
+  playReload un-gated — firing mid-run is the feature now. Pure module `scripts/anim_layers.js`
+  (no three import, unit-lane gated): waist-line track filter, blend math w = a/(1−a) verified
+  against the vendored PropertyMixer, envelope, channel lifecycle, locomotion-only resolver.
+  Gates: unit +11 (filter pinned against the real 84-clip asset; ik_hand_gun survives, every
+  lower-body track stripped; envelope shape; channel expiry/cancel; resolver separation), 129/129;
+  e2e +1 — pad page boots a rigged body (`char=spacechad`), reseats at island centre, holds
+  stick+trigger: base stays `jog_fwd_loop_fit` mid-hold while overlays fire, 3 moving-fire
+  overlays landed, freeze tripwire 0. e2e:rounds 49/49, check clean. REQ-012's plugin lift now
+  has proven code to lift from.
+  Triage history: accepted 2026-12-17 — the ticket's open question ("plugin first or in-game
+  first — dev's call") was answered: the in-game version lands FIRST, then lifted into REQ-012.
+  Lane note (2026-12-17, game session): the in-game pass is `games/*` work — claimed by the
+  RaverRounds3D game session per the lane rule; the REQ-012 plugin lift stays with the
+  draum-net session.
 
 ### REQ-012 | Animation layering plugin — bone-filtered one-shot overlays on a persistent locomotion base
 - date: 2026-12-17
@@ -521,6 +535,19 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-17 — **REQ-011 landed `8afd8e4`: the in-game animation pass (Hermes game session,
+  RaverRounds3D clone).** The rigged avatar is now two channels: a base that always resolves
+  locomotion and keeps playing at weight 1, and an overlay where shoot/reload/hit one-shots ride
+  as above-waist-filtered clips with a weight envelope — legs keep cycling through them (the
+  run+gun blend), cancel-on-trigger, no `_holdUntil` stranding. New pure module
+  `games/rounds3d/scripts/anim_layers.js` (waist-line filter, w = a/(1−a) blend math verified
+  against the vendored PropertyMixer, envelope, channel lifecycle, locomotion-only resolver);
+  playShot/playReload un-gated. Gates: unit +11 → 129/129 (filter pinned against the real
+  84-clip asset), e2e +1 → 49/49 (pad page boots `char=spacechad`, holds stick+trigger at island
+  centre: base stays jog mid-hold, 3 moving-fire overlays, freeze tripwire 0); check clean.
+  REQ-012's plugin lift now lifts from proven code. No lane change: this was `games/*` work the
+  game session owns end-to-end per the step-4 routing rule.
 
 - 2026-12-17 — **maintenance batch: three author asks landed, backlog cleared (Hermes draum-net
   session).** REQ-007 landed `4564456` — "Card pick time" host setting (5–60s) on the wins/offers
