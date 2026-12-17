@@ -168,7 +168,11 @@ red gate; `declined` entries are answers, not silences — the filing session re
   the body visibly slides ahead/behind the authoritative position (worst during `jog_fwd_loop_fit`);
   the model separates from its slot-color ID ring. Static proof: decode `spacechad.clips.js` DATA —
   `jog_fwd_loop_fit` root.position XZ excursion 5.086u.
-- STATUS: open
+- STATUS: landed d37c59c — play-in-place pass in `clipLib()` via pure `scripts/clip_normalize.js`
+  (root.position flattened to first keyframe; constant root.quaternion axis fix preserved with a
+  tripwire test); jog ramp now stride-matched (5.449 u/s native). Proof: `tests/clips.test.mjs`
+  (6 cases: raw drift anchor, zero excursion ×84 clips, non-root tracks untouched, rate math);
+  unit 105/105.
 
 ### BUG-006 | Pillars can't be landed on — tops aren't landable (author wants to jump on them)
 - date: 2026-12-17
@@ -187,7 +191,12 @@ red gate; `declined` entries are answers, not silences — the filing session re
   bouncing off sides; tops become stand-up cover.
 - repro: on any level, jump at a pillar (e.g. The Ring's east pillar): the body is pushed out and
   never lands on top; no input sequence lands a player on a pillar top.
-- STATUS: open
+- STATUS: landed 1c92f11 — `snapGround` catches pillar tops with the deck one-way semantics;
+  `resolveSolids` keeps sides solid below the top and stops pushing a player standing ON one;
+  `pillarNormal` gained a flight-height check (shots over a short pillar pass). Reachability
+  tuning (4.5u tops need pad/deck routes, ≤1.7u tops are a plain jump) lands with REQ-004/006.
+  Proof: `tests/rounds.test.mjs` "pillar tops catch falls like decks" + "bullets bounce ... only
+  when their flight overlaps the box"; unit 109/109.
 
 ### BUG-007 | Small platforms (decks) have no wall collision — players walk through them
 - date: 2026-12-17
@@ -204,7 +213,11 @@ red gate; `declined` entries are answers, not silences — the filing session re
   fall-onto-top still lands, stair hops still work.
 - repro: stand beside any deck (e.g. The Quarry's center mesa, The Ring's east stair) and walk into
   it: the body passes through the platform's side.
-- STATUS: open
+- STATUS: landed 1c92f11 — `resolveSolids` (replaces `resolvePillars`) pushes grounded/falling
+  players out of pillar AND deck boxes; a rising player passes through the side zone, which keeps
+  stair hops and jump-up-throughs alive; standing on a top is never pushed. Bullets still pass
+  through decks (cover stays pillars' job — the report was about walking). Proof:
+  `tests/rounds.test.mjs` "box sides are solid" + "stair hops survive solid sides"; unit 109/109.
 
 ### REQ-003 | Gamepad support in the card-draft overlay (cycle + confirm)
 - date: 2026-12-17
@@ -292,6 +305,21 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-17 — **author playtest batch: filed + first three landed (Hermes game session,
+  RaverRounds3D clone).** Nine tickets filed from the author's playtest report (`cfd4ca1`).
+  BUG-005 landed `d37c59c`: play-in-place clip normalization — `clipLib()` flattens the baked
+  root motion (jog carried 5.09u/cycle of root translation; the body ran away from the
+  authoritative position on every rigged character) via pure `scripts/clip_normalize.js`, jog
+  ramp stride-matched to 5.449 u/s; proof `tests/clips.test.mjs` (6 cases incl. a raw-drift
+  anchor + quaternion tripwire). BUG-006/007 landed `1c92f11`: verticality rework — pillar tops
+  landable (`snapGround` one-way catch), deck sides solid walls (`resolveSolids` replaces
+  `resolvePillars`; rising players pass the side zone so stair hops survive), `pillarNormal`
+  gained a flight-height check for the upcoming low-pillar cover; proof +4 cases in
+  `tests/rounds.test.mjs`. Unit 109/109; **e2e:rounds fully green** after the physics landing
+  (deck-hop + pitched-shot-from-deck assertions included). Machine note: the recurring
+  "cred selector" popups on every push were a double credential-helper config (Hermes-bundled
+  system `helper-selector` + global GCM) — chain reset in `~/.gitconfig` so only GCM runs.
 
 - 2026-12-16 — board created with the studio release (`2658b5d` era). Pre-board history lives in
   PLAN.md §8 and RaverRounds3D's PLUGIN-ROADMAP.md dispositions (interp/vfx/e2e-lib landed,
