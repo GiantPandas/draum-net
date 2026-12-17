@@ -299,6 +299,54 @@ red gate; `declined` entries are answers, not silences — the filing session re
   change.
 - STATUS: open
 
+### REQ-009 | Latency: the 20 Hz/80 ms budget is brutal for an action game
+- date: 2026-12-17
+- from: RaverRounds3D game session (author mid-session report, Hermes 2026-12-17)
+- type: feature
+- detail: Author: "there's a built in 80ms lag to compensate for the 20hz netcode. For an action,
+  that's f'n brutal dude. Can we work on that man?" — and "How fast can we go? All my homes have
+  broadband." The 20 Hz snapshot / 80 ms render-buffer pair was the template's proven budget
+  (draum-net-master budget table), but it prices smoothness in lag: on a client tab every remote
+  body — and your own — renders 80 ms behind the authority. Part 1 LANDED: `SNAP_HZ` 20→30
+  (33 ms arrival step; compact-JSON payload ~1.5–3 KB → ~50–90 KB/s per client) and `INTERP_DELAY`
+  0.08→0.05 — the same 1.5-interval jitter tolerance with 30 ms less lag (commit `90dbde5`;
+  proof: the relationship test pins delay within 1.2–2.0 intervals + rate floors, so future
+  retunes re-validate the pair; e2e bullet warp improved 1.31→0.88 u/hop). Part 2: `INPUT_HZ`
+  30→60 — inputs are ~80 B messages (~40 KB/s total across an 8-client room) and halve the input
+  quantization, 33→16 ms. Further headroom, in order of value: (a) 60 Hz snapshots at ~2-interval
+  (33 ms) buffer — viable when rooms are small (host upload = clients × rate × size; 8×60 Hz ≈
+  10–14 Mbps up saturates typical broadband upload) and the connection's jitter is low; (b)
+  client-side prediction (REQ-010) — the structural fix that makes rate a non-issue for YOUR own
+  actions. Also worth knowing: the authority's display refresh caps the effective snapshot rate
+  (snapshots fire on authority frames), and PeerJS connections that fall back to broker relay
+  (symmetric NAT) add latency no client-side tuning removes.
+- repro: n/a — tuning request from the author's playtest feel; the numbers above are the state
+  before/after.
+- STATUS: landed c2feedc — part 1 `90dbde5` (30 Hz / 50 ms, unit 110/110 + e2e green, bullet warp
+  1.31→0.88 u/hop); part 2 `c2feedc` (INPUT_HZ 60, unit + e2e green). Headroom beyond this is
+  scoped in REQ-010 (prediction) — the structural fix.
+
+### REQ-010 | Client-side prediction for the local player — the structural fix for action feel
+- date: 2026-12-17
+- from: RaverRounds3D game session (author latency report, Hermes 2026-12-17)
+- type: feature
+- detail: Author asked how fast the netcode can go; tuning (REQ-009) moves everyone's numbers, but
+  the real answer for an action game is prediction: YOUR body and YOUR shots render instantly,
+  corrected by the authority, and the rates only ever affect remote bodies. v1 explicitly excluded
+  this (AGENTS.md: "client-side character movement would be prediction, which v1 excludes"); the
+  owner is now asking for it, so it is schedulable work, not a rule break — invariant 1 stays
+  intact (the client still never SENDS positions; it only renders a local guess until the next
+  snapshot corrects it, which is exactly what invariant 2 describes). Design sketch: (1) the client
+  integrates its own actor locally from its own inputs (same movement code the authority runs —
+  extract the shared step); (2) the snapshot row gains an additive `is` = last applied input seq
+  per player (invariant-6 safe, no version bump); (3) reconciliation: blend the predicted pose
+  toward the authoritative one over ~100 ms, snap when the error exceeds a threshold or the state
+  is a teleport/respawn; (4) own-shot bullets render locally at fire time (cosmetic), authority
+  snapshot corrects — hit decisions stay authority-side; (5) e2e proves it: a client tab's local
+  actor moves before the first post-input snapshot lands, and converges to the authority position.
+  Scope: `player_actor.js` + a shared movement step + `rounds_game.js` snapshot field + e2e.
+- STATUS: open
+
 ---
 
 ## Session log (progress handoff)
