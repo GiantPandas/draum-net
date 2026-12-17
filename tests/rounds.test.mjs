@@ -392,6 +392,8 @@ test('the render delay stays in the smooth window around the snapshot rate (REQ-
     `INTERP_DELAY ${L.INTERP_DELAY}s at ${L.SNAP_HZ}Hz = ${intervals.toFixed(2)} intervals — outside the smooth window [1.2, 2.0]`);
   // and the action-game floor: snapshots at least every 33 ms so the arrival step stays small
   assert.ok(L.SNAP_HZ >= 30, `SNAP_HZ ${L.SNAP_HZ} is below the action floor the author set (REQ-009)`);
+  // inputs are cheap (~80 B messages): the quantization floor stays at 60 Hz (REQ-009 part 2)
+  assert.ok(L.INPUT_HZ >= 60, `INPUT_HZ ${L.INPUT_HZ} quantizes client input coarser than the action floor`);
 });
 
 // ---- character roster (select screen) -------------------------------------------------------------------------

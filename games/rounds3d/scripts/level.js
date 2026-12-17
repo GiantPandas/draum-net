@@ -68,7 +68,10 @@ export const BLOCK = {
 // Snapshot payload is compact JSON (~1.5–3 KB for 8 players + 48 bullets), so 30 Hz is ~50–90
 // KB/s per client — comfortable for WebRTC data channels on LAN and acceptable over internet.
 export const SNAP_HZ = 30;
-export const INPUT_HZ = 30;
+// Inputs are ~80-byte messages; 60 Hz costs the host ~40 KB/s TOTAL across an 8-client room —
+// nothing next to the snapshots — and halves the input quantization (33 -> 16 ms), which is the
+// first third of the click-to-action chain on a client tab. (REQ-009 part 2.)
+export const INPUT_HZ = 60;
 export const MAX_BULLETS = 48;   // authority caps live bullets; snapshots mirror this count
 export const INTERP_DELAY = 0.05; // 1.5 snapshot intervals at 30 Hz: smooth, bounded lag (was 0.08 @ 20 Hz)
 
