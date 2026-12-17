@@ -559,8 +559,11 @@ red gate; `declined` entries are answers, not silences — the filing session re
   gravity, bounce retarget, hint wiring, diag counters), `level.js` (BULLET_GRAV),
   `tests/ballistics.test.mjs`, e2e assertions (arcShots/arcRise/hintDots; the deck-pitch check must
   stay green — aimed shots still hit).
-- STATUS: open — filed 2026-12-17; implementation order: core → homing → hint, gates green per
-  commit, probe screenshots for the arc + hint visuals.
+- STATUS: done 2026-12-17 — landed in three commits: core `22f3179` (pure solver + gravity +
+  arc gates), homing rework `3684ff5` (bounce-triggered re-target, parry arcs, nerf math),
+  hint `caa882b` (dotted first-third arc). Gates: unit 135/135, e2e 53/53 (arcShots/arcRise/
+  hintDots), probe-verified (arc tracers + hint dots on screen). Tuning knobs: `BULLET_GRAV`
+  (level.js) + hint fraction/dots (traj_hint.js) — playtest decides the feel.
 
 ---
 
@@ -568,6 +571,20 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-17 — **REQ-013 ballistic mortar rounds landed `22f3179`+`3684ff5`+`caa882b`
+  (Hermes game session, RaverRounds3D clone).** Author design discussion in-thread → three-piece
+  landing, gates green per commit: (1) core — aimed shots solve a low-arc launch through the
+  cursor's aim point (note #5's reticle guarantee becomes math: pure `ballistics.js` solver +
+  6 unit tests), gravity on `vy` each substep, spread rotates the solved velocity (|v| preserved),
+  straight-pitch fallback out of range, hip fire drops naturally; (2) homing rework — continuous
+  steering gone ("homing was crazy over powered anyway"), each bounce re-solves a fresh arc at the
+  nearest living foe with NO leading (dodgeable between bounces), parry relaunch flies the same
+  arc, and the default bounceKeep damping shrinks the re-target window to ~6.8u — the balance
+  nerf, unit-pinned; (3) trajectory hint — dotted first-third arc from the muzzle fading along its
+  length, purely local per tab (cursor/stick/bot aim all feed it), card-speed aware. New gates:
+  e2e arcShots/arcRise/hintDots (53/53), unit 135/135, throwaway probe verified the arc tracers +
+  hint dots on screen. Tuning knobs: `BULLET_GRAV` (level.js), hint fraction/dots (traj_hint.js).
 
 - 2026-12-17 — **§E probe pass + fixes `d301e6a` (Hermes game session, RaverRounds3D clone).**
   Throwaway visual probes (screenshots of every §E effect, deleted after) caught two real issues in
