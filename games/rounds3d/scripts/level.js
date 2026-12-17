@@ -61,13 +61,16 @@ export const BLOCK = {
   bank: 1,       // charges stored; starts full and refills at cadence rl (cards raise the cap)
 };
 
-// Network budgets (the template's proven rates). Clients render these interpolated, not chased:
-// the interp plugin (vendor/features/interp) with INTERP_DELAY — 20 Hz arrivals must not read as
-// 20 Hz motion.
-export const SNAP_HZ = 20;
+// Network budgets. The 20 Hz/80 ms pair was the template's proven rate, but this is an action
+// game and the author felt it (2026-12-17, REQ-009): 30 Hz snapshots halve the arrival step
+// (33 ms) and let the render buffer sit at 1.5 intervals instead of 1.6 — the SAME jitter
+// tolerance with 30 ms less lag on every remote body (and on your own when you're the client).
+// Snapshot payload is compact JSON (~1.5–3 KB for 8 players + 48 bullets), so 30 Hz is ~50–90
+// KB/s per client — comfortable for WebRTC data channels on LAN and acceptable over internet.
+export const SNAP_HZ = 30;
 export const INPUT_HZ = 30;
 export const MAX_BULLETS = 48;   // authority caps live bullets; snapshots mirror this count
-export const INTERP_DELAY = 0.08; // client renders ~1.6 snapshot intervals behind the newest: smooth, bounded lag
+export const INTERP_DELAY = 0.05; // 1.5 snapshot intervals at 30 Hz: smooth, bounded lag (was 0.08 @ 20 Hz)
 
 // Isometric camera: angled overhead like Coin Rally, orbitable locally with Q/E.
 export const CAM_DIST = 34;

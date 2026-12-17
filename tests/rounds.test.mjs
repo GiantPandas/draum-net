@@ -380,6 +380,20 @@ test('bullets bounce off pillar sides only when their flight overlaps the box (B
   assert.ok(L.pillarNormal(p.x, p.z, r), 'omitting y defaults to ground-level flight');
 });
 
+test('the render delay stays in the smooth window around the snapshot rate (REQ-009)', async () => {
+  const L = await import('../games/rounds3d/scripts/level.js');
+  // The interp buffer must hold ~1.2–2 snapshot intervals of depth: below that a single late
+  // packet underruns the buffer (visible stall/step), above it every remote body (and your own
+  // when you're the client) renders that much further behind the authority — the "brutal lag"
+  // the author felt at 0.08 s / 20 Hz. Pin the RELATIONSHIP, not just the numbers, so future
+  // rate changes re-validate the pair instead of silently re-introducing the lag or the stutter.
+  const intervals = L.INTERP_DELAY * L.SNAP_HZ;
+  assert.ok(intervals >= 1.2 && intervals <= 2.0,
+    `INTERP_DELAY ${L.INTERP_DELAY}s at ${L.SNAP_HZ}Hz = ${intervals.toFixed(2)} intervals — outside the smooth window [1.2, 2.0]`);
+  // and the action-game floor: snapshots at least every 33 ms so the arrival step stays small
+  assert.ok(L.SNAP_HZ >= 30, `SNAP_HZ ${L.SNAP_HZ} is below the action floor the author set (REQ-009)`);
+});
+
 // ---- character roster (select screen) -------------------------------------------------------------------------
 // The roster is pure data + sanitisation (the cosmetics.js discipline): a bad id on the wire or in
 // localStorage must degrade to the default, never throw, and never touch the sim. The clip-coverage
