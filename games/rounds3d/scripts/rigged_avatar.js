@@ -35,6 +35,7 @@ import { clone as skinClone } from 'three/addons/utils/SkeletonUtils.js';
 import { loadSafe } from 'skap/runtime';
 import { charById } from './characters.js';
 import { PLAYER_H } from './level.js';
+import { isRootPositionTrack, flattenToFirstKey, jogTimeScale } from './clip_normalize.js';
 
 const POISON_GREEN = new THREE.Color('#2ee06a');
 const HIT_WHITE = new THREE.Color('#ffffff');
@@ -60,11 +61,34 @@ function template(charId) {
 }
 
 // the shared animation library: { name: { duration, loop, clip } } — extracted from SpaceChad's
-// GLB at import time (draum skap import), lossless float32, binds on the whole rigged roster
+// GLB at import time (draum skap import), lossless float32, binds on the whole rigged roster.
+// Play-in-place pass (BUG-005): every clip ships a root.position track and the locomotion ones
+// bake real root motion into it (jog translates the root 5.09u per cycle) — mixed as-is, the body
+// runs away from its authoritative position. clipLib flattens root.position to its first keyframe
+// so only the skeleton animates; root.quaternion/scale are constant axis-fix tracks and stay.
 let libPromise = null;
 function clipLib() {
-  libPromise ??= import('../assets/spacechad.clips.js').then((m) => m.clips);
+  libPromise ??= import('../assets/spacechad.clips.js').then((m) => playInPlace(m.clips));
   return libPromise;
+}
+
+/** Pure-logic adapter over scripts/clip_normalize.js (unit-gated in tests/clips.test.mjs). */
+function playInPlace(lib) {
+  for (const entry of Object.values(lib)) {
+    if (!entry.clip.tracks.some((t) => isRootPositionTrack(t.name))) continue;
+    entry.clip = new THREE.AnimationClip(
+      entry.clip.name,
+      entry.clip.duration,
+      entry.clip.tracks.map((t) => {
+        if (!isRootPositionTrack(t.name)) return t;
+        const flat = new t.values.constructor(flattenToFirstKey(t.values));
+        const nt = new THREE.VectorKeyframeTrack(t.name, t.times, flat);
+        nt.setInterpolation(t.getInterpolation());
+        return nt;
+      }),
+    );
+  }
+  return lib;
 }
 
 export class RiggedAvatar {
@@ -381,10 +405,12 @@ export class RiggedAvatar {
     else desired = this._resolveBase();
     if (desired && desired !== this._state) this._setState(desired);
 
-    // the jog cycle ramps instead of snapping: timeScale eases toward the speed-matched rate
+    // the jog cycle ramps instead of snapping: timeScale eases toward the stride-matched rate —
+    // with root motion flattened (BUG-005) the legs must cycle at the actor's real ground speed
+    // or the feet skate; jogTimeScale divides SPEED by the clip's native 5.449 u/s stride.
     const act = this.actions.get(this._state);
     if (act && this._state === 'jog_fwd_loop_fit') {
-      const rateTarget = Math.max(0.45, Math.min(1.65, this._speed / 2.25));
+      const rateTarget = jogTimeScale(this._speed);
       this._rate += (rateTarget - this._rate) * Math.min(1, dt * 8);
       act.timeScale = this._rate;
     } else {
