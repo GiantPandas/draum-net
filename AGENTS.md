@@ -39,6 +39,10 @@ full story of a request); the ticket carries the status. Protocol:
   ticket's STATUS only becomes `landed` when the gate proves it.
 - `PLUGIN-ROADMAP.md` and `HANDOFF-draum-net.md` are frozen provenance records — read them for
   context, file on the board for anything new.
+- **Sync:** clones share the board only through origin. `git pull --ff-only` before reading the
+  board or starting work; commit and push immediately after filing or landing. Tickets are
+  append-only so concurrent filings merge cleanly — but "increment from the highest number" is
+  only safe on a pulled board (a stale clone re-issues ids that already exist upstream).
 
 > **Studio update landed here 2026-12-16:** upstream re-scoped draum-net as a game studio and lifted
 > plugin batches (rig, sandbox, cosmetics, sounds) out of Rounds 3D — merged at `origin/main`.
@@ -98,6 +102,15 @@ npm run test:load                           # 8-tab soak; LOAD_SOAK_MS=600000 fo
 
 `test:e2e*` and `test:load` launch headless Chromium through the **in-tree engine** (`engine/`;
 `DRAUM_DIR` defaults there). They are the acceptance gates; treat a red gate as a stopped release.
+
+`npm run check` includes the **staleness gate** (`scripts/check-staleness.mjs`, the BUG-002/003
+class): it fails when `vendor/engine` drifts from `engine/dist` (re-run `npm run vendor-engine`),
+when `engine/src` is newer than `engine/dist` — a pull landed engine changes, so run
+`npm run build` in `engine/` and re-vendor **before** `build:site`/Pages — and warns when
+`skap/src` outruns `skap/dist`. Comparison is EOL-normalized for text files: every clone runs
+`core.autocrlf=true`, so git checks LF-stored content out as CRLF while the untracked `engine/dist`
+stays LF — a byte-compare gate false-positives across clones. Fresh clones without `engine/dist`
+skip with a warning.
 
 ## Sharp edges
 

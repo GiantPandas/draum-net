@@ -7,9 +7,11 @@ may be edited afterwards (by anyone, with the new state and a pointer).
 
 ## How to file a ticket
 
-1. Take the next free id: features/plugins/docs/engine-asks use `REQ-`, defects use `BUG-`
+1. `git pull --ff-only` first — the board is shared through origin only. A stale clone hides
+   tickets filed against it and hands out ids that already exist upstream.
+2. Take the next free id: features/plugins/docs/engine-asks use `REQ-`, defects use `BUG-`
    (increment from the highest existing number in this file).
-2. Append this template at the bottom, above the Session log:
+3. Append this template at the bottom, above the Session log:
 
 ```md
 ### REQ-000 | one-line title
@@ -82,7 +84,10 @@ red gate; `declined` entries are answers, not silences — the filing session re
   `engine/src/node/server.ts`) and open `/play.html` → scene-build console error, no UI mount, no
   pageerror. Quick static tell: `grep -L shadowAutoRange engine/dist/lib/engine-*.js` while
   `engine/src/engine/nodes.ts` defines it.
-- STATUS: open
+- STATUS: landed c23abf9 — `scripts/check-staleness.mjs` (wired into `npm run check`) fails when
+  engine/src outruns engine/dist, message carries the rebuild+re-vendor recipe; AGENTS.md commands
+  section documents the rule. Proof: `tests/staleness.test.mjs` case "engine/src newer than
+  engine/dist fails with the rebuild recipe (BUG-002)".
 
 ### BUG-003 | Tracked vendor/engine mirror goes stale independently of engine/dist — static build & Pages serve a dead game while dev e2e stays green
 - date: 2026-12-16
@@ -107,7 +112,13 @@ red gate; `declined` entries are answers, not silences — the filing session re
   launch clicks dead, one scene-build console error, no pageerror; meanwhile `npm run test:e2e:rounds`
   (dev server) passes. Quick static tell: `grep -L shadowAutoRange vendor/engine/lib/draum/engine-*.js`
   while `engine/dist/lib/engine-*.js` has it, or diff the two lib chunk sets.
-- STATUS: open
+- STATUS: landed c23abf9 — `npm run check` now compares vendor/engine/lib/draum (+ engine-play.html)
+  against engine/dist and fails on drift. Design note for future gate authors: comparison is
+  EOL-normalized because every clone runs `core.autocrlf=true` with no `.gitattributes` — git
+  checks LF-stored content out as CRLF while the untracked engine/dist stays LF, so a byte-compare
+  gate false-positives across clones (found live 2026-12-16: 6/8 mirror files "differed" as pure
+  line-ending artifacts). Proof: `tests/staleness.test.mjs` (21 cases incl. the CRLF cross-clone
+  class); unit 99/99 + mp check green after wiring.
 
 ### BUG-004 | Orphan 3-byte noodle.params.json — untracked in the engine clone, referenced by nothing
 - date: 2026-12-16
@@ -179,3 +190,15 @@ Filing sessions read this to catch up without a conversation.
   **e2e 19/19 (coin-rally)** and **e2e:rounds all pass**. Docs updated (README requires/credits +
   skap line, AGENTS, new-game, THIRD_PARTY, PLAN D9 step-3 → DONE). Original authors credited
   (`prometheion/draum`, `prometheion/skap`, Apache-2.0 preserved); old checkouts kept as archives.
+- 2026-12-16 — **staleness gate landed (Hermes session, owner-directed):** `scripts/check-staleness.mjs`
+  (`c23abf9`) wired into `npm run check` — BUG-002/BUG-003 → landed; BUG-004 + REQ-002 filed from a
+  studio survey (`aaca354`). Design note for gate authors: every clone runs `core.autocrlf=true`
+  with no `.gitattributes`, so git checks LF-stored vendor content out as CRLF while the untracked
+  `engine/dist` stays LF — on 2026-12-16 six of eight mirror files "differed" as pure line-ending
+  artifacts. The gate compares text EOL-normalized (mirroring vendor-engine's own text round-trip)
+  and binary by bytes; a byte-compare gate false-positives across clones. Checks: mirror fidelity
+  + play.html import map (fail), engine/src-vs-dist mtime (fail, rebuild recipe in the message),
+  skap/src-vs-dist mtime (warn — this clone warns: skap/dist predates the skap/src checkout;
+  rebuild if it persists after a real build), fresh clones skip. Proof: `tests/staleness.test.mjs`
+  (21 cases incl. the CRLF cross-clone class); unit 99/99, mp check clean, staleness clean. Sync
+  rule added to the filing protocol + AGENTS.md (pull before reading the board, push after filing).
