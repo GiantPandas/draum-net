@@ -437,6 +437,42 @@ red gate; `declined` entries are answers, not silences — the filing session re
   one-shot cancels without stranding `_holdUntil`.
 - STATUS: open
 
+### REQ-012 | Animation layering plugin — bone-filtered one-shot overlays on a persistent locomotion base
+- date: 2026-12-17
+- from: RaverRounds3D game session (Hermes, Discord #raver-rounds-3d)
+- type: plugin
+- detail: REQ-011 (animation quality pass) surfaced a pattern that is not rounds3d-specific: a
+  locomotion base that never freezes, bone-filtered one-shot overlays (run+gun — legs keep cycling
+  while shoot/reload poses play on the upper body), cancel-on-trigger, and an additive flinch
+  channel for hits. Author: "seems useful for many projects". Design source studied 2026-12-17 in
+  the FIRST Wizards_Of_Bass_Mountain (C:\Users\Raver\Documents\OpenCodeProjects\
+  Wizards_Of_Bass_Mountain — the origin of the SpaceChad clip library rounds3d uses):
+  characters/player/CharacterSkins/hero_anim_tree.tres + PlayerSkin.gd + tools/build_hero_skins.gd.
+  Its blend tree does exactly this: (1) locomotion base = velocity-driven Blend2 (Idle<->Run)
+  updated every physics frame; Jump/Fall/Dead are transition inputs with a 0.15s crossfade —
+  one-shots never replace the base state; (2) blend_aim/blend_stance are Blend2 nodes bone-filtered
+  to [Head, spine_02/03, upperarm_l/r, lowerarm_l/r] — "legs keep running underneath"; aiming is a
+  continuous 0..1 parameter, not a state; (3) on_shooting/on_melee/on_casting are AnimationNodeOneShot
+  filtered to the same upper-body set (+hand_r), fired via request, self-fading at clip end — "either
+  can fire without the other knowing" (cancel-on-trigger); (4) on_hit is mix_mode ADDITIVE filtered
+  to [Head, spine_03] — a flinch added on top of anything; (5) documented pitfall: an unfiltered
+  non-looping clip through the weapon blend "clamps at t = 0 and freezes the entire rig in its first
+  frame" — filtering is the shield. Proposed scope (packages/features/anim-layers, name dev's call):
+  base/overlay channel split (base always resolves; overlays never block or freeze it);
+  filterClip(clip, boneSet) — build-time strip of out-of-set tracks, the web equivalent of Godot's
+  AnimationNode bone filters, pure + unit-gated on the scripts/clip_normalize.js +
+  tests/clips.test.mjs precedent (BUG-005); one-shot fire/fadeOut envelope with cancel-on-trigger
+  re-fade and no _holdUntil-style stranding; additive flinch channel via
+  AnimationUtils.makeClipAdditive (present in vendored three 0.187). Weight math verified against
+  engine/node_modules/three/src/animation/PropertyMixer.js accumulate/apply: shared tracks blend as
+  a weighted average, single-action tracks pass through at cumulative weight 1 — so legs stay pure
+  locomotion at any overlay weight, and overlay weight w = a/(1-a) reproduces Godot's filtered
+  blend amount a. Plugin-eligible per D9 (pure three + clip math, no engine internals — same
+  reasoning as REQ-001's re-triage). First consumer is REQ-011 (rigged_avatar.js: un-gate
+  playShot/playReload, kill the leg freeze + _holdUntil stranding); whether the plugin lands first
+  or the in-game version lands first and gets lifted later is the dev's call.
+- STATUS: open
+
 ---
 
 ## Session log (progress handoff)
@@ -444,6 +480,12 @@ red gate; `declined` entries are answers, not silences — the filing session re
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
 
+- 2026-12-17 — **filed REQ-012: animation layering plugin ask (Hermes game session, RaverRounds3D
+  clone).** Studied the FIRST Wizards_Of_Bass_Mountain's character controller + blend tree as the
+  design source for REQ-011's run+gun ask (locomotion base that never freezes, bone-filtered
+  one-shot overlays, additive hit flinch); the pattern is engine-general, so it is filed as a
+  plugin ask (packages/features, dev's naming) with REQ-011 as first consumer rather than
+  rounds3d-internal. No code landed; REQ-011 stays open pending the dev's plugin-vs-in-game call.
 - 2026-12-17 — **author playtest batch: filed + first three landed (Hermes game session,
   RaverRounds3D clone).** Nine tickets filed from the author's playtest report (`cfd4ca1`).
   BUG-005 landed `d37c59c`: play-in-place clip normalization — `clipLib()` flattens the baked
