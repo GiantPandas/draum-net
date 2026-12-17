@@ -529,6 +529,39 @@ red gate; `declined` entries are answers, not silences — the filing session re
   is the lift of that proven code (the ticket's weight math against PropertyMixer stays the design
   contract). Queued behind REQ-011.
 
+### REQ-013 | Ballistic mortar rounds — gravity arcs that land on the reticle, bounce-retarget homing, trajectory hint
+- date: 2026-12-17
+- from: author (PedanticRaver) via design discussion in Discord #raver-rounds-3d, recorded by the
+  RaverRounds3D game session
+- type: req
+- detail: Author ask: "bullet gravity and an arched flight path so the bullet impacts where the
+  reticle was on the ground… definitely mortar style since I can't come up with a good way to
+  'aim up' in an ortho view. ROUNDS 2d had this kind of ballistic system. It makes ricochet more
+  fun and explosive rounds and rounds that leave an aoe more effective." Three pieces, design
+  agreed in-thread before filing:
+  1. **Ballistic core** — every aimed shot solves a low-arc launch so the parabola passes through
+     the cursor's aim point (note #5's reticle guarantee becomes an invariant, not a pitch hack);
+     gravity on `vy` each substep; straight-pitch fallback when the target is out of solve range;
+     hip fire (no aim point) flies straight and drops naturally. Arcs ride the existing snapshot
+     mirroring — zero wire change. The engine is already arc-aware (pillar height checks, one-way
+     decks, 3D parry/capsule collision), so lob-over-cover and bounce physics come free.
+  2. **Homing rework (balance)** — Target Bounce loses continuous heat-seeking (author: "homing was
+     crazy over powered anyway"). New behavior, author-confirmed: on EACH bounce (any surface) the
+     round re-solves a fresh trajectory at the nearest living foe with NO leading — so movers can
+     dodge between bounces; no foe in range → the round continues to its original aim point.
+  3. **Trajectory hint** — a dotted arc from the muzzle showing the FIRST THIRD of the solved
+     flight path (author: "a dotted line stretching a third of the way along the flight path"),
+     fading along its length, purely local per tab (each screen hints its own player's aim, like
+     the reticle), solved with the current bullet speed so speed cards reshape the hint for free.
+  Tuning knobs are constants (bullet gravity, hint fraction); playtest decides the feel.
+- scope: games/rounds3d — new `scripts/ballistics.js` (pure solver + path sampler, unit-gated),
+  `scripts/traj_hint.js` (Node3D dot pool) + scene node, `rounds_game.js` (_shoot solve, bullet
+  gravity, bounce retarget, hint wiring, diag counters), `level.js` (BULLET_GRAV),
+  `tests/ballistics.test.mjs`, e2e assertions (arcShots/arcRise/hintDots; the deck-pitch check must
+  stay green — aimed shots still hit).
+- STATUS: open — filed 2026-12-17; implementation order: core → homing → hint, gates green per
+  commit, probe screenshots for the arc + hint visuals.
+
 ---
 
 ## Session log (progress handoff)
