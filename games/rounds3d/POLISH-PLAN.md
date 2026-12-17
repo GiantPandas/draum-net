@@ -436,9 +436,15 @@ Spawned per tab from authoritative facts; nothing FX-related ever rides client�
 - [~] Reticle hitmarker when THEIR bullet lands — REJECTED by author 2026-12-16 ("we dont need a hit
   marker, dont add that"). Do not schedule it without a new ask. (The `hitfx` event machinery below
   would have been the transport if it ever returned.)
-- [ ] Client-tab combat-feedback parity: hit sparks + damage numbers are authority-local today
-  (clients see hp drop, not the pop) — same shape as the `chip` event would fix it; bundle with the
-  hitmarker decision above
+- [ ] Client-tab combat-feedback parity — **scope updated 2026-12-17, author decision needed**:
+  the item's premise is stale. Clients are NOT feedback-less today: the client snapshot path infers
+  a damage number (poison-green ≤3, white above), fixed-size impact sparks, victim flash + hit
+  reaction from every hp drop (`drop > 3`). The remaining gap is fidelity, not absence: clients
+  lose the authority's threat-scaled `hitPop`, the crit-gold/explosive-orange number colors, and
+  pay ~100ms of snapshot delay. The `chip` event (authority computes color+count, clients render
+  verbatim + positional tick) is the proven transport if the author wants full parity — it would
+  REPLACE the hp-drop inference, not stack on it. Was bundled with the hitmarker decision above
+  (rejected — "do not schedule without a new ask"), so this stays parked until a new ask.
 - [x] Tracer bounce sparkle on ricochet impacts — DONE under F above: authority chip pop + additive
   `chip` event so every tab renders it; the "decide later" was answered by making the client path
   part of the first version (it's one small event)
@@ -447,4 +453,6 @@ Spawned per tab from authoritative facts; nothing FX-related ever rides client�
 
 ## Verification per commit
 
-`node --check` on edited files → `npm run check` → `npm run test:e2e:rounds` (must stay 24/24 + any new assertions) → throwaway probe screenshots for anything visual (delete probes after).
+`node --check` on edited files → `npm run check` → `npm run test:e2e:rounds` (must stay green + any
+new assertions — the baseline grows as legs land; it was 49 at §E, 50 with the kill-feed check) →
+throwaway probe screenshots for anything visual (delete probes after).
