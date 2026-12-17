@@ -162,6 +162,7 @@ try {
   await ada.page.waitForFunction(() => window.__rounds3d?.phase === 'draft', { timeout: 150000 });
   a = await ada.page.evaluate(readDiag);
   const killedOk = a.kills >= 1;
+  const lvR1 = a.lv; // round-1 arena, captured during the draft — before round 2's rotation swaps it
 
   // picks are validated and applied: someone's build must have grown, then round 2 starts
   await ada.page.waitForFunction(
@@ -405,6 +406,9 @@ try {
     [`clients mirror the match settings (first to ${a.wn}, ${a.of} offers)`, b.wn === a.wn && b.of === a.of],
     // arena: one scalar swaps geometry + physics in lockstep — clients render the authority's level
     [`authority runs level '${a.lv}', Bob mirrors it`, a.lv !== null && b.lv === a.lv],
+    // REQ-005: the arena rotates between rounds — round 2 runs a DIFFERENT level than round 1
+    // (rotation is on by default; round 1 keeps the host's pick, every later round advances).
+    [`arena rotated between rounds (${lvR1} → ${closed.lv})`, lvR1 !== null && closed.lv !== null && lvR1 !== closed.lv],
     // late-join seating is decided authority-side AT JOIN (round/end/draft → spectator, intro/lobby
     // → seated player for the coming round). Which branch fires depends on fight tempo, so the gate
     // proves the mirroring: Cleo's tab must agree with the authority's recorded join-phase decision.

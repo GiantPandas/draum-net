@@ -34,40 +34,56 @@ export default node(Node3D, { name: 'Main' }, [
   // Arena variants: EVERY level exists in the scene once, hidden except the active one. The game
   // swaps visibility off the snapshot's `lv` scalar and calls setActiveLevel — same data in every
   // tab, so layout is shared truth without per-node sync (AGENTS.md invariant 5).
-  ...LEVELS.map((lv) => node(Node3D, { name: `Arena_${lv.id}`, groups: ['arena'], visible: lv.id === 'ring' }, [
-    // the island: textured grassy disc with a faceted rocky underside; walkable top at y = 0
-    node(MeshInstance3D, { mesh: { shape: 'cylinder', radius: lv.island.r, height: 1.6 }, position: [lv.island.x, -0.8, lv.island.z], material: GRASS }),
-    node(MeshInstance3D, { mesh: { shape: 'cone', radius: lv.island.r * 0.72, height: 9, segments: 10 }, position: [lv.island.x, -6.1, lv.island.z], rotation: [Math.PI, 0, 0], material: ROCK }),
-    // rim curb: reads the arena edge at a glance — the ring-out boundary is visible, not implied
-    node(MeshInstance3D, { mesh: { shape: 'torus', radius: lv.island.r - 0.15, tube: 0.3, segments: 64 }, position: [lv.island.x, 0.02, lv.island.z], material: STONE }),
-    // spawn pads: each slot's colour on the ground so players find their bodies fast
-    ...lv.spawns.map((spawn, i) =>
-      node(MeshInstance3D, { mesh: { shape: 'cylinder', radius: 0.85, height: 0.06 }, position: [spawn[0], 0.01, spawn[1]], material: { color: PLAYER_COLORS[i % PLAYER_COLORS.length], roughness: 0.7 } })),
-    // satellites: reachable only by jumping the gap — miss and it's a ring-out
-    ...lv.sats.map((s) => node(Node3D, {}, [
-      node(MeshInstance3D, { mesh: { shape: 'cylinder', radius: s.r, height: 1.2 }, position: [s.x, -0.6, s.z], material: GRASS_SAT }),
-      node(MeshInstance3D, { mesh: { shape: 'cone', radius: s.r * 0.7, height: 3.5, segments: 8 }, position: [s.x, -2.95, s.z], rotation: [Math.PI, 0, 0], material: ROCK }),
-      node(MeshInstance3D, { mesh: { shape: 'torus', radius: s.r - 0.12, tube: 0.22, segments: 48 }, position: [s.x, 0.02, s.z], material: STONE }),
-    ])),
-    // pillars: solid boxes bullets bounce off; too tall to jump over — cover, not platforms
-    ...lv.pillars.map((p) => node(Node3D, {}, [
-      node(MeshInstance3D, { mesh: { shape: 'box', size: [p.hw * 2, p.h, p.hd * 2] }, position: [p.x, p.h / 2, p.z], material: { map: 'textures/stone.png', repeat: [1, 2], roughness: 0.8 } }),
-      node(MeshInstance3D, { mesh: { shape: 'box', size: [p.hw * 2 + 0.34, 0.3, p.hd * 2 + 0.34] }, position: [p.x, p.h - 0.15, p.z], material: { color: '#b9c1cd', roughness: 0.7 } }),
-      node(MeshInstance3D, { mesh: { shape: 'box', size: [p.hw * 2 + 0.34, 0.36, p.hd * 2 + 0.34] }, position: [p.x, 0.18, p.z], material: { color: '#7d8695', roughness: 0.8 } }),
-    ])),
-    // decks: one-way platforms — same light-stone cap pillars wear, so "landable" reads instantly;
-    // the grass top blended into the island and nobody could see it (probe feedback)
-    ...(lv.decks ?? []).map((d) => node(Node3D, {}, [
-      node(MeshInstance3D, { mesh: { shape: 'box', size: [d.hw * 2 - 0.1, d.h - 0.16, d.hd * 2 - 0.1] }, position: [d.x, (d.h - 0.16) / 2, d.z], material: { map: 'textures/stone.png', repeat: [1, 1], roughness: 0.8 } }),
-      node(MeshInstance3D, { mesh: { shape: 'box', size: [d.hw * 2 + 0.16, 0.18, d.hd * 2 + 0.16] }, position: [d.x, d.h - 0.09, d.z], material: { color: '#b9c1cd', roughness: 0.7 } }),
-    ])),
-    // launch pads: amber disc with a pale core and a raised rim — distinct from the flat spawn circles
-    ...(lv.pads ?? []).map((p) => node(Node3D, {}, [
-      node(MeshInstance3D, { mesh: { shape: 'cylinder', radius: p.r, height: 0.1 }, position: [p.x, 0.05, p.z], material: { color: '#ffb02e', emissive: '#7a4a00', roughness: 0.5 } }),
-      node(MeshInstance3D, { mesh: { shape: 'torus', radius: p.r - 0.12, tube: 0.12, segments: 32 }, position: [p.x, 0.1, p.z], material: { color: '#fff3d6', roughness: 0.6 } }),
-      node(MeshInstance3D, { mesh: { shape: 'cylinder', radius: p.r * 0.45, height: 0.13 }, position: [p.x, 0.065, p.z], material: { color: '#ffe9b8', roughness: 0.5 } }),
-    ])),
-  ])),
+  // Arena variants: EVERY level exists in the scene once, hidden except the active one. The game
+  // swaps visibility off the snapshot's `lv` scalar and calls setActiveLevel — same data in every
+  // tab, so layout is shared truth without per-node sync (AGENTS.md invariant 5). Each level carries
+  // a palette (levels.js PALETTES): filter tints multiplied over the baked maps so a rotating match
+  // reads as distinct biomes. Light-stone caps and amber pads stay UNTINTED — the "landable" and
+  // "launch" reads are functional signals, not decoration (probe feedback on the old grass-top decks).
+  ...LEVELS.map((lv) => {
+    const pal = lv.palette ?? {};
+    const tint = (base, key) => ({ ...base, color: pal[key] ?? '#ffffff' });
+    const M_GRASS = tint(GRASS, 'grass');           // island walkable top
+    const M_GRASS_SAT = tint(GRASS_SAT, 'sat');     // satellite tops
+    const M_RIM = tint(STONE, 'stone');             // rim curb torus
+    const M_ROCK = tint(ROCK, 'rock');              // faceted undersides
+    const M_PILLAR = { map: 'textures/stone.png', repeat: [1, 2], roughness: 0.8, color: pal.stone ?? '#ffffff' };
+    const M_DECK = { map: 'textures/stone.png', repeat: [1, 1], roughness: 0.8, color: pal.stone ?? '#ffffff' };
+    return node(Node3D, { name: `Arena_${lv.id}`, groups: ['arena'], visible: lv.id === 'ring' }, [
+      // the island: textured grassy disc with a faceted rocky underside; walkable top at y = 0
+      node(MeshInstance3D, { mesh: { shape: 'cylinder', radius: lv.island.r, height: 1.6 }, position: [lv.island.x, -0.8, lv.island.z], material: M_GRASS }),
+      node(MeshInstance3D, { mesh: { shape: 'cone', radius: lv.island.r * 0.72, height: 9, segments: 10 }, position: [lv.island.x, -6.1, lv.island.z], rotation: [Math.PI, 0, 0], material: M_ROCK }),
+      // rim curb: reads the arena edge at a glance — the ring-out boundary is visible, not implied
+      node(MeshInstance3D, { mesh: { shape: 'torus', radius: lv.island.r - 0.15, tube: 0.3, segments: 64 }, position: [lv.island.x, 0.02, lv.island.z], material: M_RIM }),
+      // spawn pads: each slot's colour on the ground so players find their bodies fast
+      ...lv.spawns.map((spawn, i) =>
+        node(MeshInstance3D, { mesh: { shape: 'cylinder', radius: 0.85, height: 0.06 }, position: [spawn[0], 0.01, spawn[1]], material: { color: PLAYER_COLORS[i % PLAYER_COLORS.length], roughness: 0.7 } })),
+      // satellites: reachable only by jumping the gap — miss and it's a ring-out
+      ...lv.sats.map((s) => node(Node3D, {}, [
+        node(MeshInstance3D, { mesh: { shape: 'cylinder', radius: s.r, height: 1.2 }, position: [s.x, -0.6, s.z], material: M_GRASS_SAT }),
+        node(MeshInstance3D, { mesh: { shape: 'cone', radius: s.r * 0.7, height: 3.5, segments: 8 }, position: [s.x, -2.95, s.z], rotation: [Math.PI, 0, 0], material: M_ROCK }),
+        node(MeshInstance3D, { mesh: { shape: 'torus', radius: s.r - 0.12, tube: 0.22, segments: 48 }, position: [s.x, 0.02, s.z], material: M_RIM }),
+      ])),
+      // pillars: solid boxes bullets bounce off; TOPS LANDABLE since BUG-006 (one-way catch like decks)
+      ...lv.pillars.map((p) => node(Node3D, {}, [
+        node(MeshInstance3D, { mesh: { shape: 'box', size: [p.hw * 2, p.h, p.hd * 2] }, position: [p.x, p.h / 2, p.z], material: M_PILLAR }),
+        node(MeshInstance3D, { mesh: { shape: 'box', size: [p.hw * 2 + 0.34, 0.3, p.hd * 2 + 0.34] }, position: [p.x, p.h - 0.15, p.z], material: { color: '#b9c1cd', roughness: 0.7 } }),
+        node(MeshInstance3D, { mesh: { shape: 'box', size: [p.hw * 2 + 0.34, 0.36, p.hd * 2 + 0.34] }, position: [p.x, 0.18, p.z], material: { color: '#7d8695', roughness: 0.8 } }),
+      ])),
+      // decks: one-way platforms — same light-stone cap pillars wear, so "landable" reads instantly;
+      // the grass top blended into the island and nobody could see it (probe feedback)
+      ...(lv.decks ?? []).map((d) => node(Node3D, {}, [
+        node(MeshInstance3D, { mesh: { shape: 'box', size: [d.hw * 2 - 0.1, d.h - 0.16, d.hd * 2 - 0.1] }, position: [d.x, (d.h - 0.16) / 2, d.z], material: M_DECK }),
+        node(MeshInstance3D, { mesh: { shape: 'box', size: [d.hw * 2 + 0.16, 0.18, d.hd * 2 + 0.16] }, position: [d.x, d.h - 0.09, d.z], material: { color: '#b9c1cd', roughness: 0.7 } }),
+      ])),
+      // launch pads: amber disc with a pale core and a raised rim — distinct from the flat spawn circles
+      ...(lv.pads ?? []).map((p) => node(Node3D, {}, [
+        node(MeshInstance3D, { mesh: { shape: 'cylinder', radius: p.r, height: 0.1 }, position: [p.x, 0.05, p.z], material: { color: '#ffb02e', emissive: '#7a4a00', roughness: 0.5 } }),
+        node(MeshInstance3D, { mesh: { shape: 'torus', radius: p.r - 0.12, tube: 0.12, segments: 32 }, position: [p.x, 0.1, p.z], material: { color: '#fff3d6', roughness: 0.6 } }),
+        node(MeshInstance3D, { mesh: { shape: 'cylinder', radius: p.r * 0.45, height: 0.13 }, position: [p.x, 0.065, p.z], material: { color: '#ffe9b8', roughness: 0.5 } }),
+      ])),
+    ]);
+  }),
 
   // Ambient drift below the island + pooled combat VFX (both purely local cosmetics — never synced)
   node(Decor, { name: 'Decor' }),

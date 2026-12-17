@@ -194,6 +194,21 @@ export function spawnRing(r, n = 8) {
 
 const SPAWN_RADII = { ring: 8.5, crossfire: 7.5, maze: 8.5, highlands: 5.2, fortress: 9.5, quarry: 5.5 };
 
+// Per-level color palettes (author ask 2026-12-17, REQ-005: "some texture variations between the
+// levels"). Each entry is a FILTER tint the scene multiplies over the baked grass/stone/rock maps —
+// keep the channels you want to preserve near 1.0 and modulate the rest, so a hue shifts instead of
+// the surface darkening. ring stays the baseline (white = untouched); the others read as distinct
+// biomes so a rotating match never feels like the same island twice. Unknown ids fall back to white.
+export const PALETTES = {
+  ring: { grass: '#ffffff', sat: '#ffffff', stone: '#ffffff', rock: '#ffffff' }, // baseline — the original look
+  crossfire: { grass: '#e8e0a0', sat: '#e4dc98', stone: '#e0d0b0', rock: '#d0c0a0' }, // dry heat — sun-bleached olive, warm stone
+  maze: { grass: '#a0d0c0', sat: '#9cccbd', stone: '#b0c0d0', rock: '#a0a8b8' }, // sterile cool — teal-green, cold slate
+  highlands: { grass: '#c0e8d0', sat: '#bce5cc', stone: '#d0e0f0', rock: '#b0c0d0' }, // alpine — icy green, pale frost stone
+  fortress: { grass: '#90a878', sat: '#8ca474', stone: '#909aa8', rock: '#707880' }, // moody keep — darker moss, gunmetal
+  quarry: { grass: '#e0d090', sat: '#dcc98a', stone: '#d8b878', rock: '#c0a068' }, // sand pit — dry gold, sandstone
+};
+for (const lv of LEVELS) lv.palette = PALETTES[lv.id] ?? { grass: '#ffffff', sat: '#ffffff', stone: '#ffffff', rock: '#ffffff' };
+
 /** Fill in each level's spawn ring once at module load (data stays declarative above; radii scale
  *  with ARENA_SCALE so slots keep their proportional distance from the rim). */
 for (const lv of LEVELS) {

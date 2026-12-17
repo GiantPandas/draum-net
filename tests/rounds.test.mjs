@@ -200,6 +200,23 @@ test('every arena is spawnable and traversable', () => {
   }
 });
 
+// REQ-005 texture-variation guard: every arena carries a real palette (four #rrggbb filter tints the
+// scene multiplies over the baked maps) and is listed in PALETTES — a level that silently falls back
+// to white breaks the "each round looks different" promise the rotation makes. Also pins the rotation
+// pool size: "advance to the next arena" is only meaningful with more than one arena to advance to.
+test('every arena carries a valid texture palette', async () => {
+  const { LEVELS, PALETTES } = await import('../games/rounds3d/scripts/levels.js');
+  const hex = /^#[0-9a-fA-F]{6}$/;
+  assert.ok(LEVELS.length >= 2, `need >= 2 arenas for rotation to mean anything (got ${LEVELS.length})`);
+  for (const lv of LEVELS) {
+    assert.ok(lv.palette, `${lv.id}: missing palette`);
+    for (const key of ['grass', 'sat', 'stone', 'rock']) {
+      assert.ok(hex.test(lv.palette[key] ?? ''), `${lv.id}: palette.${key} is not a #rrggbb tint`);
+    }
+    assert.ok(PALETTES[lv.id], `${lv.id}: not listed in PALETTES — add its biome tint so it doesn't fall back to white`);
+  }
+});
+
 // Art coverage guard: every card must name a real glyph and a real hue — a typo falls back to the
 // rune silently, and two cards rendering the identical face is the art-layer version of a dead card.
 test('every card has real art coverage', async () => {

@@ -134,6 +134,9 @@ export class RoundsGame extends Node3D {
       offers: cfgNum(params.get('offers') ?? savedCfg?.offers, OFFERS_DEFAULT, 1, 6),
       level: levelById(params.get('level') ?? savedCfg?.level).id, // unknown ids fall back to the first level
       ch: sanitizeChar(params.get('char') ?? savedCfg?.ch), // character pick: the select screen's choice, persisted
+      // REQ-005: rotate the arena every round (author: "the levels should change every round").
+      // Default ON; ?rotate=0 or the menu checkbox opts out. Persisted with the rest of cfg.
+      rotate: params.get('rotate') != null ? params.get('rotate') !== '0' : (savedCfg?.rotate ?? true),
     };
     this.diag.wn = this.cfg.wins;
     this.diag.of = this.cfg.offers;
@@ -1464,10 +1467,33 @@ export class RoundsGame extends Node3D {
 
   _startIntro() {
     this.roundN += 1;
+    // REQ-005 (author: "the levels should change every round"): live matches rotate the arena each
+    // round. Round 1 keeps the host's pick; every later round advances to the next level in the
+    // pool — never the same one twice running. Sandbox never rotates: its picker is a practice tool.
+    if (this.roundN > 1 && this.cfg.rotate !== false && !this.sandbox) {
+      const i = LEVELS.findIndex((l) => l.id === this._arenaId);
+      const next = LEVELS[(i + 1) % LEVELS.length];
+      if (next && next.id !== this._arenaId) this._rotateArena(next.id);
+    }
     this.phase = 'intro';
     this.phaseT = INTRO_TIME;
     this.host.broadcast({ t: 'event', kind: 'intro', n: this.roundN });
     this._banner(`Round ${this.roundN} — get ready`); // host tab: it never hears its own broadcast
+  }
+
+  /** Between-rounds arena swap: geometry + physics flip, then every member is re-seated on the new
+   *  ring with the same clean-ground discipline as the sandbox swap — nobody floats over the old
+   *  void or stands inside a pillar during the intro countdown. The snapshot `lv` scalar carries the
+   *  new id; clients call _applyArena off it (shared truth, invariant 5). Match state (scores,
+   *  builds) is untouched — this only moves the ground. */
+  _rotateArena(id) {
+    this._applyArena(id);
+    for (const [mid, m] of this.pstate) {
+      const [sx, sz] = SPAWNS[mid % SPAWNS.length];
+      m.x = sx; m.z = sz; m.y = 0; m.vy = 0; m.kb = [0, 0];
+      m._home = [sx, sz]; // respawn anchors land on the new island too
+    }
+    this.bullets.length = 0; // nothing survives from the previous arena's airspace
   }
 
   _startRound() {
@@ -2071,8 +2097,10 @@ export class RoundsGame extends Node3D {
     // authority-side only (the join flow ignores them).
     const setWins = $('setWins');
     const setOffers = $('setOffers');
+    const setRotate = $('setRotate');
     if (setWins) setWins.value = this.cfg.wins;
     if (setOffers) setOffers.value = this.cfg.offers;
+    if (setRotate) setRotate.checked = this.cfg.rotate !== false; // default on (REQ-005)
     // arena picker: every level in the data, named and described; the host's choice rules the room
     const arenaSel = $('setArena');
     if (arenaSel) {
@@ -2116,7 +2144,7 @@ export class RoundsGame extends Node3D {
         const n = Math.round(Number(el?.value));
         return el && Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt;
       };
-      this.cfg = { ...this.cfg, wins: num(setWins, WINS_NEEDED, 1, 10), offers: num(setOffers, OFFERS_DEFAULT, 1, 6), level: levelById(arenaSel?.value).id };
+      this.cfg = { ...this.cfg, wins: num(setWins, WINS_NEEDED, 1, 10), offers: num(setOffers, OFFERS_DEFAULT, 1, 6), level: levelById(arenaSel?.value).id, rotate: setRotate ? setRotate.checked : this.cfg.rotate };
       try { localStorage.setItem('rounds3d_cfg', JSON.stringify(this.cfg)); } catch { /* private mode */ }
       this.diag.wn = this.cfg.wins;
       this.diag.of = this.cfg.offers;
