@@ -5,6 +5,49 @@ Rules that shape every item here: VFX are **local cosmetics** (never synced stat
 position an FX needs on a client comes from an authoritative snapshot row or broadcast event, and the
 gates (`npm run check`, `npm run test:e2e:rounds`) stay green per commit.
 
+## O. Character pipeline — rigged models + an animation library are waiting — [~] for the rounds3d dev
+
+Author, 2026-12-16: the studio grew a character pipeline while the arena was being polished; the next
+dev to touch rounds3d should know what landed and what is sitting ready to use.
+
+**Engine / plugin changes this batch (all committed, gates green):**
+- **skap runtime: keyframed clips.** A clip may carry a `THREE.AnimationClip` instead of an
+  `animate(root, t)` function. `pose()` scrubs it through an `AnimationMixer` (reset + play + setTime
+  per frame — `reset()` because a LoopOnce action that reached its end is paused and `play()` does not
+  clear paused); `bake()` samples it like any clip, so GLB export still works. Procedural clips
+  (noodle included) are unaffected.
+- **`draum skap import <glb-or-folder>`** turns rigged GLBs into skap assets: a generated
+  `<name>.asset.js` (loads the GLB with GLTFLoader, budgets, renames duplicated node names) plus a
+  `<name>.clips.js` holding every clip's keyframes, extracted at import time from the GLB's binary
+  chunks. Folder mode imports every `.glb` in place. Re-run after replacing a GLB; generated files
+  overwrite, viewer-pinned `<name>.params.json` survives.
+- **Viewer:** subfolders are listed (so `assets/import/` shows up), and a large file landing mid-copy
+  no longer kills the watcher (chokidar EBUSY is a warning now).
+- Earlier in the same session, already adopted here: engine **`shadowAutoRange`** on `DirectionalLight3D`
+  (opt-in shadow focus; the arena uses it) and **hide-HUD shots** (`draum see --hide-hud`,
+  `t.shot(label, { hideHud })`).
+
+**The player character changed:** the rounds3d player is now the **noodle** skap asset
+(`assets/noodle.asset.js` + `scripts/noodle_avatar.js`), not the GLB rig: one sphere (cranium lid +
+jawbowl), two-segment limbs with elbows and knees, and a Pac-Man mouth — the cranium hinges on the
+smoothed voice level (`MOUTH_OPEN` 0.5 rad in the avatar), the friendslop rig's pattern. A `talk`
+preview clip lets the viewer's timeline scrub the mouth. The GLB `RigAvatar` (`scripts/avatar.js`) is
+kept as the archive path and as the source of the hat prototypes; cosmetics tint recipes key on
+material names (`Body / tintable`, `Nose / tintable`, `Mouth / tintable`), which the noodle carries.
+
+**Waiting for you — rigged models and an animation library:**
+- `assets/import/` is the drop folder: **Raver, beefyTommy, coolduck, kite** (rest-pose rigged GLBs)
+  live there; `draum skap import games/rounds3d/assets/import` turns each into an asset beside itself.
+- `assets/spacechad.*` is imported: **84 keyframed clips** (walk/sprint/jog, punches, sword combos,
+  pistol aim/shoot/reload, rolls, slides, sits, swims, farming, zombies; 31 looping) on a 71-bone rig.
+- Wiring a character into the game follows the noodle's pattern: `loadSafe` the asset module per
+  player (so tints/hats never leak), `scene.add(asset.root)`, then either `asset.bake(names)` + an
+  `AnimationMixer` on the root for keyframed playback (the RigAvatar's mixer pattern) or
+  `asset.pose(clip, t)` per frame for driven animation. Hats/tints reuse the cosmetics recipes.
+- The noodle stays the default player; imported characters are opt-in swaps per player/slot.
+- Gates that must stay green with any of this: `npm run check`, `npm run test:e2e:rounds`, and
+  `draum skap check` on each touched asset.
+
 ## N. Arena verticality + height-aware aiming — [~] in review
 
 Author asks 2026-12-16: "things low enough to jump onto. Maybe stairs? … jump pads too", then the
