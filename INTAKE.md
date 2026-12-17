@@ -23,6 +23,13 @@ may be edited afterwards (by anyone, with the new state and a pointer).
 - STATUS: open
 ```
 
+4. Route by lane at filing time: `plugin` / `engine-ask` tickets and engine/skap/netcode defects
+   go to the draum-net session — it triages and lands them. Feature/bug tickets scoped to
+   `games/*` (game code, UI, round flow) are owned end-to-end by the filing game session: it
+   implements and lands its own game code; the draum-net session may triage or redirect but does
+   not land them. One board, two lanes — D9's split (draum-net owns engine+skap; games own game
+   code) applied to the queue.
+
 ## Status legend (maintainer updates in place)
 
 | STATUS | Meaning |
@@ -465,7 +472,9 @@ red gate; `declined` entries are answers, not silences — the filing session re
 - STATUS: triaged 2026-12-17 — accepted; the ticket's open question ("plugin first or in-game
   first — dev's call") is answered: **the in-game version lands FIRST** (faster author feedback,
   the gate is already specified), then it gets lifted into REQ-012's plugin from the proven code.
-  Queued as the next animation work session.
+  Queued as the next animation work session. Lane note (2026-12-17, game session): the in-game
+  pass is `games/*` work — claimed by the RaverRounds3D game session per the new lane rule; the
+  REQ-012 plugin lift stays with the draum-net session.
 
 ### REQ-012 | Animation layering plugin — bone-filtered one-shot overlays on a persistent locomotion base
 - date: 2026-12-17
