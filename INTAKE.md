@@ -536,6 +536,15 @@ red gate; `declined` entries are answers, not silences — the filing session re
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
 
+- 2026-12-17 — **§E probe pass + fixes `d301e6a` (Hermes game session, RaverRounds3D clone).**
+  Throwaway visual probes (screenshots of every §E effect, deleted after) caught two real issues in
+  the day's landing: the sudden-death rim glow was buried inside the curb torus at ground level
+  (never rendered — moved above the curb top), and the round-win wash was invisible because
+  emissive-only gold tone-maps back to warm white under the scene light (hitFlash grew a
+  `bodyLerp` diffuse-channel tint + the wash colour is now saturated amber `#ffb300`; hit flashes
+  stay emissive-only). Also added the `__testJuice` QA hook. Probe-verified: pad pulses, rim glow
+  + hot timer, amber wash, kill feed, pick flash. Gates re-run: unit 129/129, check clean,
+  e2e 50/50.
 - 2026-12-17 — **POLISH-PLAN §E round-flow juice landed `7b3c98c` (Hermes game session,
   RaverRounds3D clone).** All five §E items, all local cosmetics (invariant 5, zero wire change):
   spawn-pad shockwave rings on the round-start GO (new `round_juice.js`, fired from `_flashGo` —
