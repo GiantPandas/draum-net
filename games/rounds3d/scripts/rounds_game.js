@@ -1922,9 +1922,14 @@ export class RoundsGame extends Node3D {
         fire = Input.isActionPressed('fire');
         block = Input.isActionPressed('block');
       }
-      // harness hook: an armed flag presses block for exactly one tick (the bubble is edge-
-      // triggered) — the e2e arms it repeatedly to exercise activations across refill cycles
-      if (window.__forceBlock) { block = true; window.__forceBlock = false; }
+      // harness hook: an armed flag presses block for a ~250 ms HOLD window, not one tick.
+      // room.js folds inputs latest-wins into a single lastInput slot, so at INPUT_HZ 60 a lone
+      // 16 ms pulse can be overwritten before the authority's tick samples it (the block leg was
+      // deterministic-red on single pulses: blocks=0). A held press spans many consecutive sends
+      // exactly like a real tap and pops the edge-triggered bubble once per hold — one charge,
+      // same economy — at any authority tick rate. The e2e arms it repeatedly across refill cycles.
+      if (window.__forceBlock) { block = true; window.__forceBlock = false; this._fbHold = 0.25; }
+      else if ((this._fbHold ?? 0) > 0) { block = true; this._fbHold -= 1 / INPUT_HZ; }
     }
     // the bot drafts like everyone else: first offered card, deduplicated by a fresh request id
     if (this._auto && this.myOffers.length > 0 && !this._botPicked) {

@@ -143,6 +143,11 @@ try {
   // in the sandbox leg instead: bot-vs-bot tempo cannot guarantee a bullet meets a live bubble, but the
   // sandbox shooter dummy fires at a fixed cadence straight at the player, every time.
   log('block leg: Bob pulses block bubbles while Ada shoots…');
+  // One arm per iteration: the game-side hook holds block=true for ~250 ms of CONSECUTIVE sends
+  // (a real press spans many inputs; room.js folds latest-wins, so a lone 16 ms pulse at
+  // INPUT_HZ 60 can be overwritten before the authority's tick samples it — single-pulse harness
+  // was deterministic-red). The held window is caught at any authority tick rate; the edge-
+  // triggered bubble pops once per hold — one charge, same economy.
   let blocksSeen = 0;
   for (let i = 0; i < 30 && blocksSeen < 1; i++) {
     await sleep(700);

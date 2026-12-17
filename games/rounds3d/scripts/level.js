@@ -61,19 +61,21 @@ export const BLOCK = {
   bank: 1,       // charges stored; starts full and refills at cadence rl (cards raise the cap)
 };
 
-// Network budgets. The 20 Hz/80 ms pair was the template's proven rate, but this is an action
-// game and the author felt it (2026-12-17, REQ-009): 30 Hz snapshots halve the arrival step
-// (33 ms) and let the render buffer sit at 1.5 intervals instead of 1.6 — the SAME jitter
-// tolerance with 30 ms less lag on every remote body (and on your own when you're the client).
-// Snapshot payload is compact JSON (~1.5–3 KB for 8 players + 48 bullets), so 30 Hz is ~50–90
-// KB/s per client — comfortable for WebRTC data channels on LAN and acceptable over internet.
-export const SNAP_HZ = 30;
+// Network budgets. The 20 Hz/80 ms pair was the template's proven budget, but this is an action
+// game and the author felt it (2026-12-17, REQ-009): the author's rooms run 2-4 players on
+// broadband, so snapshots go to 60 Hz (16 ms arrival step) with a 2-interval (33 ms) render
+// buffer — ~16 ms of jitter absorption is comfortable on well-routed broadband, and every remote
+// body (and your own when you're the client) renders 47 ms behind the authority instead of 80.
+// Upload math that keeps this honest: host upload = clients × rate × ~2.5 KB — 2-4 players at
+// 60 Hz is ~2.5-5 Mbps up (fine); a full 8-player room would be ~10-12 Mbps up, so re-check
+// before running 60 Hz in big rooms (the relationship test below guards the pair either way).
+export const SNAP_HZ = 60;
 // Inputs are ~80-byte messages; 60 Hz costs the host ~40 KB/s TOTAL across an 8-client room —
 // nothing next to the snapshots — and halves the input quantization (33 -> 16 ms), which is the
 // first third of the click-to-action chain on a client tab. (REQ-009 part 2.)
 export const INPUT_HZ = 60;
 export const MAX_BULLETS = 48;   // authority caps live bullets; snapshots mirror this count
-export const INTERP_DELAY = 0.05; // 1.5 snapshot intervals at 30 Hz: smooth, bounded lag (was 0.08 @ 20 Hz)
+export const INTERP_DELAY = 0.033; // 2 snapshot intervals at 60 Hz: smooth, bounded lag (was 0.08 @ 20 Hz)
 
 // Isometric camera: angled overhead like Coin Rally, orbitable locally with Q/E.
 export const CAM_DIST = 34;
