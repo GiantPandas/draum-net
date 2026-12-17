@@ -16,6 +16,7 @@ import { cardArt, cardChip } from './card_face.js';
 import { kindColor, PARRY_COLOR } from './bullet_view.js';
 import { SKINS, HATS, DEFAULT_COSMETICS, sanitizeCosmetics, loadLocker, saveLocker, WIN_BUCKS, MATCH_BUCKS } from './cosmetics.js';
 import { CHARACTERS, DEFAULT_CHAR, sanitizeChar } from './characters.js';
+import { padDraftStep } from './draft_pad.js';
 
 // Shield bubble shell — shared geometry + material for every member's bubble. depthWrite off keeps
 // the transparent shell from occluding the fighter (and the rounds) inside it.
@@ -113,6 +114,9 @@ export class RoundsGame extends Node3D {
       phase: 'menu', roundN: 0, wins: {}, hp: {}, builds: {}, kills: 0,
       bulletsFired: 0, maxBulletsSeen: 0, seesBaseline: 0, movedFrom: null, positions: null, caught: 0, blocks: 0, reloads: 0, lastJoinPhase: null, wn: null, of: null, lv: null,
       spect: null, pickAckOk: 0, pickAckNo: 0, rigsBuilt: 0, rigsFailed: 0, rigsLastError: null, talkers: {}, cos: {}, chars: {}, bucks: 0, warpMax: 0, interpMax: 0, roundStartResets: 0, movedPath: {}, sandbox: false, dummies: 0, errors: this.errors,
+      // REQ-007/008 gates: the draft timer actually started at the configured time (authority),
+      // the mirrored draft time (every tab) and the countdown ticks/GO flashes (every tab)
+      dft: null, draftStartT: null, countTicks: 0, countGo: 0,
     };
     window.__rounds3d = this.diag;
 
@@ -132,6 +136,10 @@ export class RoundsGame extends Node3D {
     this.cfg = {
       wins: cfgNum(params.get('wins') ?? savedCfg?.wins, WINS_NEEDED, 1, 10),
       offers: cfgNum(params.get('offers') ?? savedCfg?.offers, OFFERS_DEFAULT, 1, 6),
+      // REQ-007: how long the losers get to pick a card. Same path as wins/offers — URL param,
+      // then the host's remembered pick, then the default; clients adopt the room's via the
+      // additive `dft` snapshot scalar (they never run the draft timer — the authority does).
+      draftT: cfgNum(params.get('draftT') ?? savedCfg?.draftT, DRAFT_TIME, 5, 60),
       level: levelById(params.get('level') ?? savedCfg?.level).id, // unknown ids fall back to the first level
       ch: sanitizeChar(params.get('char') ?? savedCfg?.ch), // character pick: the select screen's choice, persisted
       // REQ-005: rotate the arena every round (author: "the levels should change every round").
@@ -140,6 +148,7 @@ export class RoundsGame extends Node3D {
     };
     this.diag.wn = this.cfg.wins;
     this.diag.of = this.cfg.offers;
+    this.diag.dft = this.cfg.draftT;
     this.sandbox = false; // test range: solo authority, dummy targets, instant cards, no round flow
     this.shooterOn = false; // shooter dummy OFF by default (author call 2026-12-16) — the panel opts in
     window.__testDraft = null; // set in _sandboxStart: render real card faces without a live draft
@@ -1407,7 +1416,9 @@ export class RoundsGame extends Node3D {
     // actually dealt (whoever loses depends on fight tempo; a bot ring-out makes the host the loser)
     this.diag.drafted = [...this.offers.keys()];
     this.phase = 'draft';
-    this.phaseT = DRAFT_TIME;
+    // REQ-007: the host's pick rules the room's draft time (5–60s, default DRAFT_TIME)
+    this.phaseT = this.cfg?.draftT ?? DRAFT_TIME;
+    this.diag.draftStartT = this.phaseT; // gate: the draft phase really started at the configured time
     // a human host drafts through the same overlay clients get — show it locally
     if (this.offers.has(0)) this._showDraft(this.offers.get(0));
     if (this.offers.size === 0) this._startIntro(); // nobody left to draft (everyone left): roll on
@@ -1477,6 +1488,7 @@ export class RoundsGame extends Node3D {
     }
     this.phase = 'intro';
     this.phaseT = INTRO_TIME;
+    this._sawIntro = true; // REQ-008: the GO flash fires on the round start that follows an intro
     this.host.broadcast({ t: 'event', kind: 'intro', n: this.roundN });
     this._banner(`Round ${this.roundN} — get ready`); // host tab: it never hears its own broadcast
   }
@@ -1535,6 +1547,8 @@ export class RoundsGame extends Node3D {
     this.phase = 'round';
     this.host.broadcast({ t: 'event', kind: 'round_start', n: this.roundN });
     this.tree.playSound('round', { volume: 0.5 });
+    if (this._sawIntro) this._flashGo(); // REQ-008: GO! closes the countdown — sandbox boots skip it
+    this._sawIntro = false;
     this._hideBanner();
     this._hideDraft();
   }
@@ -1584,6 +1598,7 @@ export class RoundsGame extends Node3D {
       t: 'snap', seq: ++this.snapSeq, ph: this.phase, n: this.roundN,
       tm: R2(Math.max(0, this.phase === 'round' ? this.roundT : this.phaseT)), sd: this.sudden,
       wn: this.cfg.wins, of: this.cfg.offers, // match settings ride every snapshot (additive): late joiners learn the rules
+      dft: this.cfg.draftT,                   // REQ-007: the draft time rides too (additive) — every tab reads the room's value
       lv: this._arenaId ?? 'ring',            // active arena id — clients swap geometry + physics off this one scalar
       players, bullets,
     });
@@ -1667,6 +1682,11 @@ export class RoundsGame extends Node3D {
         this.diag.wn = this.cfg.wins;
         this.diag.of = this.cfg.offers;
         this._cfgHint();
+      }
+      // REQ-007: the draft time mirrors the same way (additive `dft` scalar; old tabs ignore it)
+      if (Number.isFinite(msg.dft)) {
+        this.cfg = { ...this.cfg, draftT: Math.min(60, Math.max(5, Math.round(msg.dft))) };
+        this.diag.dft = this.cfg.draftT;
       }
       // arena swap: one scalar, same data — geometry visibility + physics bindings move together
       if (typeof msg.lv === 'string' && msg.lv !== this._arenaId) this._applyArena(msg.lv);
@@ -1819,12 +1839,15 @@ export class RoundsGame extends Node3D {
         this._hideBanner();
         break;
       case 'intro':
+        this._sawIntro = true; // REQ-008: this tab ran an intro — the coming round_start flashes GO
         this._banner(`Round ${msg.n} — get ready`);
         break;
       case 'round_start':
         this._hideBanner();
         this._hideDraft();
         this.sudden = false;
+        if (this._sawIntro) this._flashGo(); // REQ-008: same GO flash as the authority tab
+        this._sawIntro = false;
         this._respawnSnap = true; // snap everyone to spawns on the next snapshot, no fly-in
         for (const b of this.pool) b.release();
         break;
@@ -2105,9 +2128,11 @@ export class RoundsGame extends Node3D {
     // authority-side only (the join flow ignores them).
     const setWins = $('setWins');
     const setOffers = $('setOffers');
+    const setDraftT = $('setDraftT');
     const setRotate = $('setRotate');
     if (setWins) setWins.value = this.cfg.wins;
     if (setOffers) setOffers.value = this.cfg.offers;
+    if (setDraftT) setDraftT.value = this.cfg.draftT;
     if (setRotate) setRotate.checked = this.cfg.rotate !== false; // default on (REQ-005)
     // arena picker: every level in the data, named and described; the host's choice rules the room
     const arenaSel = $('setArena');
@@ -2146,16 +2171,17 @@ export class RoundsGame extends Node3D {
       }
       for (const el of charGrid.children) el.classList.toggle('sel', el.dataset.char === this.cfg.ch);
     }
-    for (const el of [setWins, setOffers]) el?.addEventListener('keydown', (e) => e.stopPropagation());
+    for (const el of [setWins, setOffers, setDraftT]) el?.addEventListener('keydown', (e) => e.stopPropagation());
     const readCfg = () => {
       const num = (el, dflt, lo, hi) => {
         const n = Math.round(Number(el?.value));
         return el && Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt;
       };
-      this.cfg = { ...this.cfg, wins: num(setWins, WINS_NEEDED, 1, 10), offers: num(setOffers, OFFERS_DEFAULT, 1, 6), level: levelById(arenaSel?.value).id, rotate: setRotate ? setRotate.checked : this.cfg.rotate };
+      this.cfg = { ...this.cfg, wins: num(setWins, WINS_NEEDED, 1, 10), offers: num(setOffers, OFFERS_DEFAULT, 1, 6), draftT: num(setDraftT, DRAFT_TIME, 5, 60), level: levelById(arenaSel?.value).id, rotate: setRotate ? setRotate.checked : this.cfg.rotate };
       try { localStorage.setItem('rounds3d_cfg', JSON.stringify(this.cfg)); } catch { /* private mode */ }
       this.diag.wn = this.cfg.wins;
       this.diag.of = this.cfg.offers;
+      this.diag.dft = this.cfg.draftT;
     };
     $('create').addEventListener('click', () => { readCfg(); void this._startAuthority(null, $('name').value.trim()); });
     $('joinBtn').addEventListener('click', () => void this._startClient($('code').value.trim(), $('name').value.trim()));
@@ -2170,6 +2196,7 @@ export class RoundsGame extends Node3D {
     $('menu').hidden = true;
     $('hud').hidden = false;
     $('room').textContent = `room ${this.code ?? 'solo'}`;
+    this._countShown = null; // fresh room: the next intro re-ticks from 3 (no stale last-number match)
     this._cfgHint(); // the hint quotes our first-to target (params/storage/menu pick)
     this._updateHud();
   }
@@ -2200,6 +2227,8 @@ export class RoundsGame extends Node3D {
         : this.phase === 'matchend' ? 'New match starting…'
         : '';
     }
+    // REQ-008: the big centered countdown rides the same clock as the HUD timer — intro only
+    this._updateCountdown(this.phase === 'intro' ? this.lastT : null);
     // magazine readout for MY fighter only — the authority drives it from its own sim state,
     // clients from the mirrored row (rl bit); nobody else's ammo is anyone's business
     const ammoEl = document.getElementById('ammo');
@@ -2363,7 +2392,52 @@ export class RoundsGame extends Node3D {
       row.children[Number(n) - 1]?.click();
     };
     window.addEventListener('keydown', this._draftKey);
+    // REQ-003: pad navigation while the overlay is open — left stick / d-pad cycles the visible
+    // highlight, A confirms through the SAME click path a mouse pick uses. The edge semantics are
+    // pure + unit-gated (draft_pad.js); this loop is the DOM feed (and it dies with the overlay).
+    this._draftSel = 0;
+    this._draftPadState = { dir: 0, a: false };
+    this._applyDraftSel(row);
+    this._stopDraftPadPoll();
+    this._draftPadTimer = setInterval(() => this._draftPadTick(row), 100);
     $('draft').hidden = false;
+  }
+
+  /** Gold ring on the currently selected card — the pad pick's visible cursor (same posture as hover). */
+  _applyDraftSel(row) {
+    for (const [i, b] of [...row.children].entries()) b.classList.toggle('sel', i === this._draftSel);
+  }
+
+  _stopDraftPadPoll() {
+    if (this._draftPadTimer) {
+      clearInterval(this._draftPadTimer);
+      this._draftPadTimer = null;
+    }
+  }
+
+  /** One pad sample while the draft overlay is open. No pad connected = idle tick (not an error —
+   *  keyboard/mouse players keep the overlay). All-disabled = the pick went out: stop polling. */
+  _draftPadTick(row) {
+    const btns = [...row.children];
+    if (!btns.length || btns.every((b) => b.disabled)) {
+      this._stopDraftPadPoll();
+      return;
+    }
+    const pad = [...(navigator.getGamepads?.() ?? [])].find((g) => g && g.buttons);
+    if (!pad) return;
+    const pressed = (i) => !!(pad.buttons?.[i]?.pressed || (pad.buttons?.[i]?.value ?? 0) > 0.5);
+    const { step, confirm, state } = padDraftStep(this._draftPadState, {
+      x: Number.isFinite(pad.axes?.[0]) ? pad.axes[0] : 0,
+      left: pressed(14),
+      right: pressed(15),
+      a: pressed(0),
+    });
+    this._draftPadState = state;
+    if (step !== 0) {
+      this._draftSel = (this._draftSel + step + btns.length) % btns.length; // wrap: cycle, not clamp
+      this._applyDraftSel(row);
+    }
+    if (confirm) btns[this._draftSel]?.click(); // rising edge only — holding A never re-fires
   }
 
   _hideDraft() {
@@ -2373,6 +2447,7 @@ export class RoundsGame extends Node3D {
       window.removeEventListener('keydown', this._draftKey);
       this._draftKey = null;
     }
+    this._stopDraftPadPoll();
     this.myOffers = [];
   }
 
@@ -2390,6 +2465,48 @@ export class RoundsGame extends Node3D {
 
   _hideBanner() {
     document.getElementById('banner').hidden = true;
+  }
+
+  /** REQ-008: the big centered countdown IS the intro timer — every tab derives it from its own
+   *  clock (the authority's phaseT / the client's mirrored snapshot tm), so there is no wire
+   *  change. A number change = one tick sound + one pop animation; the GO flash is _flashGo's. */
+  _updateCountdown(introT) {
+    if (!Number.isFinite(introT)) return; // not in the intro: GO + hiding are owned by _flashGo
+    const el = document.getElementById('count');
+    if (!el) return;
+    const n = Math.max(1, Math.ceil(introT));
+    if (n === this._countShown) return;
+    this._countShown = n;
+    el.textContent = String(n);
+    el.classList.remove('go');
+    el.hidden = false;
+    el.classList.remove('pop');
+    void el.offsetWidth; // reflow restarts the CSS pop animation on every number
+    el.classList.add('pop');
+    this.diag.countTicks += 1;
+    this.tree.playSound('count', { volume: 0.4 });
+  }
+
+  /** REQ-008: GO! — the launch sting that closes the countdown on every tab (the authority from
+   *  _startRound, clients from the round_start event). Hides itself after a beat; the next intro
+   *  re-arms the numbers because _countShown moves off 'go'. */
+  _flashGo() {
+    const el = document.getElementById('count');
+    if (!el) return;
+    this._countShown = 'go';
+    el.textContent = 'GO!';
+    el.classList.remove('pop');
+    void el.offsetWidth;
+    el.classList.add('pop', 'go');
+    el.hidden = false;
+    this.diag.countGo += 1;
+    this.tree.playSound('go', { volume: 0.5 });
+    setTimeout(() => {
+      if (this._countShown === 'go') {
+        el.hidden = true;
+        this._countShown = null;
+      }
+    }, 700);
   }
 }
 

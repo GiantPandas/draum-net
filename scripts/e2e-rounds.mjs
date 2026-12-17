@@ -84,7 +84,8 @@ const readDiag = () => {
     phase: d.phase, roundN: d.roundN, wins: d.wins, hp: d.hp, builds: d.builds, kills: d.kills,
     bulletsFired: d.bulletsFired, maxBulletsSeen: d.maxBulletsSeen, seesBaseline: d.seesBaseline,
     caught: d.caught ?? 0, blocks: d.blocks ?? 0, reloads: d.reloads ?? 0, lastJoinPhase: d.lastJoinPhase ?? null,
-    wn: d.wn ?? null, of: d.of ?? null, lv: d.lv ?? null,
+    wn: d.wn ?? null, of: d.of ?? null, lv: d.lv ?? null, dft: d.dft ?? null, draftStartT: d.draftStartT ?? null,
+    countTicks: d.countTicks ?? 0, countGo: d.countGo ?? 0,
     movedFrom: d.movedFrom, positions: d.positions ?? null, spect: d.spect, talkers: d.talkers, cos: d.cos, bucks: d.bucks,
     warpMax: d.warpMax, interpMax: d.interpMax ?? 0, roundStartResets: d.roundStartResets ?? 0, movedPath: d.movedPath ?? {},
     sandbox: d.sandbox === true, dummies: d.dummies ?? 0,
@@ -114,7 +115,9 @@ async function open(query, inits = []) {
 let verdict = { ok: false, checks: [], tabs: {}, errors: {}, note: '' };
 
 try {
-  const ada = await open(`host=${ROOM}&name=Ada&auto=fight`);
+  // draftT=45 rides Ada's boot (REQ-007): the room's draft time must mirror to clients and the
+  // authority's draft phase must actually START at it (diag.draftStartT — the consumption proof)
+  const ada = await open(`host=${ROOM}&name=Ada&auto=fight&draftT=45`);
   await ada.page.waitForFunction(() => window.__rounds3d?.role === 'authority' && window.__rounds3d?.code, { timeout: 25000 });
   log(`Ada hosts room ${ROOM}`);
 
@@ -383,6 +386,22 @@ try {
   const vAfter = await pad.page.evaluate(() => ({ talk: window.__voiceTest.diag.talk, muted: window.__voiceTest.diag.muted }));
   const padMoved = padStart && p.positions?.[0] ? Math.hypot(p.positions[0][0] - padStart[0], p.positions[0][1] - padStart[1]) : 0;
   const aimDot = aimL && aimR ? aimL[0] * aimR[0] + aimL[1] * aimR[1] : null;
+  // draft-overlay pad leg (REQ-003): the SAME fake-hardware stub drives the card pick path —
+  // __testDraft opens the real overlay, left stick right cycles the highlight (one step, edge-
+  // triggered), A confirms through the same onclick path a mouse pick uses (buttons disable,
+  // title flips to "Pick sent"). The pure edge semantics are unit-gated (tests/draft-pad.test.mjs).
+  await pad.page.evaluate(() => window.__testDraft(['fastball', 'bigbullet', 'ricochet']));
+  await sleep(200); // the overlay is up and its poll armed
+  await pad.page.evaluate(() => { window.__gpad.axes[0] = 1; }); // stick right: one cycle step
+  await sleep(350);
+  const padSel = await pad.page.evaluate(() => [...document.querySelectorAll('#drow .cf')].findIndex((b) => b.classList.contains('sel')));
+  await pad.page.evaluate(() => { window.__gpad.axes[0] = 0; window.__gpad.buttons[0].value = 1; }); // recentre + A
+  await sleep(350);
+  const padPick = await pad.page.evaluate(() => ({
+    disabled: [...document.querySelectorAll('#drow .cf')].every((b) => b.disabled),
+    title: document.getElementById('dtitle').textContent,
+  }));
+  await pad.page.evaluate(() => { window.__gpad.buttons[0].value = 0; });
   await pad.page.close();
 
   const real = (list) => list.filter((e) => !NOISE.test(e));
@@ -404,6 +423,14 @@ try {
     [`authority now holds 3 members`, a.memberCount === 3],
     // match settings ride every snapshot (additive): clients mirror the host's first-to and offer count
     [`clients mirror the match settings (first to ${a.wn}, ${a.of} offers)`, b.wn === a.wn && b.of === a.of],
+    // REQ-007: the draft time rides the same additive path — clients mirror it, and the authority's
+    // draft phase really STARTS at it (draftStartT is the consumption proof, not the config echo)
+    [`draft time mirrors and the draft starts at it (dft ${a.dft}/${b.dft}, started at ${a.draftStartT}s)`,
+      a.dft === 45 && b.dft === 45 && a.draftStartT === 45],
+    // REQ-008: the epic countdown — every tab ticks 3→2→1 off its OWN intro clock and flashes GO
+    // at round start (pure render-side derivation; the counters are the proof, zero wire change)
+    [`epic countdown ticks on every tab (ticks ${a.countTicks}/${b.countTicks}, GO ${a.countGo}/${b.countGo})`,
+      a.countTicks >= 3 && b.countTicks >= 3 && a.countGo >= 1 && b.countGo >= 1],
     // arena: one scalar swaps geometry + physics in lockstep — clients render the authority's level
     [`authority runs level '${a.lv}', Bob mirrors it`, a.lv !== null && b.lv === a.lv],
     // REQ-005: the arena rotates between rounds — round 2 runs a DIFFERENT level than round 1
@@ -457,6 +484,10 @@ try {
     [`pad left stick moves and trigger fires (${padMoved.toFixed(2)}u, bullets=${p.bulletsFired})`, padMoved > 0.5 && p.bulletsFired >= 1],
     [`right stick swings the authority aim vector (dot=${aimDot})`, aimDot !== null && aimDot < 0],
     [`pad talk/mute drives the voice gate (talk ${vBefore.talk}→${talkHeld}→${vAfter.talk}, mute flipped)`, talkHeld === true && vAfter.talk === false && vAfter.muted !== vBefore.muted],
+    // REQ-003: draft-overlay pad navigation — the stick cycled the highlight one step and A
+    // confirmed through the same click path a mouse pick uses (pick sent = buttons disabled)
+    [`pad cycles the draft highlight and A confirms the pick (sel=${padSel}, sent=${padPick.disabled}, "${padPick.title.slice(0, 9)}…")`,
+      padSel === 1 && padPick.disabled && padPick.title.startsWith('Pick sent')],
     // faces: every pool card renders a chip in the sandbox panel; clients render full card faces on offers
     [`every pool card renders a face chip (${chips})`, chips >= 27],
     [`draft overlays render full card faces (${bobFaces} svg on the drafted tab's page, drafted=[${JSON.stringify(drafted)}])`, bobFaces >= 1],

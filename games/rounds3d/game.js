@@ -66,4 +66,10 @@ export const sounds = {
   // launch pad firing: a rising whoosh (rising is the POINT — not in the combat no-chirp set),
   // every tab hears it riding the additive `pad` event
   pad: [0.42, , 380, 0.004, 0.01, 0.08, , 1.1, 10, , 500, 0.02, , 0.03, , , , 0.55, , 3600],
+  // countdown tick (REQ-008): dry high blip per number — measured eff peak ~0.14 (56ms), sits
+  // between the wall tick and the combat band: present on every tab, never harsh on repeat
+  count: [0.42, , 950, 0.001, 0, 0.055, , 1, -2, , -300, 0.004, , 0.02, , , , 0.75, , 4200],
+  // GO (REQ-008): the launch sting — rising IS the point (pad precedent, wider band); measured
+  // eff peak ~0.21 (145ms), deliberately under the round/win stings so the layer reads as launch
+  go: [0.5, , 300, 0.005, 0.02, 0.12, , 1.1, 12, , 600, 0.03, , 0.04, , , , 0.6, , 3800],
 };
