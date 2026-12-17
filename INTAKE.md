@@ -148,6 +148,144 @@ red gate; `declined` entries are answers, not silences — the filing session re
   owed.
 - STATUS: open
 
+### BUG-005 | Rigged characters drift off their authoritative position — clips carry baked root motion (no play-in-place)
+- date: 2026-12-17
+- from: RaverRounds3D game session (author playtest report, Hermes 2026-12-17)
+- type: bug
+- detail: Author: "the animation on every character except for noodle aren't attatched quite right …
+  the models run away from where they should be." Confirmed in code: every one of the 84 clips in
+  `assets/spacechad.clips.js` carries a `root.position` track — decoded from RAW (Float32; META
+  offsets are element indices): `jog_fwd_loop_fit` has **5.09u of root XZ excursion per cycle**,
+  `death01_fit` 0.66u; idle/jump/shield clips are zero-excursion (2-key roots). `RiggedAvatar`
+  mixes those tracks onto the body while `player_actor.js` moves the slot origin from the
+  authoritative sim position — the clip's root-bone translation stacks on top, so the visible body
+  skates/runs away from its collision position. Noodle is procedural (`noodle_avatar.js`) and
+  unaffected, matching the report exactly. Fix direction: normalize clips to play-in-place at clip
+  load (flatten `root.position` to rest; drop non-identity `root.quaternion`/`root.scale` tracks),
+  re-tune the jog timeScale ramp so stride matches SPEED 8; unit gate pins every clip's root XZ
+  excursion ≈ 0 ("no assertion, no proof").
+- repro: start a match on any rigged character (spacechad/Raver/Beefytommy/Coolduck/Kite) and jog:
+  the body visibly slides ahead/behind the authoritative position (worst during `jog_fwd_loop_fit`);
+  the model separates from its slot-color ID ring. Static proof: decode `spacechad.clips.js` DATA —
+  `jog_fwd_loop_fit` root.position XZ excursion 5.086u.
+- STATUS: open
+
+### BUG-006 | Pillars can't be landed on — tops aren't landable (author wants to jump on them)
+- date: 2026-12-17
+- from: RaverRounds3D game session (author playtest report, Hermes 2026-12-17)
+- type: bug
+- detail: Author: "the pillars that spawn on the levels don't let me land on them when I want to
+  jump on them." The current grammar makes this deliberate — `levels.js` header: "box pillars (side
+  solid below h; never walkable on top — vertical movement doesn't resolve them)" — and
+  `snapGround` (`level.js`) only considers the island plane + decks while `resolvePillars` pushes
+  the player out horizontally whenever `y <= p.h`, so jumping at a pillar top bumps the side and
+  drops. The author overrides that design: pillar tops should be landable. Fix direction:
+  `snapGround` catches pillar tops with the same one-way-from-above semantics as decks;
+  `resolvePillars` keeps sides solid below the top and stops pushing out when standing ON one; and
+  every pillar gets a reachable route (pad apex ≈ 4.5u vs pillar h 4.5–5 — heights/approaches need
+  tuning so "jump on them" actually works; lands with the REQ-004 level pass). Bullets keep
+  bouncing off sides; tops become stand-up cover.
+- repro: on any level, jump at a pillar (e.g. The Ring's east pillar): the body is pushed out and
+  never lands on top; no input sequence lands a player on a pillar top.
+- STATUS: open
+
+### BUG-007 | Small platforms (decks) have no wall collision — players walk through them
+- date: 2026-12-17
+- from: RaverRounds3D game session (author playtest report, Hermes 2026-12-17)
+- type: bug
+- detail: Author: "the smaller platforms that spawn, don't have collision on thier walls, so I can
+  walk through them." Again deliberate today: `level.js` line 86 — decks are "ONE-WAY platforms …
+  No side collision, no bullet blocking — cover stays pillars' job". Author override: decks must
+  block horizontal movement like walls when the player's body overlaps the box below its top. Fix
+  direction: decks become solid boxes for player resolution (min-penetration-axis push-out, same
+  helper class as pillars) while top landing stays one-way and bullets keep passing through (the
+  author asked about walking, not cover). Stacked stair decks must stay hop-able (tier rise ≤ 0.7u
+  vs apex ≈ 1.8u). Unit tests pin: walk-into-deck is blocked, jump-through-from-below still passes,
+  fall-onto-top still lands, stair hops still work.
+- repro: stand beside any deck (e.g. The Quarry's center mesa, The Ring's east stair) and walk into
+  it: the body passes through the platform's side.
+- STATUS: open
+
+### REQ-003 | Gamepad support in the card-draft overlay (cycle + confirm)
+- date: 2026-12-17
+- from: RaverRounds3D game session (author playtest report, Hermes 2026-12-17)
+- type: feature
+- detail: Author: "we can't cycle through the cards we want to choose on controller to pick one."
+  The draft overlay (`rounds_game.js` `_showDraft`) supports mouse click + digit keys 1–9 only —
+  the code comment already anticipates "the surface a future pad d-pad binds to". Add gamepad
+  polling while the overlay is open: left stick / d-pad cycles a visible selection highlight across
+  the offers, A (button 0) confirms through the same path as click, no held-repeat spam. Must work
+  for the host drafting through the same overlay. Poll `navigator.getGamepads()` on the tick loop
+  (or reuse engine Input actions if pad actions exist) — no wire change.
+- repro: connect a controller, lose a round so the draft opens: stick/d-pad do nothing; picking a
+  card without keyboard/mouse is impossible.
+- STATUS: open
+
+### REQ-004 | Bigger, denser arenas — more walls, columns and platforms to hop around on
+- date: 2026-12-17
+- from: RaverRounds3D game session (author playtest report, Hermes 2026-12-17)
+- type: feature
+- detail: Author: "the levels generally need to be even bigger with more walls and columns and
+  plantforms to hop around on." A ×1.5 scale pass already landed 2026-12-16 (`levels.js`
+  ARENA_SCALE) — the author wants another step up in BOTH size and geometry density: more
+  pillar/wall cover, more decks/stairs/pads per level, vertical routes that actually connect. This
+  pairs with BUG-006/BUG-007 (landable pillar tops + solid deck sides change what good cover and
+  routes look like). Grammar constraints still hold: satellite edge-to-edge gap ≤ 4.5u (jump apex
+  ≈ 1.8u, airtime ≈ 0.76s), spawn rings clear of pillars, deck heights stay jumpable; the
+  `tests/rounds.test.mjs` grammar gates (spawn clearance, pillar-on-island, rim-clip, deck
+  jumpability) must pass on the new layouts.
+- STATUS: open
+
+### REQ-005 | Arena changes every round + texture variation between levels
+- date: 2026-12-17
+- from: RaverRounds3D game session (author playtest report, Hermes 2026-12-17)
+- type: feature
+- detail: Author: "the levels should change every round, and can we get some texture variations
+  between the levels." Today the arena is fixed for the whole match: `_applyArena(cfg.level)` runs
+  once at match start (`rounds_game.js` ~line 147) and the host picks one arena in the menu. Add a
+  host setting (fixed / rotate each round / random, no immediate repeats) — at each `_startIntro`
+  the authority picks the next arena and broadcasts it on the existing additive `lv` scalar
+  (invariant-6 safe; already degrades). Texture variation: `assets/textures/{grass,rock,stone}.png`
+  exist (built by `scripts/make-textures.mjs`); give each level a texture identity (floor / wall /
+  pillar materials) so a swap reads instantly. The scene builds every level as a hidden group
+  (`main.scene.js`), so per-level material sets ride along with the variant groups.
+- STATUS: open
+
+### REQ-006 | More levels — the roster is six, add a few more
+- date: 2026-12-17
+- from: RaverRounds3D game session (author playtest report, Hermes 2026-12-17)
+- type: feature
+- detail: Author: "probably need a few more levels too." `levels.js` ships 6 (ring, crossfire,
+  maze, highlands, fortress, quarry); add ~4 new layouts in the same grammar
+  (island/sats/pillars/decks/pads/spawns), each named + described for the menu picker. Candidate
+  shapes: inner-keep ring, diagonal-lane gauntlet, tower cluster (vertical play — pairs with
+  BUG-006's landable tops), highland chain (ring-out risk ladder). Every new level must pass the
+  `tests/rounds.test.mjs` grammar gates.
+- STATUS: open
+
+### REQ-007 | Card draft time is a host setting
+- date: 2026-12-17
+- from: RaverRounds3D game session (author playtest report, Hermes 2026-12-17)
+- type: feature
+- detail: Author: "I'd like to set the amount of time we have to choose a card." `DRAFT_TIME` is a
+  20s constant (`level.js`). Host settings already exist for wins (1–10) and offers (1–6):
+  ui.html `setWins`/`setOffers` → `cfg` → room broadcast (`rounds_game.js` `_wireMenu`/`readCfg`).
+  Add a "Card pick time" input (suggest 5–60s, default 20) on the same path: ui.html input +
+  `cfg.draftT` + the draft timer reading it; the HUD's "Card pick: Ns" already mirrors `phaseT`.
+- STATUS: open
+
+### REQ-008 | Epic countdown to start each round
+- date: 2026-12-17
+- from: RaverRounds3D game session (author playtest report, Hermes 2026-12-17)
+- type: feature
+- detail: Author: "gimme a neatass epic countdown to start each round." `INTRO_TIME = 3` exists
+  with a plain banner ("Round N — get ready") + HUD seconds. Make it an event: big centered
+  3 → 2 → 1 → GO with scale/flash animation, a tick sound per number (ZzFX via the sounds plugin —
+  check its API), optionally a camera punch on GO. Render-side only: the `intro` event already
+  broadcasts the round number and each tab can derive the countdown from its own `phaseT` — no wire
+  change.
+- STATUS: open
+
 ---
 
 ## Session log (progress handoff)
