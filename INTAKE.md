@@ -262,7 +262,15 @@ red gate; `declined` entries are answers, not silences — the filing session re
   exist (built by `scripts/make-textures.mjs`); give each level a texture identity (floor / wall /
   pillar materials) so a swap reads instantly. The scene builds every level as a hidden group
   (`main.scene.js`), so per-level material sets ride along with the variant groups.
-- STATUS: open
+- STATUS: landed ba045da — rotate-each-round is ON by default (round 1 keeps the host's pick, every
+  later round advances to the next arena, never the same twice running), with a "Rotate each round"
+  menu toggle + ?rotate=0 to opt out (= the "fixed" mode). `_rotateArena` re-seats everyone on the new
+  ring so nobody floats during the intro; the additive `lv` scalar carries the swap to clients (no wire
+  change). Sandbox never rotates. Texture variation = per-level `PALETTES` (four #rrggbb filter tints the
+  scene multiplies over the baked grass/stone/rock maps; light-stone caps + amber pads stay untinted so
+  the landable/launch reads survive). Random-no-repeat ordering is a possible follow-up — sequential
+  cycling gives even coverage today. Proven: unit 111/111 (palette-integrity test), e2e 44/44 (arena
+  rotated crossfire -> maze).
 
 ### REQ-006 | More levels — the roster is six, add a few more
 - date: 2026-12-17
