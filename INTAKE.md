@@ -377,6 +377,66 @@ red gate; `declined` entries are answers, not silences — the filing session re
   gets its own gate, not a piggyback on prediction.
 - STATUS: open
 
+### BUG-008 | Rigged avatars stay frozen in their death pose at round start on client tabs — "spawns in a death pose and slides around"
+- date: 2026-12-17
+- from: RaverRounds3D game session (author playtest report, Hermes 2026-12-17)
+- type: bug
+- detail: Author (playing kite, host BeefyTommy): "At Round start, he spawns in in a death pose and
+  slides around instead of walking." Root cause: the authority resets every avatar in `_startRound`
+  (`rounds_game.js`), but a CLIENT tab never re-runs that — the client `round_start` handler only
+  sets `_respawnSnap` (position snap), and `_applySnapPlayer`'s snap branch called `actor.snapTo()`
+  (position) without clearing animation state. A rigged body that died in the previous round keeps
+  `_dead=true` + `death01_fit` pinned (`_setState` refuses any state change while `_dead`), so on
+  every other screen it holds the death pose while the sim integrates its fresh spawn position —
+  death pose + sliding. Noodle has no death state ("leaves at once"), so this is rigged-five only.
+- repro: on a client tab, watch a rigged player die in round 1; at round 2 start their avatar is
+  still in the death pose on your screen while its position updates (slides) instead of walking.
+- STATUS: landed eb589fe — `_applySnapPlayer`'s respawn-snap branch now calls `actor.resetAnim()`
+  (clears `_dead`/`_holdUntil`, crossfades to idle) on every `_respawnSnap`/first-sight/re-enter
+  snap; noodle is a safe no-op (`resetState?.()`). Gated by a new `diag.roundStartResets` counter
+  (client round-start resets) the e2e asserts `> 0` on the client tab — before the fix the path
+  didn't exist (0). Unit 111/111; e2e:rounds 45/45 (`roundStartResets=6`).
+
+### BUG-009 | Jumping clips into pillars/walls — rising players pass through solid sides, get shoved out on landing
+- date: 2026-12-17
+- from: RaverRounds3D game session (author playtest report, Hermes 2026-12-17)
+- type: bug
+- detail: Author: "jumping lets me clip into walls and colums, when I land I get teleported out."
+  `resolveSolids` opened with `if (vy > 0) return [x, z]` for EVERY solid, so a rising jump passed
+  straight through pillar sides. That one-way rule only makes sense for a box you can reach the top
+  of: a 4.5u pillar top is far out of jump reach (apex ≈ 1.8u), so passing through its side just
+  dropped the player inside the box, and the landing push-out then teleported them back out. The
+  line-93 grammar comment already said pillar sides are "solid below the top" — the code didn't
+  match it. Author override of BUG-007's documented one-way-tops contract for pillars, recorded
+  here and in the code.
+- repro: jump into any tall pillar or maze wall while rising: the body passes through the side, and
+  on landing it is shoved back out (teleport).
+- STATUS: landed eb589fe — `resolveSolids` now pushes pillar sides out for EVERY player (rising
+  included); decks keep the one-way rising-pass contract so stair hops and jump-up-throughs survive
+  (BUG-007's deck assertions + the stair-hop test stay green); tops still catch falls from above via
+  `snapGround` (BUG-006). The BUG-007 unit test's pillar section was updated to the override (its
+  old assertion enshrined the clip). Unit 111/111; e2e:rounds 45/45.
+
+### REQ-011 | Animation quality pass — run+gun blending, cancel-on-trigger, no more sliding
+- date: 2026-12-17
+- from: RaverRounds3D game session (author design ask, Hermes 2026-12-17)
+- type: req
+- detail: Author: "we need to do an animation quality pass, and see if we can do some cool blending
+  of running and gun shooting so the legs work like expected, and animations can cancel each other
+  when they trigger, so folks aren't sliding around." Current state machine (`rigged_avatar.js`):
+  (1) the jog rate only ramps while `_state === 'jog_fwd_loop_fit'`, so any one-shot that interrupts
+  locomotion stops the leg cycle entirely — the "legs freeze / slide" mechanism; (2) `playShot` /
+  `playReload` are gated to standing-only (`!_walking && !_air && !_dead`), so firing mid-run plays
+  no upper-body pose at all; (3) `_setState` is a hard cut (`reset().fadeIn().play()`) — no
+  crossfade-out weighting, no additive/upper-lower layering. Goal: legs keep cycling through shots /
+  reloads / hits (upper-body layer or additive over the locomotion base), one-shots cancel cleanly
+  instead of freezing the body, and the death-pose slide (BUG-008) stays fixed. Library is fixed:
+  84 play-in-place-normalized clips (`spacechad.clips.js`), gun rides the `ik_hand_gun` bone every
+  clip animates. Scope: `rigged_avatar.js` state machine + mixer layering; a gate that proves a
+  moving avatar stays in a locomotion state while a one-shot plays (no leg freeze) and that a
+  one-shot cancels without stranding `_holdUntil`.
+- STATUS: open
+
 ---
 
 ## Session log (progress handoff)
