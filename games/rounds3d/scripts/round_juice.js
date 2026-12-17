@@ -91,13 +91,15 @@ export class RoundJuice extends Node3D {
       p.mesh.scale.setScalar(r);
       p.mesh.material.opacity = 0.85 * (1 - k);
     }
-    // rim glow: breathe (opacity + a hair of radius) while on; scale tracks the LIVE island
+    // rim glow: breathe (opacity + a hair of radius) while on; scale tracks the LIVE island.
+    // y sits ABOVE the curb's top (~0.32 for tube 0.3 at y 0.02) — at ground level the glow
+    // torus is buried inside the curb mesh and never renders.
     if (this._rimOn) {
       const breathe = 0.5 + 0.5 * Math.sin(this._t * 5);
       this._rim.material.opacity = 0.3 + 0.35 * breathe;
       const r = ISLAND.r - 0.15; // the rim curb's own radius (torus built at unit radius)
       this._rim.scale.setScalar(r);
-      this._rim.position.set(ISLAND.x, 0.05, ISLAND.z);
+      this._rim.position.set(ISLAND.x, 0.36, ISLAND.z);
     }
   }
 }

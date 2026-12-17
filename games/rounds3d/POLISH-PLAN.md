@@ -372,12 +372,17 @@ Spawned per tab from authoritative facts; nothing FX-related ever rides client�
   authority from `_startRound`, clients from `round_start`), so all screens kick off together.
 - [x] Sudden-death read: HUD timer turns hot red + island rim emissive pulses while `sd` is true —
   `#timer.hot` + a breathing additive rim ring hugging the curb (scales against the LIVE island
-  binding). Fixed a real gap: clients only ever saw the `sd` banner — their `sudden` flag was never
-  set, so their HUD never read sudden death; the client `sd` case now sets it (render-only) and the
-  next GO clears flag + glow.
+  binding; sits at y 0.36, above the curb's top — at ground level the glow torus is buried inside
+  the curb mesh and never renders, probe-caught 2026-12-17). Fixed a real gap: clients only ever
+  saw the `sd` banner — their `sudden` flag was never set, so their HUD never read sudden death;
+  the client `sd` case now sets it (render-only) and the next GO clears flag + glow.
 - [x] Round-win sting gets a brief color wash on the winner's avatar (gold glow pulse) — avatar
   `hitFlash(color, rate)` parameterized (colour RESETS per call — no wash leaking into hit flashes);
-  `actor.wash()` = gold at ~0.6s decay; both tabs call it on the round_end winner.
+  `actor.wash()` on both tabs at the round_end winner. Probe-verified tunings (2026-12-17): the
+  wash adds a **diffuse-channel lerp** (`bodyLerp`, base albedos captured lazily + restored at
+  flash end) because emissive alone rolls off to warm white under the scene light, and the colour
+  is a **saturated amber `#ffb300`** — the pale `#ffd75e` tone-mapped back to cream and was
+  invisible against the pale bodies.
 - [x] Kill feed line(s) under the scoreboard (who dropped whom, from `die` events with cause) —
   `#killfeed` under the scoreboard in a right-hand flex column (feed flows below the variable-height
   scores); cause-aware lines (dropped/blew up/fell/poisoned/sudden death); authority feeds itself

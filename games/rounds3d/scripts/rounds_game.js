@@ -506,6 +506,9 @@ export class RoundsGame extends Node3D {
     // art/QA hook (same shape as __forceBlock): render the real draft overlay with chosen faces
     // so card art is reviewable without waiting for a live draft
     window.__testDraft = (cards) => this._showDraft(cards);
+    // art/QA hook (same shape as __testPlace): hand the game instance to visual probes so the
+    // round-flow juice (pad pulses, sudden rim, win wash, kill feed) is reviewable on demand
+    window.__testJuice = () => ({ game: this, juice: this.juice });
     // vert/QA hook: place my fighter somewhere with zero velocity — gravity resolves landing off
     // the real sim (deck tops, pads, ring-outs), so harnesses prove verticality end-to-end
     window.__testPlace = (x, z, y) => {

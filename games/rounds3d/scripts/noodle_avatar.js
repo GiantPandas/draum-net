@@ -111,16 +111,27 @@ export class NoodleAvatar {
     this._flashT = 0;
     this._flashC = new THREE.Color(1, 1, 1); // per-instance: hitFlash() retints per call (win wash = gold)
     this._flashRate = 5; // decay speed; hitFlash(rate) slows it for the round-win wash
+    this._flashBody = 0; // diffuse-channel lerp amount (0 = emissive-only hit flash; wash sets it)
+    this._bodyWashed = false; // a wash is carrying base-albedo captures that must be restored
     this.built = true;
   }
 
   /** Feedback pulse: white hit-flash by default, or a custom colour (the round-win wash passes
    *  gold) at a custom decay rate. The colour RESETS per call — a wash never leaks into the
-   *  next hit flash. Purely cosmetic, both tabs call it. */
-  hitFlash(color, rate = 5) {
+   *  next hit flash. `bodyLerp > 0` also tints the DIFFUSE channel toward the flash colour —
+   *  emissive alone rolls off to warm white under the bright uniform light, so a gold wash
+   *  needs the albedo to actually read as gold. Base albedos are captured lazily at wash time
+   *  (the colour then = the current base, no build-order tinting to worry about) and restored
+   *  when the flash ends. Purely cosmetic, both tabs call it. */
+  hitFlash(color, rate = 5, bodyLerp = 0) {
     this._flashT = 1;
     this._flashC.set(color ?? '#ffffff');
     this._flashRate = rate;
+    this._flashBody = bodyLerp;
+    if (bodyLerp > 0) {
+      for (const rec of this._mats) if (!rec.c) rec.c = rec.mat.color.clone();
+      this._bodyWashed = true;
+    }
   }
 
   /** Poison status rim: a green shimmer on the tintable materials while poisoned. */
@@ -143,10 +154,15 @@ export class NoodleAvatar {
       if (fl > 0) {
         this._tintC.lerp(this._flashC, fl * 0.9);
         intensity += fl * 1.4;
+        // wash-only diffuse channel: lerp FROM the captured base every frame (never accumulate)
+        if (this._flashBody > 0 && rec.c) rec.mat.color.copy(rec.c).lerp(this._flashC, fl * this._flashBody);
+      } else if (this._bodyWashed && rec.c) {
+        rec.mat.color.copy(rec.c); // flash ended — hand the base albedo back
       }
       rec.mat.emissive.copy(this._tintC);
       rec.mat.emissiveIntensity = intensity;
     }
+    if (fl === 0) this._bodyWashed = false;
   }
 
   /** Per-player tint, same recipe the GLB rig uses: jacket/body take the color, nose lightens,

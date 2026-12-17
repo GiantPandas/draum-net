@@ -152,9 +152,12 @@ export class PlayerActor extends Node3D {
   }
 
   /** Round-win wash (POLISH-PLAN §E): the winner's body glows gold, slower than a hit flash so
-   *  it reads across the arena. Every tab calls it on the round_end event's winner. */
-  wash(color = '#ffd75e', rate = 1.6) {
-    if (this.avatar?.built) this.avatar.hitFlash(color, rate);
+   *  it reads across the arena. Two probe-verified tunings (2026-12-17): the 1.0 diffuse lerp is
+   *  what makes it read as a colour change at all (emissive alone rolls off to warm white under
+   *  the scene light), and the wash colour is a saturated amber — the pale #ffd75e tone-mapped
+   *  back to cream and was invisible against the pale bodies. */
+  wash(color = '#ffb300', rate = 1.6) {
+    if (this.avatar?.built) this.avatar.hitFlash(color, rate, 1.0);
   }
 
   /** Poison rim on/off (from the snapshot's additive `po` bit — cosmetic only). */
