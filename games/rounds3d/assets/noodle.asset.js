@@ -1,15 +1,14 @@
-// The rounds3d player, as a skap asset: ONE sphere with a little face and four noodle limbs — no
-// torso, no body: the sphere is the character. Same simple silhouette the game's GLB rig wears,
-// rebuilt as a plain three.js file. Faces +Z; origin at the feet; 1.6 m tall (PLAYER_H).
+// The rounds3d player, as a skap asset: ONE sphere with a little face and four noodle limbs with
+// elbows and knees — no torso, no body: the sphere is the character. Same simple silhouette the
+// game's GLB rig wears, rebuilt as a plain three.js file. Faces +Z; origin at the feet; 1.6 m tall.
 //
-// Talk: the `mouth` mesh is the voice. The game scales it with the smoothed voice level (the
-// avatar class does, exactly like the GLB rig's jaw hinge), so push-to-talk reads as the noodle
-// opening its mouth. Cosmetics: the tintable materials carry the same names the game's skin
-// recipes key on ("Body / tintable", "Nose / tintable", "Mouth / tintable"), and hats hang off
-// the `head` bone.
-//
-// The head sphere is a real SkinnedMesh bound to the rig (rigid weights on the head bone), so the
-// character carries a skeleton the way skap expects; the face, arms and legs ride their bones.
+// Talk: Pac-Man, friendslop-template style. The sphere splits into a cranium lid (skinned to the
+// `jaw` bone) over a jawbowl (on the `head` bone); the game hinges the jaw with the smoothed voice
+// level — exactly the GLB rig's jaw hinge — and the lid lifts like Pac-Man's mouth opening, with
+// the complementary mouth ball showing through the wedge. Eyes, nose and blush ride the lid.
+// Cosmetics: the tintable materials carry the names the game's skin recipes key on ("Body /
+// tintable", "Nose / tintable", "Mouth / tintable"), and hats hang off the `jaw` bone so they ride
+// the lid instead of floating where the head used to be.
 //
 // Clips mirror the GLB rig's set (idle/walk/sprint/crouch/jump/hold); bones start unrotated, so a
 // rotation in a clip is the joint angle from the rest pose.
@@ -40,17 +39,36 @@ const HEAD_Y = 1.1; // sphere centre: the whole character is this one ball
 
 /** The bones, in rest positions — `at` is each bone's head in the asset's space (the kit derives the
  *  parent-relative offsets itself). `body` is an invisible hub the clips bob and crouch; the head
- *  bone carries the sphere and the face; arms and legs are single noodles. */
+ *  bone carries the sphere and the face; every limb is two noodles with a real elbow / knee joint
+ *  between them (arm-l → forearm-l, leg-l → shin-l), straight at rest and bent by the clips. */
 function rigSpec() {
   return {
     name: 'root', at: [0, 0, 0], children: [
       {
         name: 'body', at: [0, 0.62, 0], children: [
-          { name: 'head', at: [0, HEAD_Y, 0], tail: [0, 1.5, 0] },
-          { name: 'arm-l', at: [0.4, 1.0, 0], tail: [0.48, 0.62, 0.03] },
-          { name: 'arm-r', at: [-0.4, 1.0, 0], tail: [-0.48, 0.62, 0.03] },
-          { name: 'leg-l', at: [0.15, 0.74, 0], tail: [0.15, 0.12, 0.02] },
-          { name: 'leg-r', at: [-0.15, 0.74, 0], tail: [-0.15, 0.12, 0.02] },
+          { name: 'head', at: [0, HEAD_Y, 0], tail: [0, 1.5, 0], children: [
+            { name: 'jaw', at: [0, HEAD_Y, 0], tail: [0, 1.45, 0] },
+          ] },
+          {
+            name: 'arm-l', at: [0.35, 1.0, 0], children: [
+              { name: 'forearm-l', at: [0.41, 0.66, 0.02], tail: [0.45, 0.36, 0.04] },
+            ],
+          },
+          {
+            name: 'arm-r', at: [-0.35, 1.0, 0], children: [
+              { name: 'forearm-r', at: [-0.41, 0.66, 0.02], tail: [-0.45, 0.36, 0.04] },
+            ],
+          },
+          {
+            name: 'leg-l', at: [0.135, 0.74, 0], children: [
+              { name: 'shin-l', at: [0.145, 0.42, 0.02], tail: [0.145, 0.1, 0.01] },
+            ],
+          },
+          {
+            name: 'leg-r', at: [-0.135, 0.74, 0], children: [
+              { name: 'shin-r', at: [-0.145, 0.42, 0.02], tail: [-0.145, 0.1, 0.01] },
+            ],
+          },
         ],
       },
     ],
@@ -117,36 +135,46 @@ export default function build({ height, body, shoes, eyeStyle, eyeColor, blush }
     return m;
   };
 
-  // The sphere IS the character: skinned to the rig so it carries a skeleton (rigid weights on the
-  // head bone), with the whole face parented to that bone so it rides head motion.
-  const head = skin(
-    ball(0.42, 0, HEAD_Y, 0, 1, 0.96, 0.98, 24, 16),
+  // The sphere IS the character, split friendslop-style: a cranium lid skinned to the `jaw` bone
+  // over a jawbowl on the `head` bone. The voice hinges the jaw open like Pac-Man and the mouth
+  // ball shows through the wedge; eyes, nose and blush ride the lid so they lift with it.
+  const CRANIUM_THETA = Math.acos(-0.1 / 0.42); // split plane at local y = -0.10
+  // The cranium (skinned) and the jawbowl meet at one theta. The bowl sits 0.5% inside the cranium's
+  // radius: at grazing angles a sight line that clears the lid's rim lands on the bowl's surface
+  // instead of slipping through the seam crack into the cavity (where the mouth ball shows). The
+  // bowl stops exactly at the bottom pole, so nothing wraps around inside the sphere.
+  const cranium = skin(
+    new THREE.SphereGeometry(0.42, 24, 10, 0, TAU, 0, CRANIUM_THETA).scale(1, 0.96, 0.98).translate(0, HEAD_Y, 0),
     rig,
-    { only: ['head'], material: mats.body },
+    { only: ['jaw'], material: mats.body },
   );
-  head.name = 'head-sphere';
-  head.castShadow = true;
-  head.receiveShadow = true;
-  root.add(head);
-  put('head', eyeGeo(eyeStyle, 1), mats.eyes, 'eye-l');
-  put('head', eyeGeo(eyeStyle, -1), mats.eyes, 'eye-r');
+  cranium.name = 'cranium';
+  cranium.castShadow = true;
+  cranium.receiveShadow = true;
+  root.add(cranium);
+  put('head', new THREE.SphereGeometry(0.42, 24, 10, 0, TAU, CRANIUM_THETA, Math.PI - CRANIUM_THETA).scale(0.995, 0.9552, 0.9751), mats.body, 'jawbowl');
+  // the mouth interior: a ball inside the head, showing through the wedge when the lid hinges open
+  put('head', ball(0.28, 0, -0.12, 0.04, 1, 0.9, 1, 12, 8), mats.mouth, 'mouth-ball');
+  put('jaw', eyeGeo(eyeStyle, 1), mats.eyes, 'eye-l');
+  put('jaw', eyeGeo(eyeStyle, -1), mats.eyes, 'eye-r');
   if (blush) {
-    put('head', ball(0.06, 0.26, -0.06, 0.31, 1, 0.6, 0.4, 10, 7), mats.blush, 'blush-l');
-    put('head', ball(0.06, -0.26, -0.06, 0.31, 1, 0.6, 0.4, 10, 7), mats.blush, 'blush-r');
+    put('jaw', ball(0.06, 0.26, -0.06, 0.31, 1, 0.6, 0.4, 10, 7), mats.blush, 'blush-l');
+    put('jaw', ball(0.06, -0.26, -0.06, 0.31, 1, 0.6, 0.4, 10, 7), mats.blush, 'blush-r');
   }
-  put('head', ball(0.062, 0, -0.04, 0.41, 1, 0.85, 0.8, 10, 8), mats.nose, 'nose');
-  // The mouth: a wide flat patch that the game stretches open with the voice level.
-  put('head', ball(0.075, 0, -0.18, 0.37, 1, 0.42, 0.5, 12, 8), mats.mouth, 'mouth');
+  put('jaw', ball(0.062, 0, -0.04, 0.41, 1, 0.85, 0.8, 10, 8), mats.nose, 'nose');
 
-  // Arms: one noodle each, from the shoulder bone, with a round hand at the end.
+  // Arms: two noodles per side — upper on the arm bone, forearm + hand on the forearm bone — so
+  // the elbow is a joint the clips can bend, not a stick.
   for (const [side, n] of [[1, 'l'], [-1, 'r']]) {
-    put(`arm-${n}`, noodle([0, 0, 0], [side * 0.08, -0.38, 0.03], 0.048, 0.042), mats.body, `arm-${n}-noodle`);
-    put(`arm-${n}`, ball(0.07, side * 0.08, -0.4, 0.035, 1, 0.9, 1, 10, 8), mats.body, `hand-${n}`);
+    put(`arm-${n}`, noodle([0, 0, 0], [side * 0.06, -0.34, 0.02], 0.048, 0.044), mats.body, `arm-${n}-noodle`);
+    put(`forearm-${n}`, noodle([0, 0, 0], [side * 0.04, -0.3, 0.02], 0.044, 0.04), mats.body, `forearm-${n}-noodle`);
+    put(`forearm-${n}`, ball(0.07, side * 0.04, -0.32, 0.025, 1, 0.9, 1, 10, 8), mats.body, `hand-${n}`);
   }
-  // Legs: one noodle each with a little shoe, hanging off the bottom of the sphere.
+  // Legs: two noodles per side with a knee between them and a little shoe at the ankle.
   for (const [side, n] of [[1, 'l'], [-1, 'r']]) {
-    put(`leg-${n}`, noodle([0, 0, 0], [0, -0.62, 0.01], 0.055, 0.05), mats.body, `leg-${n}-noodle`);
-    put(`leg-${n}`, ball(0.085, 0, -0.687, 0.03, 1, 0.62, 1.35, 12, 8), mats.shoes, `shoe-${n}`);
+    put(`leg-${n}`, noodle([0, 0, 0], [side * 0.01, -0.32, 0.02], 0.055, 0.05), mats.body, `leg-${n}-noodle`);
+    put(`shin-${n}`, noodle([0, 0, 0], [0, -0.32, -0.01], 0.05, 0.046), mats.body, `shin-${n}-noodle`);
+    put(`shin-${n}`, ball(0.085, 0, -0.367, 0.03, 1, 0.62, 1.35, 12, 8), mats.shoes, `shoe-${n}`);
   }
 
   return root;
@@ -170,6 +198,11 @@ export const clips = {
       b(root, 'head').rotation.z = -0.03 * sway;
       b(root, 'arm-l').rotation.z = 0.06 + 0.05 * breath;
       b(root, 'arm-r').rotation.z = -0.06 - 0.05 * breath;
+      // elbows and knees carry a little bend at rest, so he never reads as a coat hanger
+      b(root, 'forearm-l').rotation.x = -0.18;
+      b(root, 'forearm-r').rotation.x = -0.18;
+      b(root, 'shin-l').rotation.x = 0.1;
+      b(root, 'shin-r').rotation.x = 0.1;
     },
   },
   walk: {
@@ -178,10 +211,16 @@ export const clips = {
     loop: true,
     animate(root, t) {
       const c = Math.cos(TAU * t);
+      const swing = Math.sin(TAU * t); // + while the left leg swings forward: the knee folds mid-swing
       b(root, 'leg-l').rotation.x = 0.5 * c;
       b(root, 'leg-r').rotation.x = -0.5 * c;
+      b(root, 'shin-l').rotation.x = 0.2 + 0.7 * Math.max(0, swing);
+      b(root, 'shin-r').rotation.x = 0.2 + 0.7 * Math.max(0, -swing);
       b(root, 'arm-l').rotation.x = -0.35 * c;
       b(root, 'arm-r').rotation.x = 0.35 * c;
+      // elbows fold as the arms come forward, like a real stroll
+      b(root, 'forearm-l').rotation.x = -(0.25 + 0.3 * Math.max(0, -c));
+      b(root, 'forearm-r').rotation.x = -(0.25 + 0.3 * Math.max(0, c));
       b(root, 'body').position.y = 0.62 + 0.02 * Math.abs(c);
       b(root, 'body').rotation.y = 0.07 * c;
       b(root, 'head').rotation.y = -0.06 * c;
@@ -192,10 +231,15 @@ export const clips = {
     loop: true,
     animate(root, t) {
       const c = Math.cos(TAU * t);
+      const swing = Math.sin(TAU * t);
       b(root, 'leg-l').rotation.x = 0.85 * c;
       b(root, 'leg-r').rotation.x = -0.85 * c;
+      b(root, 'shin-l').rotation.x = 0.4 + 0.9 * Math.max(0, swing);
+      b(root, 'shin-r').rotation.x = 0.4 + 0.9 * Math.max(0, -swing);
       b(root, 'arm-l').rotation.x = -0.6 * c;
       b(root, 'arm-r').rotation.x = 0.6 * c;
+      b(root, 'forearm-l').rotation.x = -(0.8 + 0.3 * Math.max(0, -c));
+      b(root, 'forearm-r').rotation.x = -(0.8 + 0.3 * Math.max(0, c));
       b(root, 'body').rotation.x = 0.24; // lean into the run
       b(root, 'body').position.y = 0.6 + 0.03 * Math.abs(c);
     },
@@ -204,10 +248,14 @@ export const clips = {
     duration: 0.1,
     animate(root) {
       b(root, 'body').position.y = 0.44;
-      b(root, 'leg-l').rotation.z = 0.5;
-      b(root, 'leg-r').rotation.z = -0.5;
-      b(root, 'arm-l').rotation.z = 0.35;
-      b(root, 'arm-r').rotation.z = -0.35;
+      b(root, 'leg-l').rotation.x = -0.35;
+      b(root, 'leg-r').rotation.x = -0.35;
+      b(root, 'shin-l').rotation.x = 0.9; // knees fold deep
+      b(root, 'shin-r').rotation.x = 0.9;
+      b(root, 'leg-l').rotation.z = 0.3;
+      b(root, 'leg-r').rotation.z = -0.3;
+      b(root, 'forearm-l').rotation.x = -0.5;
+      b(root, 'forearm-r').rotation.x = -0.5;
       b(root, 'head').rotation.x = 0.12;
     },
   },
@@ -217,18 +265,38 @@ export const clips = {
       b(root, 'body').position.y = 0.66;
       b(root, 'arm-l').rotation.x = -2.3;
       b(root, 'arm-r').rotation.x = -2.3;
-      b(root, 'leg-l').rotation.x = -0.5;
+      b(root, 'forearm-l').rotation.x = -0.5;
+      b(root, 'forearm-r').rotation.x = -0.5;
+      b(root, 'leg-l').rotation.x = -0.5; // knees tuck up
       b(root, 'leg-r').rotation.x = -0.4;
+      b(root, 'shin-l').rotation.x = 1.0;
+      b(root, 'shin-r').rotation.x = 1.0;
+    },
+  },
+  talk: {
+    // A preview clip for the viewer's timeline: the voice hinge the game drives, cycled as
+    // speech. The game never plays it — it hinges the jaw from the live voice level — but here
+    // you can scrub the mouth open and closed like a puppet.
+    duration: 1.2,
+    loop: true,
+    animate(root, t) {
+      const w = 0.6 * Math.sin(TAU * t * 1.7) + 0.4 * Math.sin(TAU * t * 2.9 + 1.1);
+      b(root, 'jaw').rotation.x = -Math.max(0, w) * 0.55; // open on the positive lobes: speech, not breathing
     },
   },
   hold: {
-    // Weapon up: both arms forward, like the GLB rig's HOLD_LIFT, for the arena's always-armed players.
+    // Weapon up: both arms forward with the elbows bent, like the GLB rig's HOLD_LIFT, for the
+    // arena's always-armed players (the avatar adds the lift on top of the posed arms).
     duration: 0.1,
     animate(root) {
       b(root, 'arm-l').rotation.x = -1.15;
       b(root, 'arm-r').rotation.x = -1.15;
+      b(root, 'forearm-l').rotation.x = -0.5;
+      b(root, 'forearm-r').rotation.x = -0.5;
       b(root, 'leg-l').rotation.x = 0.08;
       b(root, 'leg-r').rotation.x = -0.08;
+      b(root, 'shin-l').rotation.x = 0.15;
+      b(root, 'shin-r').rotation.x = 0.15;
     },
   },
 };

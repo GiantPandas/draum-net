@@ -4,9 +4,10 @@
 // arms and recoil, per-player tinting from the cosmetics catalogue, hats on the head bone, hit-flash
 // and poison tints — and the voice.
 //
-// Talk: the asset's `mouth` mesh is the voice. This class smooths the voice level exactly like the
-// GLB rig smoothed its jaw (dt*24) and stretches the mouth open with it, so push-to-talk reads as
-// the noodle opening its mouth on every tab that hears it.
+// Talk: Pac-Man, friendslop-template style. The asset's head splits into a cranium lid (skinned to
+// the `jaw` bone) over a jawbowl; this class smooths the voice level exactly like the GLB rig
+// smoothed its jaw (dt*24) and hinges the lid open with it, so push-to-talk reads as the noodle
+// opening its mouth like Pac-Man on every tab that hears it. Hats ride the lid with it.
 //
 // Each player builds its own instance (loadSafe re-runs build() against the cached module), so tints,
 // hats and mouth stretches never leak between players.
@@ -18,6 +19,7 @@ import { SKINS } from './cosmetics.js';
 const HINGE_AXIS = new THREE.Vector3(1, 0, 0);
 const SPIN = new THREE.Quaternion();
 const HOLD_LIFT = -1.15; // both arms forward-up: this arena's players always hold a weapon
+const MOUTH_OPEN = 0.5; // radians of cranium-lid travel at full voice level (the GLB rig's number)
 const POISON_GREEN = new THREE.Color('#2ee06a');
 const HIT_WHITE = new THREE.Color('#ffffff');
 
@@ -90,12 +92,13 @@ export class NoodleAvatar {
       const b = bone(name);
       return b ? { bone: b, posed: b.quaternion.clone() } : undefined;
     };
-    this.headBone = bone('head');
     this.armL = driven('arm-l');
     this.armR = driven('arm-r');
-    this.driven = [this.armL, this.armR].filter(Boolean);
-    // the voice: the mouth patch the game stretches open
-    this.mouthMesh = bone('mouth');
+    // the voice: the jaw hinge opens the cranium lid like Pac-Man (the GLB rig's pattern)
+    this.jaw = driven('jaw');
+    this.driven = [this.armL, this.armR, this.jaw].filter(Boolean);
+    // hats ride the lid, not the fixed bowl
+    this.hatBone = bone('jaw');
     // materials for feedback tints (hit flash whitens everything; poison rims the jacket/body)
     this._mats = [];
     body.traverse((o) => {
@@ -186,11 +189,11 @@ export class NoodleAvatar {
       this.hatGroup.removeFromParent();
       this.hatGroup = null;
     }
-    if (cos?.hat && this.headBone) {
+    if (cos?.hat && this.hatBone) {
       this.hatGroup = makeHat(cos.hat).clone();
-      // the head bone's +Y runs up the skull; sit the hat on the crown so it rides head motion
+      // the jaw bone's +Y runs up the cranium lid; sit the hat on the crown so it rides lid motion
       this.hatGroup.position.set(0, 0.42, 0);
-      this.headBone.add(this.hatGroup);
+      this.hatBone.add(this.hatGroup);
     }
   }
 
@@ -263,9 +266,9 @@ export class NoodleAvatar {
     this._kick = Math.max(0, this._kick - dt * 7);
     this._hinge(this.armR, HOLD_LIFT + this._kick * 0.4);
 
-    // the voice: smooth the level like the GLB jaw did, and stretch the mouth patch open with it
+    // the voice: smooth the level like the GLB jaw did, and hinge the cranium lid open with it
     this.mouth += (this.mouthTarget - this.mouth) * Math.min(1, dt * 24);
-    if (this.mouthMesh) this.mouthMesh.scale.set(1 + this.mouth * 0.3, 1 + this.mouth * 2.4, 1);
+    this._hinge(this.jaw, -this.mouth * MOUTH_OPEN);
     // feedback tints: only touch materials while something is actually decaying
     if (this._flashT > 0) {
       this._flashT = Math.max(0, this._flashT - dt * 5);

@@ -10,15 +10,15 @@
       true
     ],
     [
-      "Bob traveled 12.05u under authority integration",
+      "Bob traveled 9.25u under authority integration",
       true
     ],
     [
-      "authority fired bullets (bulletsFired=42)",
+      "authority fired bullets (bulletsFired=26)",
       true
     ],
     [
-      "Bob mirrors bullets in snapshots (maxBulletsSeen=7)",
+      "Bob mirrors bullets in snapshots (maxBulletsSeen=6)",
       true
     ],
     [
@@ -30,15 +30,15 @@
       true
     ],
     [
-      "the round ended in a kill/draft (kills=5)",
+      "the round ended in a kill/draft (kills=3)",
       true
     ],
     [
-      "card picks applied to builds ({\"1\":[\"glass\",\"deadeye\"]})",
+      "card picks applied to builds ({\"1\":[\"swiftfeet\",\"leaping\"]})",
       true
     ],
     [
-      "loop closed: round 2 is running after the draft",
+      "loop closed: round 3 is running after the draft",
       true
     ],
     [
@@ -126,7 +126,7 @@
       true
     ],
     [
-      "pad left stick moves and trigger fires (2.00u, bullets=7)",
+      "pad left stick moves and trigger fires (2.13u, bullets=7)",
       true
     ],
     [
@@ -181,26 +181,26 @@
       "youId": null,
       "connected": true,
       "memberCount": 3,
-      "phase": "round",
+      "phase": "matchend",
       "roundN": 3,
       "wins": {
-        "0": 2,
+        "0": 3,
         "1": 0,
         "2": 0
       },
       "hp": {
-        "0": 100,
-        "1": 20,
+        "0": 50,
+        "1": 0,
         "2": 100
       },
       "builds": {
         "1": [
-          "glass",
-          "deadeye"
+          "swiftfeet",
+          "leaping"
         ]
       },
-      "kills": 5,
-      "bulletsFired": 42,
+      "kills": 3,
+      "bulletsFired": 26,
       "maxBulletsSeen": 0,
       "seesBaseline": 0,
       "caught": 1,
@@ -216,14 +216,14 @@
       ],
       "positions": {
         "0": [
-          8.16,
-          3.93,
+          15.03,
+          9.88,
           0
         ],
         "1": [
-          12.63,
-          10.14,
-          1.72
+          9.53,
+          15.06,
+          0
         ],
         "2": [
           -4.88,
@@ -240,12 +240,12 @@
         "1": "melon:cap",
         "2": "classic:-"
       },
-      "bucks": 750,
+      "bucks": 550,
       "warpMax": 0,
       "interpMax": 0,
       "movedPath": {
-        "0": 65.32,
-        "1": 61.52
+        "0": 41.33,
+        "1": 45.13
       },
       "sandbox": false,
       "dummies": 0,
@@ -260,19 +260,19 @@
       "youId": 1,
       "connected": true,
       "memberCount": 3,
-      "phase": "round",
+      "phase": "matchend",
       "roundN": 3,
       "wins": {},
       "hp": {},
       "builds": {
         "1": [
-          "glass",
-          "deadeye"
+          "swiftfeet",
+          "leaping"
         ]
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 7,
+      "maxBulletsSeen": 6,
       "seesBaseline": 2,
       "caught": 0,
       "blocks": 0,
@@ -287,12 +287,12 @@
       ],
       "positions": {
         "0": [
-          8.16,
-          3.93
+          15.03,
+          9.88
         ],
         "1": [
-          12.63,
-          10.14
+          9.53,
+          15.06
         ],
         "2": [
           -4.88,
@@ -326,12 +326,13 @@
       "connected": true,
       "memberCount": 3,
       "phase": "end",
-      "roundN": 2,
+      "roundN": 3,
       "wins": {},
       "hp": {},
       "builds": {
         "1": [
-          "glass"
+          "swiftfeet",
+          "leaping"
         ]
       },
       "kills": 0,
@@ -351,12 +352,12 @@
       ],
       "positions": {
         "0": [
-          4.58,
-          6.39
+          15.03,
+          9.88
         ],
         "1": [
-          11.18,
-          10.51
+          9.53,
+          15.06
         ],
         "2": [
           -4.88,

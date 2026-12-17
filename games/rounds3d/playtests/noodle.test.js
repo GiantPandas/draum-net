@@ -16,18 +16,18 @@ test('the noodle player builds, talks with its mouth, walks and wears its cosmet
   t.expect(!!av).toBe(true);
   if (p._buildError) t.log('build error:', p._buildError);
   t.expect(av.built).toBe(true);
-  t.log(`clip: ${av.current}, mouth mesh: ${av.mouthMesh?.name}, bones driven: ${av.driven.length}`);
+  t.log(`clip: ${av.current}, bones driven: ${av.driven.length}`);
 
   // the voice: drive the smoothed level by hand (the loop keeps writing 0 between our frames) and
-  // watch the mouth patch stretch open, then close again
+  // watch the cranium lid hinge open like Pac-Man, then close again
   const pos = new THREE.Vector3().copy(p.position);
   for (let i = 0; i < 12; i++) av.update(0.05, pos, 1);
-  const open = av.mouthMesh.scale.y;
+  const open = av.root.getObjectByName('jaw').rotation.x;
   for (let i = 0; i < 24; i++) av.update(0.05, pos, 0);
-  const closed = av.mouthMesh.scale.y;
-  t.log(`mouth: open scale.y ${open.toFixed(2)} → closed ${closed.toFixed(2)}`);
-  t.expect(open).toBeGreaterThan(1.5);
-  t.expect(closed).toBeLessThan(1.15);
+  const closed = av.root.getObjectByName('jaw').rotation.x;
+  t.log(`mouth: lid open ${open.toFixed(2)} rad → closed ${closed.toFixed(2)} rad`);
+  t.expect(open).toBeLessThan(-0.3);
+  t.expect(closed).toBeGreaterThan(-0.1);
 
   // the cycle follows the actor: move it and the walk clip commits; stand still and idle returns
   const walking = new THREE.Vector3().copy(p.position);
@@ -43,10 +43,10 @@ test('the noodle player builds, talks with its mouth, walks and wears its cosmet
   av.applyCosmetics({ skin: 'melon', hat: 'cap' });
   t.expect(av.matsByName.get('Nose / tintable').color.getHexString()).toBe('fff1d6');
   // the shared-material fix: every mesh on the body material tints together, not just the last one
-  t.expect(av.root.getObjectByName('head-sphere').material.color.getHexString()).toBe('7cc24b');
+  t.expect(av.root.getObjectByName('cranium').material.color.getHexString()).toBe('7cc24b');
   t.expect(av.root.getObjectByName('leg-l-noodle').material.color.getHexString()).toBe('7cc24b');
   t.expect(!!av.hatGroup).toBe(true);
-  t.expect(av.hatGroup.parent === av.headBone).toBe(true);
+  t.expect(av.hatGroup.parent === av.hatBone).toBe(true);
 
   // a close-up of the talking noodle, HUD hidden, for a person to look at
   av.applyCosmetics({ skin: 'berry', hat: 'party' });
