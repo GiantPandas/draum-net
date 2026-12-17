@@ -365,13 +365,26 @@ Spawned per tab from authoritative facts; nothing FX-related ever rides client�
 - [x] Recoil kick: gun-arm hinge twitch per shot (driven bone, ~140 ms) — both tabs see it
 - [ ] Landing squash-dip on hard falls + dust puff (authority-spawned; client y-inference)
 
-## E. Round-flow juice — [ ] open
+## E. Round-flow juice — [x] done (2026-12-17, all five landed)
 
-- [ ] Spawn-pad pulse ring on round start (shockwave at each pad, local cosmetic)
-- [ ] Sudden-death read: HUD timer turns hot red + island rim emissive pulses while `sd` is true
-- [ ] Round-win sting gets a brief color wash on the winner's avatar (gold glow pulse)
-- [ ] Kill feed line(s) under the scoreboard (who dropped whom, from `die` events with cause)
-- [ ] Draft pick confirm flourish in the HUD (card flash + tick sound already exists)
+- [x] Spawn-pad pulse ring on round start (shockwave at each pad, local cosmetic) — `round_juice.js`
+  pool of additive rings, fired from `_flashGo` (the one per-tab moment every round start reaches:
+  authority from `_startRound`, clients from `round_start`), so all screens kick off together.
+- [x] Sudden-death read: HUD timer turns hot red + island rim emissive pulses while `sd` is true —
+  `#timer.hot` + a breathing additive rim ring hugging the curb (scales against the LIVE island
+  binding). Fixed a real gap: clients only ever saw the `sd` banner — their `sudden` flag was never
+  set, so their HUD never read sudden death; the client `sd` case now sets it (render-only) and the
+  next GO clears flag + glow.
+- [x] Round-win sting gets a brief color wash on the winner's avatar (gold glow pulse) — avatar
+  `hitFlash(color, rate)` parameterized (colour RESETS per call — no wash leaking into hit flashes);
+  `actor.wash()` = gold at ~0.6s decay; both tabs call it on the round_end winner.
+- [x] Kill feed line(s) under the scoreboard (who dropped whom, from `die` events with cause) —
+  `#killfeed` under the scoreboard in a right-hand flex column (feed flows below the variable-height
+  scores); cause-aware lines (dropped/blew up/fell/poisoned/sudden death); authority feeds itself
+  (it never hears its own broadcast); entries expire ~4.5s, cap 6; `diag.feed` counter is the gate
+  hook (e2e asserts it, DOM entries would be timing-flaky).
+- [x] Draft pick confirm flourish in the HUD — picked card flashes gold (`.cf.picked`, opacity
+  restored over `:disabled` by source order) + the existing tick at low volume as the confirm.
 
 ## F. Camera & impact — [~] partial (test carefully; P2 asymmetry risk)
 

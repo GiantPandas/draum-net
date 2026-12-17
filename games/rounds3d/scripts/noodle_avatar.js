@@ -21,7 +21,6 @@ const SPIN = new THREE.Quaternion();
 const HOLD_LIFT = -1.15; // both arms forward-up: this arena's players always hold a weapon
 const MOUTH_OPEN = 0.5; // radians of cranium-lid travel at full voice level (the GLB rig's number)
 const POISON_GREEN = new THREE.Color('#2ee06a');
-const HIT_WHITE = new THREE.Color('#ffffff');
 
 /** One noodle player: baked clips + runtime-driven bones and mouth on top of whatever the mixer wrote. */
 export class NoodleAvatar {
@@ -110,12 +109,18 @@ export class NoodleAvatar {
     });
     this.poisoned = false;
     this._flashT = 0;
+    this._flashC = new THREE.Color(1, 1, 1); // per-instance: hitFlash() retints per call (win wash = gold)
+    this._flashRate = 5; // decay speed; hitFlash(rate) slows it for the round-win wash
     this.built = true;
   }
 
-  /** White hit-flash pulse (decays over ~200ms) — purely cosmetic feedback, both tabs call it. */
-  hitFlash() {
+  /** Feedback pulse: white hit-flash by default, or a custom colour (the round-win wash passes
+   *  gold) at a custom decay rate. The colour RESETS per call — a wash never leaks into the
+   *  next hit flash. Purely cosmetic, both tabs call it. */
+  hitFlash(color, rate = 5) {
     this._flashT = 1;
+    this._flashC.set(color ?? '#ffffff');
+    this._flashRate = rate;
   }
 
   /** Poison status rim: a green shimmer on the tintable materials while poisoned. */
@@ -136,7 +141,7 @@ export class NoodleAvatar {
         intensity = Math.max(intensity, 0.4);
       }
       if (fl > 0) {
-        this._tintC.lerp(HIT_WHITE, fl * 0.9);
+        this._tintC.lerp(this._flashC, fl * 0.9);
         intensity += fl * 1.4;
       }
       rec.mat.emissive.copy(this._tintC);
@@ -275,7 +280,7 @@ export class NoodleAvatar {
     this._hinge(this.jaw, -this.mouth * MOUTH_OPEN);
     // feedback tints: only touch materials while something is actually decaying
     if (this._flashT > 0) {
-      this._flashT = Math.max(0, this._flashT - dt * 5);
+      this._flashT = Math.max(0, this._flashT - dt * this._flashRate);
       this._applyTints();
     }
   }

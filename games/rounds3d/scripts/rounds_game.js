@@ -101,6 +101,7 @@ export class RoundsGame extends Node3D {
     this.actors = this.tree.getNodesInGroup('player').sort((a, b) => a.index - b.index);
     this.pool = this.tree.getNodesInGroup('bullet');
     this.vfx = this.tree.getNodesInGroup('vfx')[0] ?? null; // pooled combat FX — cosmetic, local per tab
+    this.juice = this.tree.getNodesInGroup('juice')[0] ?? null; // round-start pulses + sudden-death rim (§E) — cosmetic, local per tab
     this.camNode = this.tree.getNodesInGroup('camera')[0] ?? null;
     // shield bubbles: one translucent shell per member, shown whenever that member's block is live.
     // Purely display — authority truth (blockUntil) and the client mirror (snapshot bl bit) both feed
@@ -113,6 +114,7 @@ export class RoundsGame extends Node3D {
       role: null, code: null, youId: null, connected: false, memberCount: 0,
       phase: 'menu', roundN: 0, wins: {}, hp: {}, builds: {}, kills: 0,
       bulletsFired: 0, maxBulletsSeen: 0, seesBaseline: 0, movedFrom: null, positions: null, caught: 0, blocks: 0, reloads: 0, lastJoinPhase: null, wn: null, of: null, lv: null,
+      feed: 0, // POLISH-PLAN §E: kill-feed lines this tab has rendered (gate hook — DOM entries expire)
       spect: null, pickAckOk: 0, pickAckNo: 0, rigsBuilt: 0, rigsFailed: 0, rigsLastError: null, talkers: {}, cos: {}, chars: {}, bucks: 0, warpMax: 0, interpMax: 0, roundStartResets: 0, movedPath: {}, sandbox: false, dummies: 0, errors: this.errors,
       // REQ-007/008 gates: the draft timer actually started at the configured time (authority),
       // the mirrored draft time (every tab) and the countdown ticks/GO flashes (every tab)
@@ -764,6 +766,7 @@ export class RoundsGame extends Node3D {
     this.roundT -= dt;
     if (this.roundT <= 0 && !this.sudden && !this.sandbox) {
       this.sudden = true;
+      this.juice?.setSudden(true); // §E: the rim glow breathes while sudden death is on (every tab, from the sd event)
       this.host.broadcast({ t: 'event', kind: 'sd' });
       this._banner('SUDDEN DEATH — chip damage for everyone!');
     }
@@ -1337,6 +1340,7 @@ export class RoundsGame extends Node3D {
     const actor = this._actorFor(id);
     actor.playDeath(); // the rigged five fall on the spot (body hides after the clip reads); the noodle leaves at once
     this.host.broadcast({ t: 'event', kind: 'die', victim: id, by, cause, name: m.name, x: R2(m.x), y: R2(m.y), z: R2(m.z) });
+    this._killFeed(id, by, cause, m.name); // §E: the authority never hears its own broadcast, so it feeds itself
     if (this.sandbox) {
       // test range: nobody wins anything — respawn you or the dummy and keep the sandbox running
       if (id === 0) this._banner('Down! Respawning…');
@@ -1378,6 +1382,7 @@ export class RoundsGame extends Node3D {
       m.wins += 1;
       this.diag.wins[this.winnerId] = m.wins;
       if (this.winnerId === 0) this._awardBucks(WIN_BUCKS); // the host tab's own round win
+      this._actorFor(this.winnerId)?.wash(); // §E: gold glow pulse on the winner — the authority tab renders it too
     }
     this.phase = 'end';
     this.phaseT = END_TIME;
@@ -1760,6 +1765,7 @@ export class RoundsGame extends Node3D {
           this.vfx?.deathBurst(msg.x, msg.y ?? 0, msg.z, slotColor(msg.victim), msg.cause === 'boom');
         }
         if (msg.victim === this.youId) this._banner(`Eliminated (${msg.cause}) — spectating the round`);
+        this._killFeed(msg.victim, msg.by, msg.cause, msg.name); // §E: every tab renders the same feed
         break;
       }
       case 'boom': {
@@ -1808,6 +1814,11 @@ export class RoundsGame extends Node3D {
         break;
       }
       case 'sd':
+        // §E: the persistent flag was missing here — clients only ever saw the banner, so their
+        // HUD never read sudden death. Set it (render-only: clients never simulate the chip) and
+        // breathe the rim glow; the next round's GO clears both.
+        this.sudden = true;
+        this.juice?.setSudden(true);
         this._banner('SUDDEN DEATH — chip damage for everyone!');
         break;
       case 'offer':
@@ -1831,6 +1842,7 @@ export class RoundsGame extends Node3D {
       case 'round_end':
         this._banner(msg.draw ? 'Draw — no point awarded!' : `${msg.name} wins the round!`);
         if (msg.winner === this.youId) this._awardBucks(WIN_BUCKS);
+        if (msg.winner !== null) this._actorFor(msg.winner)?.wash(); // §E: same gold wash as the authority tab
         this.tree.playSound('round', { volume: 0.5 });
         break;
       case 'match_end':
@@ -2210,6 +2222,33 @@ export class RoundsGame extends Node3D {
     this._updateHud();
   }
 
+  /** §E kill feed: one expiring line under the scoreboard per death. The die event carries every
+   *  fact needed (victim, killer, cause, name) — no wire change; every tab renders the same feed
+   *  from the same broadcast (the authority feeds itself: it never hears its own broadcast). */
+  _killFeed(victimId, byId, cause, victimName) {
+    const list = document.getElementById('killfeed');
+    if (!list) return;
+    const victim = victimName ?? this.pstate.get(victimId)?.name ?? `Player ${victimId}`;
+    const killer = byId !== null && byId !== undefined && byId !== victimId
+      ? this.pstate.get(byId)?.name ?? null : null;
+    let text;
+    if (killer && cause === 'shot') text = `${killer} dropped ${victim}`;
+    else if (killer && cause === 'boom') text = `${killer} blew up ${victim}`;
+    else if (cause === 'fall') text = `${victim} fell`;
+    else if (cause === 'poison') text = killer ? `${victim} was poisoned by ${killer}` : `${victim} succumbed to poison`;
+    else if (cause === 'sudden death') text = `${victim} fell to sudden death`;
+    else text = `${victim} was taken down`;
+    const li = document.createElement('li');
+    li.textContent = text;
+    list.appendChild(li);
+    while (list.children.length > 6) list.removeChild(list.firstChild); // the feed stays a glance, not a log
+    this.diag.feed += 1; // gate hook: DOM entries expire, the counter doesn't
+    setTimeout(() => {
+      li.classList.add('fade');
+      setTimeout(() => li.remove(), 600);
+    }, 4500);
+  }
+
   _updateHud(timerT) {
     if (timerT !== undefined) this.lastT = timerT;
     const list = document.getElementById('scores');
@@ -2235,6 +2274,8 @@ export class RoundsGame extends Node3D {
         : this.phase === 'draft' ? `Card pick: ${t}s`
         : this.phase === 'matchend' ? 'New match starting…'
         : '';
+      // §E: hot red while sudden death burns the clock — every tab reads its own mirrored flag
+      timer.classList.toggle('hot', this.sudden && this.phase === 'round');
     }
     // REQ-008: the big centered countdown rides the same clock as the HUD timer — intro only
     this._updateCountdown(this.phase === 'intro' ? this.lastT : null);
@@ -2385,6 +2426,9 @@ export class RoundsGame extends Node3D {
       btn.append(num, art, nm, ds);
       btn.onclick = () => {
         for (const b of row.children) b.disabled = true;
+        // §E flourish: the picked card flashes gold as the pick lands (the tick is the confirm)
+        btn.classList.add('picked');
+        this.tree.playSound('tick', { volume: 0.3 });
         $('dtitle').textContent = 'Pick sent — waiting for the others…';
         // the host applies its own pick directly; clients send a deduplicated action request
         if (this.role === 'authority') this._applyPick(0, cid, false);
@@ -2500,6 +2544,12 @@ export class RoundsGame extends Node3D {
    *  _startRound, clients from the round_start event). Hides itself after a beat; the next intro
    *  re-arms the numbers because _countShown moves off 'go'. */
   _flashGo() {
+    // POLISH-PLAN §E round-start juice: shockwave rings at the spawn pads + the sudden-death state
+    // resets here because this is the ONE per-tab moment every round start reaches (authority from
+    // _startRound, clients from the round_start event) — the same hook the GO! flash uses.
+    this.sudden = false;
+    this.juice?.setSudden(false);
+    this.juice?.padPulse();
     const el = document.getElementById('count');
     if (!el) return;
     this._countShown = 'go';

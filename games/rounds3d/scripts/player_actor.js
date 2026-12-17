@@ -151,6 +151,12 @@ export class PlayerActor extends Node3D {
     if (this.avatar?.built) this.avatar.hitFlash();
   }
 
+  /** Round-win wash (POLISH-PLAN §E): the winner's body glows gold, slower than a hit flash so
+   *  it reads across the arena. Every tab calls it on the round_end event's winner. */
+  wash(color = '#ffd75e', rate = 1.6) {
+    if (this.avatar?.built) this.avatar.hitFlash(color, rate);
+  }
+
   /** Poison rim on/off (from the snapshot's additive `po` bit — cosmetic only). */
   setPoisoned(on) {
     this._poisoned = !!on;
