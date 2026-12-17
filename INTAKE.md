@@ -84,6 +84,31 @@ red gate; `declined` entries are answers, not silences — the filing session re
   `engine/src/engine/nodes.ts` defines it.
 - STATUS: open
 
+### BUG-003 | Tracked vendor/engine mirror goes stale independently of engine/dist — static build & Pages serve a dead game while dev e2e stays green
+- date: 2026-12-16
+- from: RaverRounds3D character-select session (same clone as BUG-002, follow-up after that fix landed)
+- type: bug
+- detail: BUG-002 covered the dev server's `engine/dist`. This is the *other* runtime copy:
+  `build:site` (what `npm run play` and the Pages deploy serve) copies the **tracked**
+  `vendor/engine/lib` mirror, re-snapshotted only by `npm run vendor-engine`. After rebuilding
+  `engine/dist` with a new engine feature but NOT re-running vendor-engine, the mirror still ships
+  the old chunks, so the static site's `DirectionalLight3D` lacks `shadowAutoRange`: the scene build
+  dies before `RoundsGame.ready()` wires the menu buttons, and the main menu renders but every
+  launch click is dead. The dev-server e2e (`test:e2e:rounds`) stays **green** throughout because it
+  boots from `engine/dist`, so the gate that should catch this is blind to the mirror the players
+  actually get. Two gaps: (1) no doc says "after rebuilding the engine, re-run vendor-engine before
+  build:site/Pages"; (2) no gate compares `vendor/engine` to `engine/dist` — the VERSION stamp
+  machinery (added in the C1 merge, "VERSION stamps the monorepo commit") could compare the two lib
+  trees / chunk hashes and fail `check` or the static build on drift. Fixed locally by re-running
+  `npm run vendor-engine` + `build:site` and committing the mirror (`350d9e5`); verified by serving
+  the rebuilt dist-site statically and launching Create/Test-range from the menu.
+- repro: rebuild `engine/dist` with any new engine/src feature; do NOT run vendor-engine; run
+  `GAME=rounds3d npm run build:site`; serve `dist-site` statically and open play.html → menu shows,
+  launch clicks dead, one scene-build console error, no pageerror; meanwhile `npm run test:e2e:rounds`
+  (dev server) passes. Quick static tell: `grep -L shadowAutoRange vendor/engine/lib/draum/engine-*.js`
+  while `engine/dist/lib/engine-*.js` has it, or diff the two lib chunk sets.
+- STATUS: open
+
 ---
 
 ## Session log (progress handoff)
