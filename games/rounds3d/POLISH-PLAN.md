@@ -36,8 +36,12 @@ kept as the archive path and as the source of the hat prototypes; cosmetics tint
 material names (`Body / tintable`, `Nose / tintable`, `Mouth / tintable`), which the noodle carries.
 
 **Waiting for you — rigged models and an animation library:**
-- `assets/import/` is the drop folder: **Raver, beefyTommy, coolduck, kite** (rest-pose rigged GLBs)
-  live there; `draum skap import games/rounds3d/assets/import` turns each into an asset beside itself.
+- `assets/import/` holds the imported set: **Raver, beefyTommy, coolduck, kite** — each ~12k tris,
+  1 skin, **0 clips** (rest-pose rigs), `skap check` ok / problems none on all four. Their 73 bone
+  names are **identical to SpaceChad's** (verified, not assumed), so SpaceChad's 84 clips play on
+  them: load a character's asset, then run `spacechad.clips.js`'s AnimationClips through an
+  `AnimationMixer` on that character's root — track names are bone names, so they bind as-is.
+  Re-import with `draum skap import games/rounds3d/assets/import` if a GLB is replaced.
 - `assets/spacechad.*` is imported: **84 keyframed clips** (walk/sprint/jog, punches, sword combos,
   pistol aim/shoot/reload, rolls, slides, sits, swims, farming, zombies; 31 looping) on a 71-bone rig.
 - Wiring a character into the game follows the noodle's pattern: `loadSafe` the asset module per
