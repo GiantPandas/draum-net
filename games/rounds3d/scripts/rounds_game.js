@@ -7,7 +7,7 @@ import {
   SPEED, GRAV, JUMP_V, PLAYER_R, PLAYER_H, GUN_Y, AIM_PLANE_Y, KILL_Y, HP, WEAPON,
   ROUND_TIME, WINS_NEEDED, OFFERS_DEFAULT, INTRO_TIME, END_TIME, DRAFT_TIME, MATCH_RESET, SUDDEN_DPS, SOLO_WAIT,
   POISON_DPS, POISON_TIME, EXPLODE_R, HOMING_TIME, HOMING_TURN, BLOCK, angleDelta,
-  SNAP_HZ, INPUT_HZ, MAX_BULLETS, CAM_DIST, CAM_HEIGHT, CAM_SPEED, SPAWNS, slotColor, onIsland, resolvePillars, pillarNormal, setActiveLevel,
+  SNAP_HZ, INPUT_HZ, MAX_BULLETS, CAM_DIST, CAM_HEIGHT, CAM_SPEED, SPAWNS, slotColor, onIsland, resolveSolids, pillarNormal, setActiveLevel,
   snapGround, padAt, PAD_V, PAD_CD, DECKS,
 } from './level.js';
 import { LEVELS, levelById } from './levels.js';
@@ -834,7 +834,10 @@ export class RoundsGame extends Node3D {
         }
       }
 
-      // horizontal: movement + knockback, then pillar push-out (Second Wind kicks in below half HP)
+      // horizontal: movement + knockback, then solid-box push-out (pillars AND deck sides —
+      // BUG-007; rising players pass through, grounded/falling ones are walls). Second Wind
+      // kicks in below half HP. m.vy is last tick's: grounded 0 (push), rising >0 (pass),
+      // falling <0 (push) — the one-way side contract resolveSolids pins.
       const pstats = m.stats.p;
       const sp = SPEED * pstats.speedMul * (m.hp < m.mhp * 0.5 ? (pstats.lowHpSpeed ?? 1) : 1);
       let nx = m.x + (move[0] * sp + m.kb[0]) * dt;
@@ -842,7 +845,7 @@ export class RoundsGame extends Node3D {
       const decay = Math.max(0, 1 - 5 * dt);
       m.kb[0] *= decay;
       m.kb[1] *= decay;
-      [nx, nz] = resolvePillars(nx, nz, PLAYER_R, m.y);
+      [nx, nz] = resolveSolids(nx, nz, PLAYER_R, m.y, m.vy);
       // authority-side path length, per round: monotonic and sampling-independent — a displacement
       // snapshot can catch a wanderer near his spawn at the wrong instant (flaky gate check)
       if (this.phase === 'round') {
@@ -1129,8 +1132,9 @@ export class RoundsGame extends Node3D {
           }
         }
 
-        // pillar collision: bounce, explode, or die
-        const nrm = pillarNormal(b.x, b.z, b.r);
+        // pillar collision: bounce, explode, or die — the flight's own height decides whether
+        // the box is in the way (shots lobbed over a short pillar pass; BUG-006 prep)
+        const nrm = pillarNormal(b.x, b.z, b.r, b.y);
         if (nrm) {
           if (b.ex) {
             this._explode(b);

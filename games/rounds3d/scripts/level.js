@@ -82,8 +82,8 @@ export const CAM_SPEED = 2.4;    // rad/s while Q or E is held
 let active = LEVELS[0];
 export let ISLAND = active.island; // main walkable circle
 export let SATS = active.sats;     // jump-only satellites
-export let PILLARS = active.pillars; // solid boxes: bullets bounce, players push out (below h)
-export let DECKS = active.decks ?? [];   // ONE-WAY platforms: jump up through them, land on top when falling from above (stairs are stacked decks). No side collision, no bullet blocking — cover stays pillars' job.
+export let PILLARS = active.pillars; // solid boxes: bullets bounce, players push out (below h); TOPS ARE LANDABLE (BUG-006) — one-way catch like decks, sides solid below the top
+export let DECKS = active.decks ?? [];   // platforms: ONE-WAY tops — jump up through, land on top when falling from above (stairs are stacked decks). Sides are SOLID walls for grounded/falling players (BUG-007); rising players pass through the side zone, which is what keeps stair hops alive. No bullet blocking — cover stays pillars' job.
 export let PADS = active.pads ?? [];     // launch circles on the ground: a grounded player touching one fires straight up
 export let SPAWNS = active.spawns;   // ring slots; ids map modulo the list length
 
@@ -104,23 +104,32 @@ export function setActiveLevel(id) {
 export const PAD_V = 15;      // launch velocity when a pad fires; apex ≈ 4.5u — clears any deck top with room to steer
 export const PAD_CD = 0.6;    // seconds before the same player can trigger a pad again (no standing-bounce loops)
 
+/** Is the player circle over this box's footprint (deck or pillar)? */
+export function overBox(x, z, b, rad = PLAYER_R) {
+  return Math.abs(x - b.x) <= b.hw + rad && Math.abs(z - b.z) <= b.hd + rad;
+}
+
 /** Is the player circle over this deck's footprint? */
 export function overDeck(x, z, d, rad = PLAYER_R) {
-  return Math.abs(x - d.x) <= d.hw + rad && Math.abs(z - d.z) <= d.hd + rad;
+  return overBox(x, z, d, rad);
 }
 
 /**
  * Highest surface to land on this tick, or null (airborne / over the void). One-way semantics:
- * a deck only catches a player whose FEET STARTED at or above its top (prevY >= h — jumping up
- * through it passes freely) and whose new y has reached that top. The island plane keeps the
- * classic `y <= 0` rule. Stairs are just decks with graded heights: walking across the seam
- * re-snaps every tick because prevY === h still satisfies the crossing test.
+ * a deck or pillar top only catches a player whose FEET STARTED at or above its top (prevY >= h —
+ * jumping up through it passes freely) and whose new y has reached that top. The island plane
+ * keeps the classic `y <= 0` rule. Stairs are just decks with graded heights: walking across the
+ * seam re-snaps every tick because prevY === h still satisfies the crossing test. Pillar tops
+ * joined the catch in BUG-006 (the author overrode "never walkable on top" — jump on them).
  */
 export function snapGround(x, z, prevY, y) {
   let g = null;
   if (onIsland(x, z) && y <= 1e-9) g = 0;
   for (const d of DECKS) {
-    if (prevY >= d.h - 1e-3 && y <= d.h + 1e-9 && d.h > (g ?? -Infinity) && overDeck(x, z, d)) g = d.h;
+    if (prevY >= d.h - 1e-3 && y <= d.h + 1e-9 && d.h > (g ?? -Infinity) && overBox(x, z, d)) g = d.h;
+  }
+  for (const p of PILLARS) {
+    if (prevY >= p.h - 1e-3 && y <= p.h + 1e-9 && p.h > (g ?? -Infinity) && overBox(x, z, p)) g = p.h;
   }
   return g;
 }
@@ -151,17 +160,27 @@ export function onIsland(x, z) {
   return false;
 }
 
+const SOLID_TOP_EPS = 1e-6;
+
 /**
- * Push a player circle out of any pillar it overlaps (circle treated as an axis box, minimum
- * penetration axis wins). Returns the corrected [x, z]; below the pillar top it is always solid.
+ * Push a player circle out of any solid box (pillar OR deck) it overlaps below its top —
+ * minimum-penetration axis wins. The sides are one-way in ONE sense only: a RISING player
+ * (vy > 0) passes through the side zone untouched. That is the contract that keeps the
+ * verticality honest: you jump up through a platform's side, catch its top on the way down,
+ * and stair hops (tier one → tier two) stay possible, while a grounded or falling player is
+ * a wall-blocked pedestrian (BUG-007 — "I can walk through them" is no longer true). A player
+ * standing ON a top (feet == h, vy == 0) is never pushed — they walk across it freely.
+ * Replaces the old resolvePillars (BUG-006/007, author override 2026-12-17).
  */
-export function resolvePillars(x, z, rad, y) {
-  for (const p of PILLARS) {
-    if (y > p.h) continue;
-    const dx = x - p.x;
-    const dz = z - p.z;
-    const px = p.hw + rad - Math.abs(dx);
-    const pz = p.hd + rad - Math.abs(dz);
+export function resolveSolids(x, z, rad, y, vy = 0) {
+  if (vy > 0) return [x, z]; // rising: pass through sides, catch the top on the way down
+  const boxes = [...PILLARS, ...DECKS];
+  for (const b of boxes) {
+    if (y >= b.h - SOLID_TOP_EPS) continue; // feet at/above the top: standing on it, not inside it
+    const dx = x - b.x;
+    const dz = z - b.z;
+    const px = b.hw + rad - Math.abs(dx);
+    const pz = b.hd + rad - Math.abs(dz);
     if (px <= 0 || pz <= 0) continue;
     if (px < pz) x += dx < 0 ? -px : px;
     else z += dz < 0 ? -pz : pz;
@@ -171,10 +190,15 @@ export function resolvePillars(x, z, rad, y) {
 
 /**
  * Bullet-vs-pillar probe: when the bullet sphere overlaps a pillar box, return the reflection
- * normal of the minimum-penetration face ([nx, nz]) or null. Bullets ignore pillar tops (they fly low).
+ * normal of the minimum-penetration face ([nx, nz]) or null. The flight must actually overlap
+ * the box vertically (sphere bottom `y - r` below the top) — a shot lobbed clear over a short
+ * pillar passes instead of ricocheting off nothing (BUG-006 prep: the level pass adds
+ * jump-on-able low pillars, and they must be honest cover, not 2D walls). Omitting `y` keeps
+ * the old ground-level semantics. Decks never block bullets — cover stays pillars' job.
  */
-export function pillarNormal(x, z, r) {
+export function pillarNormal(x, z, r, y = 0) {
   for (const p of PILLARS) {
+    if (y - r >= p.h) continue; // flight clears the top
     const dx = x - p.x;
     const dz = z - p.z;
     const px = p.hw + r - Math.abs(dx);

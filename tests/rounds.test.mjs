@@ -278,6 +278,108 @@ test('deck landings are one-way and pads fire on contact', async () => {
   }
 });
 
+// BUG-006 lane: pillar tops are landable. Same one-way contract as decks — rise past the top
+// plane and nothing catches, fall onto it from above and it catches, standing keeps footing,
+// stepping off is a fall. (The original grammar said "never walkable on top"; the author
+// overrode that 2026-12-17 — jump on them.)
+test('pillar tops catch falls like decks (BUG-006)', async () => {
+  const L = await import('../games/rounds3d/scripts/level.js');
+  const { LEVELS } = await import('../games/rounds3d/scripts/levels.js');
+  const lv = LEVELS[0]; // ring
+  const p = lv.pillars[0];
+
+  // falling from above onto the top: caught at p.h
+  assert.equal(L.snapGround(p.x, p.z, p.h + 1.0, p.h - 0.2), p.h,
+    'falling onto a pillar top lands on it');
+  // rising through the top plane: passes freely (one-way, same as decks)
+  assert.equal(L.snapGround(p.x, p.z, p.h - 0.5, p.h + 0.3), null,
+    'rising past a pillar top must not catch');
+  // standing on top: re-snaps every tick like a deck
+  assert.equal(L.snapGround(p.x, p.z, p.h, p.h - 0.4), p.h,
+    'standing on a pillar top keeps footing');
+  // stepping off the top over the island: a fall, not a snap
+  const offX = p.x + p.hw + L.PLAYER_R + 1;
+  assert.ok(L.onIsland(offX, p.z), 'test point must stay on the island');
+  assert.equal(L.snapGround(offX, p.z, p.h, p.h - 0.2), null,
+    'walking off a pillar top is a fall');
+});
+
+// BUG-007 lane: box SIDES are solid walls. A grounded or falling player is pushed out of any
+// pillar/deck box they overlap below its top; a RISING player passes through the side — that is
+// the one-way contract that keeps stair hops and jump-up-throughs alive (rise through the side
+// zone, catch the top on the way down). Bullets keep their own rule: they bounce off pillar
+// sides but only when their flight actually overlaps the box vertically (low cover stays honest
+// cover once the level pass adds short pillars).
+test('box sides are solid: grounded/falling blocked, rising passes (BUG-007)', async () => {
+  const L = await import('../games/rounds3d/scripts/level.js');
+  const { LEVELS } = await import('../games/rounds3d/scripts/levels.js');
+  const lv = LEVELS[0]; // ring
+  const d = lv.decks[0]; // east stair lower step: h 0.7
+  const p = lv.pillars[0];
+  const R = L.PLAYER_R;
+
+  const insideDeck = [d.x, d.z]; // dead center of the box footprint
+  // overlap test: the circle overlaps the box only when it penetrates on BOTH axes
+  const overlap = (px, pz, b) => Math.min(b.hw + R - Math.abs(px - b.x), b.hd + R - Math.abs(pz - b.z));
+  // grounded walk-in: pushed out of the box, never overlapping it
+  const [wx, wz] = L.resolveSolids(insideDeck[0], insideDeck[1], R, 0, 0);
+  assert.ok(overlap(wx, wz, d) <= 1e-6,
+    `grounded player walked through the deck side (overlap ${overlap(wx, wz, d).toFixed(3)})`);
+  // falling alongside the wall below the top: pushed out too
+  const [fx, fz] = L.resolveSolids(insideDeck[0], insideDeck[1], R, d.h - 0.3, -4);
+  assert.ok(overlap(fx, fz, d) <= 1e-6, 'falling player clipped through the deck side');
+  // rising: passes through the side zone untouched (stair-hop / jump-through contract)
+  const [rx, rz] = L.resolveSolids(insideDeck[0], insideDeck[1], R, d.h * 0.5, 3);
+  assert.equal(rx, insideDeck[0], 'rising player must not be pushed by the deck side');
+  assert.equal(rz, insideDeck[1], 'rising player must not be pushed by the deck side');
+  // standing ON the top: no push — you walk across it
+  const [sx, sz] = L.resolveSolids(insideDeck[0], insideDeck[1], R, d.h, 0);
+  assert.equal(sx, insideDeck[0], 'standing on a deck top must not be pushed off');
+  assert.equal(sz, insideDeck[1], 'standing on a deck top must not be pushed off');
+
+  // pillars follow the same rule set
+  const [px2, pz2] = L.resolveSolids(p.x, p.z, R, 0, 0);
+  assert.ok(overlap(px2, pz2, p) <= 1e-6, 'grounded player walked through the pillar side');
+  const [prx, prz] = L.resolveSolids(p.x, p.z, R, p.h - 0.2, 5);
+  assert.equal(prx, p.x, 'rising player must pass a pillar side (one-way tops)');
+  assert.equal(prz, p.z, 'rising player must pass a pillar side (one-way tops)');
+  const [ptx, ptx2] = L.resolveSolids(p.x, p.z, R, p.h, 0);
+  assert.equal(ptx, p.x, 'standing on a pillar top must not be pushed off');
+  assert.equal(ptx2, p.z, 'standing on a pillar top must not be pushed off');
+});
+
+test('stair hops survive solid sides: rise from tier one onto tier two (BUG-007)', async () => {
+  const L = await import('../games/rounds3d/scripts/level.js');
+  const { LEVELS } = await import('../games/rounds3d/scripts/levels.js');
+  const lv = LEVELS[0]; // ring east stair: tier h 0.7 then h 1.4
+  const [t1, t2] = lv.decks;
+  assert.ok(t2.h > t1.h, 'test needs a rising stair pair');
+  // mid-hop: feet between the tiers, rising — the upper tier's side must not shove them back
+  const [x, z] = L.resolveSolids(t2.x, t2.z, L.PLAYER_R, (t1.h + t2.h) / 2, 4);
+  assert.equal(x, t2.x, 'a rising hop must pass through the upper tier side zone');
+  assert.equal(z, t2.z, 'a rising hop must pass through the upper tier side zone');
+  // and the landing side: falling back down onto tier two from above still lands (snapGround)
+  assert.equal(L.snapGround(t2.x, t2.z, t2.h + 0.4, t2.h - 0.2), t2.h,
+    'the hop must be catchable on the way down');
+});
+
+test('bullets bounce off pillar sides only when their flight overlaps the box (BUG-006 prep)', async () => {
+  const L = await import('../games/rounds3d/scripts/level.js');
+  const { LEVELS } = await import('../games/rounds3d/scripts/levels.js');
+  const lv = LEVELS[0];
+  const p = lv.pillars[0];
+  const r = 0.22; // WEAPON.radius
+  // gun-height flight: bounces (unchanged behaviour for every current pillar)
+  assert.ok(L.pillarNormal(p.x, p.z, r, L.GUN_Y), 'low flight still ricochets off pillar sides');
+  // a shot flying clear over the top passes — this is what makes short pillars honest cover
+  assert.equal(L.pillarNormal(p.x, p.z, r, p.h + r + 0.1), null,
+    'flight above the pillar top must not ricochet');
+  // straddling the top edge still bounces (sphere bottom below the top)
+  assert.ok(L.pillarNormal(p.x, p.z, r, p.h + r * 0.5), 'straddling the top still ricochets');
+  // default y keeps the old two-dimensional semantics for any caller that omits it
+  assert.ok(L.pillarNormal(p.x, p.z, r), 'omitting y defaults to ground-level flight');
+});
+
 // ---- character roster (select screen) -------------------------------------------------------------------------
 // The roster is pure data + sanitisation (the cosmetics.js discipline): a bad id on the wire or in
 // localStorage must degrade to the default, never throw, and never touch the sim. The clip-coverage

@@ -4,7 +4,9 @@
 //
 // Layout grammar the sim understands: circular island(s), satellite platforms (jump gaps only —
 // keep edge-to-edge ≤ 4.5u or the jump can't clear it: apex ≈ 1.8u, airtime ≈ 0.76s at SPEED 8),
-// box pillars (side-solid below h; never walkable on top — vertical movement doesn't resolve them).
+// box pillars (sides solid below h, TOPS LANDABLE — one-way catch like decks since BUG-006; a
+// 4.5u top needs a pad (apex ≈ 4.5u) or a deck route, a ≤ 1.7u top is a plain jump), and decks
+// (solid sides for grounded/falling players since BUG-007 — rising passes, tops catch from above).
 // Spawns are ring points; ids map to slots modulo the list length, so 8 keeps the rig pool exact.
 
 export const LEVELS = [
