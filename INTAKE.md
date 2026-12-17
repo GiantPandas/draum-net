@@ -247,7 +247,13 @@ red gate; `declined` entries are answers, not silences — the filing session re
   ≈ 1.8u, airtime ≈ 0.76s), spawn rings clear of pillars, deck heights stay jumpable; the
   `tests/rounds.test.mjs` grammar gates (spawn clearance, pillar-on-island, rim-clip, deck
   jumpability) must pass on the new layouts.
-- STATUS: open
+- STATUS: landed 26b2ba8 — ARENA_SCALE 1.5 → 1.7 (~13% linear / ~28% area on top of the original 50%
+  bump; gate-safe because every clearance threshold is absolute while distances scale, and heights/jump
+  apex/pad launch don't scale so verticality stays reachable). Added cover + hop platforms to all six
+  arenas (ring SW pillar + NE platform, crossfire south guard + east platform, a third maze gallery,
+  highlands cover + deck, fortress south post + north flank, two quarry hop slabs). Arena-grammar gate
+  validates all placements; unit 111/111, check clean, e2e 44/44 (decks/pads still catch+fire at the
+  new scale).
 
 ### REQ-005 | Arena changes every round + texture variation between levels
 - date: 2026-12-17
@@ -282,7 +288,13 @@ red gate; `declined` entries are answers, not silences — the filing session re
   shapes: inner-keep ring, diagonal-lane gauntlet, tower cluster (vertical play — pairs with
   BUG-006's landable tops), highland chain (ring-out risk ladder). Every new level must pass the
   `tests/rounds.test.mjs` grammar gates.
-- STATUS: open
+- STATUS: landed 26b2ba8 — four new arenas, roster now 10: **The Spire** (central tower + climbing
+  deck ring — vertical play), **The Canyon** (twin walls + central lane platform — lane gauntlet),
+  **The Gardens** (six stepping-stone decks — hop-heavy verticality), **The Colosseum** (rim colonnade
+  + central mesa — open duels). Each named + described for the picker, with a biome palette + spawn
+  ring. The scene builder is data-driven so new levels render with no scene change, and the REQ-005
+  rotation + additive `lv` scalar already cycle any id. Arena-grammar gate validates all four; unit
+  111/111, e2e 44/44.
 
 ### REQ-007 | Card draft time is a host setting
 - date: 2026-12-17
