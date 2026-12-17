@@ -216,6 +216,12 @@ export async function startServer(opts: ServeOptions): Promise<Running> {
         broadcast({ type: "files", files, gen: nextGen() });
       }, 80);
     });
+    // Windows refuses a watch on a file that is still being written (EBUSY — a large .glb landing
+    // in the folder mid-copy); an unhandled 'error' would kill the viewer, so warn and carry on.
+    watcher.on("error", (e: unknown) => {
+      const err = e as NodeJS.ErrnoException | undefined;
+      console.warn(`watch: ${err?.code ?? String(e)} on a file; keeping watching`);
+    });
   }
 
   await app.listen({ port: opts.port ?? 0, host });

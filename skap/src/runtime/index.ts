@@ -60,7 +60,10 @@ export interface Asset {
 }
 
 interface ClipDef extends ClipInfo {
-  animate: Animate;
+  /** Procedural: called with the built root every frame. */
+  animate?: Animate;
+  /** Keyframed (e.g. from an imported GLB): scrubbed through an AnimationMixer instead. */
+  clip?: THREE.AnimationClip;
 }
 
 function readClips(raw: unknown, mod: AssetModule, warning: (m: string) => void): ClipDef[] {
@@ -77,16 +80,25 @@ function readClips(raw: unknown, mod: AssetModule, warning: (m: string) => void)
   const out: ClipDef[] = [];
   for (const [name, c] of Object.entries(raw as Record<string, unknown>)) {
     const d = c as Partial<ClipDef> | null;
-    if (!d || typeof d !== "object" || typeof d.animate !== "function") {
-      warning(`clip "${name}": needs animate(root, t, params)`);
+    if (!d || typeof d !== "object") {
+      warning(`clip "${name}": needs animate(root, t, params) or a keyframed clip`);
       continue;
     }
-    if (typeof d.duration !== "number" || !(d.duration > 0)) {
+    const hasAnimate = typeof d.animate === "function";
+    // AnimationClip carries no is-flag (and no evaluate method in r187), so a clip is anything
+    // with a tracks array and a duration.
+    const hasClip = !!d.clip && typeof d.clip === "object" && Array.isArray((d.clip as { tracks?: unknown }).tracks) && typeof (d.clip as { duration?: unknown }).duration === "number";
+    if (!hasAnimate && !hasClip) {
+      warning(`clip "${name}": needs animate(root, t, params) or a keyframed THREE.AnimationClip`);
+      continue;
+    }
+    const duration = typeof d.duration === "number" && d.duration > 0 ? d.duration : hasClip ? (d.clip as THREE.AnimationClip).duration : 0;
+    if (!(duration > 0)) {
       warning(`clip "${name}": needs a duration in seconds above 0`);
       continue;
     }
     const fps = typeof d.fps === "number" && d.fps > 0 ? Math.min(Math.round(d.fps), 120) : 30;
-    out.push({ name, duration: Math.min(d.duration, 600), fps, loop: d.loop === true, animate: d.animate });
+    out.push({ name, duration: Math.min(duration, 600), fps, loop: d.loop === true, ...(hasAnimate ? { animate: d.animate } : {}), ...(hasClip ? { clip: d.clip } : {}) });
   }
   return out;
 }
@@ -225,6 +237,28 @@ export async function load(mod: AssetModule, values: Record<string, unknown> = {
     }
   };
 
+  // Keyframed clips are scrubbed through one mixer on the built root: pose() resets to rest first,
+  // then the running action writes the bone transforms the clip keyframes. One action per clip,
+  // only the requested one ever runs.
+  let mixer: THREE.AnimationMixer | null = null;
+  const actions = new Map<string, THREE.AnimationAction>();
+  const poseKeyframed = (def: ClipDef, t: number) => {
+    if (!mixer) mixer = new THREE.AnimationMixer(root);
+    let action = actions.get(def.name);
+    if (!action) {
+      action = mixer.clipAction(def.clip as THREE.AnimationClip);
+      action.setLoop(def.loop ? THREE.LoopRepeat : THREE.LoopOnce, def.loop ? Infinity : 1);
+      if (!def.loop) action.clampWhenFinished = true;
+      actions.set(def.name, action);
+    }
+    for (const [n, a] of actions) if (n !== def.name) a.stop();
+    // reset(), not play(): a LoopOnce action that reached its end is paused, and play() does not
+    // clear paused — reset() is the only way back, so scrubbing survives a clip that finished once.
+    action.reset();
+    action.play();
+    mixer.setTime(t);
+  };
+
   const asset: Asset = {
     header,
     root,
@@ -239,7 +273,8 @@ export async function load(mod: AssetModule, values: Record<string, unknown> = {
       if (name !== null) {
         const clip = clips.find((c) => c.name === name);
         if (!clip) throw new Error(`no clip "${name}"; clips: ${clips.map((c) => c.name).join(", ") || "(none)"}`);
-        clip.animate(root, t, resolved);
+        if (clip.animate) clip.animate(root, t, resolved);
+        else poseKeyframed(clip, t);
       }
       root.updateMatrixWorld(true);
     },

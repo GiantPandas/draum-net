@@ -2,6 +2,7 @@ import { Command, InvalidArgumentError, Option } from "commander";
 import { existsSync, readFileSync, statSync, writeFileSync, appendFileSync } from "node:fs";
 import path from "node:path";
 import { readNotes, updateNote } from "../node/files.js";
+import { writeImport, type GlbInfo } from "../node/import-glb.js";
 import { runJob, runManifest, type Job, type JobInput, type JobResult, type Mode, type Preset, type View } from "../node/jobs.js";
 import { PKG_ROOT, shown, VERSION } from "../node/paths.js";
 import { startServer } from "../node/server.js";
@@ -310,6 +311,47 @@ program
     }
     if (wrote.length) console.log(`wrote ${wrote.join(", ")}`);
     console.log(`next: skap render ${shown(out)} --views front,right,top,iso   ·   skap view ${shown(out)}`);
+  });
+
+program
+  .command("import <glb>")
+  .description("import a rigged .glb as a skap asset: copies it beside a generated <name>.asset.js and <name>.clips.js holding its keyframed clips")
+  .option("--out <folder>", "where to write the asset (default: the GLB's folder)")
+  .option("--name <name>", "asset name (default: the file's name); the file stem is its slug")
+  .option("--type <type>", "asset type (character, prop, vehicle, …)", "character")
+  .action((glb: string, o) => {
+    const src = path.resolve(glb);
+    if (!existsSync(src) || !statSync(src).isFile()) {
+      console.error(`error: no file ${glb}`);
+      process.exit(2);
+    }
+    if (!/\.glb$/i.test(src)) {
+      console.error("error: import takes a .glb file");
+      process.exit(2);
+    }
+    try {
+      const stem =
+        (o.name ?? path.basename(src, path.extname(src)))
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "") || "imported";
+      const displayName = o.name ?? (stem[0].toUpperCase() + stem.slice(1));
+      const outDir = o.out ? path.resolve(o.out) : path.dirname(src);
+      const { info, files } = writeImport(src, outDir, displayName, stem, o.type);
+      const looping = info.clips.filter((c) => c.loop).length;
+      console.log(
+        `${displayName}: ${info.triangles} tris, ${info.materials} materials, ${info.textures} textures, ${info.skins} skin(s), ` +
+          `${info.clips.length} clip(s)${looping ? ` (${looping} looping)` : ""}`,
+      );
+      for (const w of info.warnings.slice(0, 8)) console.log(`warning: ${w}`);
+      if (info.warnings.length > 8) console.log(`warning: … and ${info.warnings.length - 8} more`);
+      console.log(`wrote ${files.map((f) => shown(f)).join(", ")}`);
+      console.log(`next: skap check ${shown(files[1])}   ·   skap view ${shown(outDir)}`);
+      process.exit(0);
+    } catch (e) {
+      console.error(`error: ${(e as Error).message}`);
+      process.exit(1);
+    }
   });
 
 await program.parseAsync();
