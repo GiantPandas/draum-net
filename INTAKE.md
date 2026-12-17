@@ -134,7 +134,10 @@ red gate; `declined` entries are answers, not silences — the filing session re
 - repro: `git status --short` in the draum-net clone shows `?? games/rounds3d/assets/noodle.params.json`;
   `git cat-file -e origin/main:games/rounds3d/assets/noodle.params.json` fails; no references in
   `games/rounds3d/**`.
-- STATUS: open
+- STATUS: closed 4564456 — resolved without code: the file was 3 bytes (`{}`), referenced by
+  nothing, untracked, absent from origin and from the RaverRounds3D clone. Removed from the clone;
+  if the noodle work ever wants params, they get committed WITH a reference (the ticket's own
+  criterion). No gate needed — there was nothing to break.
 
 ### REQ-002 | rounds_game.js (~104 KB) — split candidate, speculative / low priority
 - date: 2026-12-16
@@ -146,7 +149,10 @@ red gate; `declined` entries are answers, not silences — the filing session re
   arena glue, HUD wiring. **Speculative — decline guilt-free** if the file works and the game
   session prefers it whole; this ticket exists so the note is on the record, not because action is
   owed.
-- STATUS: open
+- STATUS: declined 4564456 — no defect, and the file stayed cohesive through the whole 2026-12-17
+  batch (settings, countdown, arena rotation all landed inside it without merge friction). The
+  seams stay speculative until the game session actually hits a wall; re-file with the friction
+  that motivated it and the split lands against real seams, not guessed ones.
 
 ### BUG-005 | Rigged characters drift off their authoritative position — clips carry baked root motion (no play-in-place)
 - date: 2026-12-17
@@ -232,7 +238,13 @@ red gate; `declined` entries are answers, not silences — the filing session re
   (or reuse engine Input actions if pad actions exist) — no wire change.
 - repro: connect a controller, lose a round so the draft opens: stick/d-pad do nothing; picking a
   card without keyboard/mouse is impossible.
-- STATUS: open
+- STATUS: landed 4564456 — the draft overlay polls `navigator.getGamepads()` while it is open:
+  left stick / d-pad cycles the gold-ring highlight (wrap-around), A confirms through the SAME
+  onclick path a mouse pick uses. The edge semantics (one step per direction crossing with
+  hysteresis re-arm, rising-edge confirm — no held-repeat spam) are pure `scripts/draft_pad.js`,
+  unit-gated by `tests/draft-pad.test.mjs` (7 cases); the DOM feed is proven by the e2e
+  fake-hardware stub (`__testDraft` + `__gpad`: stick moves the highlight, A → "Pick sent").
+  Unit 118/118, e2e:rounds 48/48.
 
 ### REQ-004 | Bigger, denser arenas — more walls, columns and platforms to hop around on
 - date: 2026-12-17
@@ -305,7 +317,12 @@ red gate; `declined` entries are answers, not silences — the filing session re
   ui.html `setWins`/`setOffers` → `cfg` → room broadcast (`rounds_game.js` `_wireMenu`/`readCfg`).
   Add a "Card pick time" input (suggest 5–60s, default 20) on the same path: ui.html input +
   `cfg.draftT` + the draft timer reading it; the HUD's "Card pick: Ns" already mirrors `phaseT`.
-- STATUS: open
+- STATUS: landed 4564456 — "Card pick time" input (5–60s, default 20) on the wins/offers path:
+  ui.html + `cfg.draftT` + readCfg + localStorage persist; the value rides the additive `dft`
+  snapshot scalar (invariant-6 safe, no version bump), clients mirror it clamped; `_startDraft`
+  now starts the phase at `cfg.draftT`. Proof: e2e boots the authority with `?draftT=45` —
+  `dft 45/45, started at 45s` (diag.draftStartT is the consumption proof, not the config echo).
+  Unit 118/118, e2e:rounds 48/48.
 
 ### REQ-008 | Epic countdown to start each round
 - date: 2026-12-17
@@ -317,7 +334,14 @@ red gate; `declined` entries are answers, not silences — the filing session re
   check its API), optionally a camera punch on GO. Render-side only: the `intro` event already
   broadcasts the round number and each tab can derive the countdown from its own `phaseT` — no wire
   change.
-- STATUS: open
+- STATUS: landed 4564456 — big centered 3→2→1→GO! with a pop animation per number, derived from
+  each tab's OWN intro clock (authority `phaseT` / client mirrored `tm`) — zero wire change. Two
+  new ZzFX sounds, measured offline via the engine's buildSamples: `count` (dry blip, eff peak
+  ~0.14) per number, `go` (rising launch sting, eff peak ~0.21, under the round/win stings) on
+  the GO flash; GO fires on the round start that follows an intro (sandbox boots skip it). Proof:
+  `diag.countTicks`/`countGo` asserted on both fight tabs — e2e read ticks 11/14, GO 3/3 across
+  the three-round run. Unit 118/118, e2e:rounds 48/48. Camera punch on GO: skipped (optional in
+  the ticket; DOM+sound carry the beat) — re-file if the author wants the shake.
 
 ### REQ-009 | Latency: the 20 Hz/80 ms budget is brutal for an action game
 - date: 2026-12-17
@@ -375,7 +399,10 @@ red gate; `declined` entries are answers, not silences — the filing session re
   if the author wants block/jump drop-proof on slow hosts: authority-side edge latch ("any
   block/jump=true since the last processed tick counts as a rising edge") — a semantics change, so it
   gets its own gate, not a piggyback on prediction.
-- STATUS: open
+- STATUS: triaged 2026-12-17 — accepted; this is the structural fix and the biggest item on the
+  board. Queued AFTER the animation pass (REQ-011/012) so the author gets the feel fixes first;
+  the design sketch, the input-fold caveat and the edge-latch follow-up in the note above are the
+  working scope. No wire bump for the additive `is` field (invariant 6).
 
 ### BUG-008 | Rigged avatars stay frozen in their death pose at round start on client tabs — "spawns in a death pose and slides around"
 - date: 2026-12-17
@@ -435,7 +462,10 @@ red gate; `declined` entries are answers, not silences — the filing session re
   clip animates. Scope: `rigged_avatar.js` state machine + mixer layering; a gate that proves a
   moving avatar stays in a locomotion state while a one-shot plays (no leg freeze) and that a
   one-shot cancels without stranding `_holdUntil`.
-- STATUS: open
+- STATUS: triaged 2026-12-17 — accepted; the ticket's open question ("plugin first or in-game
+  first — dev's call") is answered: **the in-game version lands FIRST** (faster author feedback,
+  the gate is already specified), then it gets lifted into REQ-012's plugin from the proven code.
+  Queued as the next animation work session.
 
 ### REQ-012 | Animation layering plugin — bone-filtered one-shot overlays on a persistent locomotion base
 - date: 2026-12-17
@@ -471,7 +501,10 @@ red gate; `declined` entries are answers, not silences — the filing session re
   reasoning as REQ-001's re-triage). First consumer is REQ-011 (rigged_avatar.js: un-gate
   playShot/playReload, kill the leg freeze + _holdUntil stranding); whether the plugin lands first
   or the in-game version lands first and gets lifted later is the dev's call.
-- STATUS: open
+- STATUS: triaged 2026-12-17 — accepted, plugin-eligible per D9 (pure three + clip math, same
+  reasoning as REQ-001). Sequence settled with REQ-011: the in-game pass lands first, this plugin
+  is the lift of that proven code (the ticket's weight math against PropertyMixer stays the design
+  contract). Queued behind REQ-011.
 
 ---
 
@@ -479,6 +512,22 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-17 — **maintenance batch: three author asks landed, backlog cleared (Hermes draum-net
+  session).** REQ-007 landed `4564456` — "Card pick time" host setting (5–60s) on the wins/offers
+  path; additive `dft` snapshot scalar; e2e boots the authority at `?draftT=45` and proves
+  consumption (`draftStartT=45`), not just the config echo. REQ-008 landed in the same commit —
+  epic 3→2→1→GO countdown derived from each tab's OWN intro clock (zero wire change); two new
+  ZzFX sounds measured offline via the engine's buildSamples (count ~0.14 eff peak, go ~0.21,
+  under the stings); GO flash + ticks gated by diag counters on both fight tabs (e2e: ticks 11/14,
+  GO 3/3). REQ-003 landed in the same commit — pad draft navigation: pure edge-detection module
+  `scripts/draft_pad.js` (unit-gated ×7: threshold crossings, hysteresis re-arm, rising-edge
+  confirm), DOM feed proven by the e2e fake-hardware stub on the real overlay. BUG-004 closed —
+  the orphan `noodle.params.json` was `{}`, zero references, removed. REQ-002 declined — the split
+  was speculative and the file stayed cohesive all week; re-file with real friction. Triage:
+  REQ-011 accepted with the sequence decided (in-game first, then lift), REQ-012 queued as that
+  lift, REQ-010 queued after the animation pass. Gates: unit 118/118, check clean, e2e:rounds
+  48/48 (three new assertions).
 
 - 2026-12-17 — **filed REQ-012: animation layering plugin ask (Hermes game session, RaverRounds3D
   clone).** Studied the FIRST Wizards_Of_Bass_Mountain's character controller + blend tree as the
