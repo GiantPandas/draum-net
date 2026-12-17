@@ -3,13 +3,15 @@
 // identical to SpaceChad's (verified bone-by-bone at import, POLISH-PLAN §O), so his keyframed
 // clips bind on any of them as-is. One animation system, five bodies.
 //
-// The state machine is the full combat ask (author, 2026-12-17): locomotion (idle/jog with the
-// noodle's speed-scaled rate + hysteresis knobs — one feel vocabulary across the roster), a jump
-// arc (start → loop → land), an armed pistol idle (this arena always holds a weapon), shoot and
-// reload one-shots when standing (while moving the muzzle flash + sound carry it — a full-body
-// pose clip mid-jog would freeze the legs and strobe at the 0.42s fire interval), the shield loop
-// while the block bubble is up, hit reactions (always — the knockback sells them), a death fall,
-// a talking idle when the voice level rises, and the dance loop through the end/draft phases.
+// The state machine is TWO CHANNELS (REQ-011, the WOBM blend-tree pattern — see anim_layers.js):
+// a BASE channel that always resolves locomotion (idle/jog with the noodle's speed-scaled rate +
+// hysteresis knobs — one feel vocabulary across the roster; a jump arc start → loop → land; the
+// armed pistol idle; the shield loop while the block bubble is up; a death fall; a talking idle
+// when the voice level rises; the dance loop through the end/draft phases) and an OVERLAY channel
+// where shoot/reload/hit one-shots ride as upper-body-filtered clips with a weight envelope —
+// legs keep cycling through them, they cancel on trigger, and they never freeze or strand the
+// base. Hit reactions are always live (the knockback sells them); the gun rides the `ik_hand_gun`
+// bone through every clip, overlay included.
 //
 // Air detection is RELATIVE to the surface underfoot (`groundY`, the sim's floorY — -999 while
 // airborne): an absolute y threshold plays the jump pose on every deck (h 0.7–1.4). The noodle
@@ -36,6 +38,7 @@ import { loadSafe } from 'skap/runtime';
 import { charById } from './characters.js';
 import { PLAYER_H } from './level.js';
 import { isRootPositionTrack, flattenToFirstKey, jogTimeScale } from './clip_normalize.js';
+import { OverlayChannel, resolveBaseState, upperBodyTrackList, OVERLAY_FADE } from './anim_layers.js';
 
 const POISON_GREEN = new THREE.Color('#2ee06a');
 const HIT_WHITE = new THREE.Color('#ffffff');
@@ -43,6 +46,9 @@ const FADE = 0.18; // base-state crossfades: stance swaps read as transitions, n
 const AIR_IN = 0.15; // airborne entry delta (noodle's knobs, now ground-relative)
 const AIR_OUT = 0.04; // airborne exit delta
 const AIR_HOLD = 0.12; // minimum airtime before the exit commits (interp y never strobes)
+// REQ-011 overlay channel: the one-shots that ride the base instead of replacing it. Filtered to
+// above-waist tracks at build (anim_layers.js); fade windows live there too (OVERLAY_FADE).
+const OVERLAY_CLIPS = ['pistol_shoot_fit', 'pistol_reload_fit', 'hit_chest_fit'];
 
 // parsed-template cache: one loadSafe+parse per character id per tab; players clone from it
 const templateCache = new Map();
@@ -110,8 +116,13 @@ export class RiggedAvatar {
     this.mouth = 0;
     this.mouthTarget = 0;
     this._t = 0;
-    this._state = '';
-    this._holdUntil = 0; // one-shot expiry (clip-clock seconds)
+    this._state = ''; // the BASE channel's state — overlays never write it (REQ-011)
+    this._baseHoldUntil = 0; // base one-shot (landing) expiry, clip-clock seconds
+    this._channel = new OverlayChannel(); // overlay one-shots: pure lifecycle (anim_layers.js)
+    this._overlayAction = null; // the THREE action the envelope currently drives
+    this._fading = []; // cancelled overlays finishing their crossfade-out before stop()
+    this.shotMovingCount = 0; // gate mirror: overlays triggered while moving (the un-gated path)
+    this.freezeViolations = 0; // gate tripwire: a one-shot clip ever became the base state
     this._dead = false;
     this._dance = false;
     this._block = false;
@@ -185,6 +196,21 @@ export class RiggedAvatar {
       a.setLoop(entry.loop ? THREE.LoopRepeat : THREE.LoopOnce);
       if (!entry.loop) a.clampWhenFinished = true; // a finished one-shot holds its last frame
       this.actions.set(name, a);
+    }
+    // REQ-011 overlay actions: above-waist-filtered COPIES of the one-shot clips (the shared
+    // lib stays untouched — the base channel keeps the full-body originals). Lower-body tracks
+    // stripped, the legs pass through from the base at any overlay weight (anim_layers.js).
+    this._overlayActions = new Map();
+    for (const name of OVERLAY_CLIPS) {
+      const entry = this._lib[name];
+      if (!entry) continue;
+      const tracks = upperBodyTrackList(entry.clip.tracks);
+      // a distinct clip object even when nothing was stripped, so the overlay action can never
+      // alias the base channel's action for the same clip
+      const clip = new THREE.AnimationClip(entry.clip.name, entry.clip.duration, tracks);
+      const a = this.mixer.clipAction(clip);
+      a.setLoop(THREE.LoopOnce);
+      this._overlayActions.set(name, a);
     }
     this._takeoffWin = Math.min(0.35, this._lib.jump_start_fit?.duration ?? 0.25);
     await this._attachGun();
@@ -328,7 +354,8 @@ export class RiggedAvatar {
 
   // ---- state machine --------------------------------------------------------------------------------
 
-  /** Crossfade to a state. `fade: 0` cuts (first frame); one-shots set their own hold. */
+  /** Crossfade to a state. `fade: 0` cuts (first frame); base one-shots set their own hold.
+   *  REQ-011: only the BASE channel calls this — overlay one-shots never write `_state`. */
   _setState(name, { fade = FADE } = {}) {
     const action = this.actions.get(name);
     if (!action) return;
@@ -339,9 +366,11 @@ export class RiggedAvatar {
     this._state = name;
   }
 
-  /** A one-shot override: play it, hold for its duration, then fall back to the base state. */
-  _oneshot(name, { fade = 0.08 } = {}) {
-    if (this._dead && name !== 'death01_fit') return; // death holds the floor
+  /** A BASE one-shot (the landing crouch): play it, hold for its duration, then the resolver
+   *  takes over again. Full-body by design — a landing needs the legs. Shoot/reload/hit do NOT
+   *  go through here; they ride the overlay channel instead (REQ-011). */
+  _baseOneShot(name, { fade = 0.08 } = {}) {
+    if (this._dead) return; // death holds the floor
     const entry = this._lib[name];
     const action = this.actions.get(name);
     if (!entry || !action) return;
@@ -349,16 +378,49 @@ export class RiggedAvatar {
     if (cur && cur !== action) cur.fadeOut(fade);
     action.reset().fadeIn(fade).play();
     this._state = name;
-    this._holdUntil = this._t + entry.duration;
+    this._baseHoldUntil = this._t + entry.duration;
   }
 
+  /** An OVERLAY one-shot (REQ-011): fires on the channel and rides whatever the base is doing —
+   *  the upper-body-filtered clip gets a weight envelope while the base keeps playing at weight
+   *  1, so the legs never freeze and nothing strands (the envelope owns the lifecycle; the old
+   *  `_holdUntil`-blocks-the-resolver mechanism is gone). Cancel-on-trigger: a different clip
+   *  crossfades the outgoing action out; the same clip resets and restarts its envelope. */
+  _overlay(name, { fadeIn, fadeOut } = {}) {
+    if (!this.built || this._dead) return; // death holds the floor
+    const action = this._overlayActions?.get(name);
+    const entry = this._lib[name];
+    if (!action || !entry) return;
+    const prev = this._overlayAction;
+    const [defIn, defOut] = OVERLAY_FADE[name] ?? [0.06, 0.1];
+    this._channel.trigger(name, this._t, {
+      dur: entry.duration,
+      fadeIn: fadeIn ?? defIn,
+      fadeOut: fadeOut ?? defOut,
+    });
+    if (prev && prev !== action) {
+      prev.fadeOut(0.06); // cancel the outgoing overlay cleanly
+      this._fading.push({ action: prev, until: this._t + 0.1 });
+    }
+    action.reset().play(); // reset() reclaims any fade interpolant — same-clip retrigger is safe
+    action.weight = 0; // the envelope owns the weight from the next sample on
+    this._overlayAction = action;
+    // gate mirror: the un-gated path — an overlay firing while the avatar is moving
+    if (this._walking || this._air) this.shotMovingCount += 1;
+  }
+
+  /** The base resolver (anim_layers.js, pure + unit-gated): locomotion flags only — the overlay
+   *  channel is structurally invisible to it, which is the no-leg-freeze property. */
   _resolveBase() {
-    if (this._dance) return 'dance_loop_fit';
-    if (this._block) return 'idle_shield_loop_fit';
-    if (this._air) return this._airEntryT < this._takeoffWin ? 'jump_start_fit' : 'jump_loop_fit';
-    if (this._walking) return 'jog_fwd_loop_fit';
-    if (this.mouth > 0.08) return 'idle_talking_loop_fit';
-    return 'pistol_idle_loop_fit'; // armed idle — this arena always holds a weapon
+    return resolveBaseState({
+      dance: this._dance,
+      block: this._block,
+      air: this._air,
+      airEntryT: this._airEntryT,
+      takeoffWin: this._takeoffWin,
+      walking: this._walking,
+      mouth: this.mouth,
+    });
   }
 
   /**
@@ -393,17 +455,35 @@ export class RiggedAvatar {
     // the voice: smooth the level like the GLB jaw did; the talking idle reads it
     this.mouth += (this.mouthTarget - this.mouth) * Math.min(1, dt * 24);
 
-    // one-shot expiry, then the land one-shot on air exit
-    if (this._holdUntil > 0 && this._t >= this._holdUntil && !this._dead) this._holdUntil = 0;
-    if (this._wasAir && !this._air && !this._dead) this._oneshot('jump_land_fit', { fade: 0.1 });
+    // overlay channel: sample the envelope. Expiry stops the action (self-terminating — the
+    // envelope owns the lifecycle, nothing strands); cancelled overlays finish their fade-out
+    const env = this._channel.sample(this._t);
+    if (env === null) {
+      if (this._overlayAction) { this._overlayAction.stop(); this._overlayAction = null; }
+    } else if (this._overlayAction) {
+      this._overlayAction.weight = env;
+    }
+    for (let i = this._fading.length - 1; i >= 0; i--) {
+      if (this._t >= this._fading[i].until) {
+        this._fading[i].action.stop();
+        this._fading.splice(i, 1);
+      }
+    }
+
+    // the land one-shot on air exit — a BASE one-shot (full-body: a landing needs the legs)
+    if (this._wasAir && !this._air && !this._dead) this._baseOneShot('jump_land_fit', { fade: 0.1 });
     this._wasAir = this._air;
 
-    // desired state: death holds; an active one-shot holds; otherwise the base resolution
+    // desired base state: death holds; a base one-shot holds until it expires; otherwise the
+    // resolver. Overlays are NOT an input here — that separation is the no-leg-freeze property.
     let desired;
     if (this._dead) desired = this._state || 'death01_fit';
-    else if (this._holdUntil > 0) desired = this._state;
+    else if (this._baseHoldUntil > 0 && this._t < this._baseHoldUntil) desired = this._state;
     else desired = this._resolveBase();
     if (desired && desired !== this._state) this._setState(desired);
+    // gate tripwire (REQ-011): a one-shot clip name as the base state IS the leg freeze —
+    // it must never happen again; the harness asserts this counter stays 0
+    if (OVERLAY_CLIPS.includes(this._state)) this.freezeViolations += 1;
 
     // the jog cycle ramps instead of snapping: timeScale eases toward the stride-matched rate —
     // with root motion flattened (BUG-005) the legs must cycle at the actor's real ground speed
@@ -450,14 +530,17 @@ export class RiggedAvatar {
 
   // ---- game-driven events (the sim calls these where the authoritative fact happens) -------------
 
-  /** Shoot pose when standing; while moving the muzzle flash + sound carry it (no leg strobe). */
+  /** Shoot pose — now ungated (REQ-011): the upper-body overlay rides whatever the legs are
+   *  doing, so firing mid-run is the run+gun blend the author asked for. While moving the muzzle
+   *  flash + sound still carry it; the overlay adds the pose on top. */
   playShot() {
-    if (!this._walking && !this._air && !this._dead) this._oneshot('pistol_shoot_fit', { fade: 0.06 });
+    this._overlay('pistol_shoot_fit');
   }
 
-  /** Reload pose when standing (same rule as the shoot pose). */
+  /** Reload pose — ungated with the same rule as shooting (REQ-011): the reload overlay rides
+   *  locomotion instead of demanding a standstill. */
   playReload() {
-    if (!this._walking && !this._air && !this._dead) this._oneshot('pistol_reload_fit', { fade: 0.1 });
+    this._overlay('pistol_reload_fit');
   }
 
   /** Block bubble up/down: the shield loop is the visible state. */
@@ -465,17 +548,22 @@ export class RiggedAvatar {
     this._block = !!on;
   }
 
-  /** Hit reaction — always plays, even mid-jog: the knockback sells it. */
+  /** Hit reaction — always plays, even mid-jog: the knockback sells it. REQ-011: it rides the
+   *  overlay channel now (above-waist flinch), so the legs keep running through the hit. */
   playHit() {
-    this._oneshot('hit_chest_fit', { fade: 0.05 });
+    this._overlay('hit_chest_fit');
   }
 
-  /** Death fall: holds until resetState (respawn / round start). */
+  /** Death fall: holds until resetState (respawn / round start). The overlay channel is cleared
+   *  — death owns the body fully, no flinch rides on top of the fall. */
   playDeath() {
     if (this._dead) return;
     this._dead = true;
-    this._holdUntil = 0;
-    this._oneshot('death01_fit', { fade: 0.06 });
+    this._baseHoldUntil = 0;
+    this._channel.clear();
+    if (this._overlayAction) { this._overlayAction.stop(); this._overlayAction = null; }
+    this._fading.length = 0;
+    this._setState('death01_fit', { fade: 0.06 });
   }
 
   /** Draft/end-phase flourish: everyone still alive dances while the losers pick cards. */
@@ -502,12 +590,17 @@ export class RiggedAvatar {
    *  their own look (POLISH-PLAN §O follow-up: hat prototypes rescaled for the UE head). */
   applyCosmetics(_cos) {}
 
-  /** Respawn / round start: drop every held state and crossfade back to the armed idle. */
+  /** Respawn / round start: drop every held state and crossfade back to the armed idle. The
+   *  overlay channel is cleared too (BUG-008 discipline: a fresh spawn inherits nothing — no
+   *  death pose, no stranded one-shot envelope). */
   resetState() {
     this._dead = false;
     this._dance = false;
     this._block = false;
-    this._holdUntil = 0;
+    this._baseHoldUntil = 0;
+    this._channel.clear();
+    if (this._overlayAction) { this._overlayAction.stop(); this._overlayAction = null; }
+    this._fading.length = 0;
     this._air = false;
     this._wasAir = false;
     this._airT = 0;
@@ -516,6 +609,17 @@ export class RiggedAvatar {
     this._speed = 0;
     this._rate = 1;
     this._setState('pistol_idle_loop_fit', { fade: 0.12 });
+  }
+
+  /** REQ-011 gate mirror (render-only, invariant-6): what the harness reads to prove the
+   *  layering — base state, active overlay, overlays fired while moving, freeze tripwire. */
+  get animDiag() {
+    return {
+      base: this._state || null,
+      overlay: this._channel?.current?.name ?? null,
+      shotMoving: this.shotMovingCount,
+      freeze: this.freezeViolations,
+    };
   }
 
   /** Tear down: mixer off, per-player materials freed. Geometry/textures are shared — kept. */

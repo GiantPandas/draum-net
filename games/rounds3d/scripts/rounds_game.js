@@ -117,6 +117,10 @@ export class RoundsGame extends Node3D {
       // REQ-007/008 gates: the draft timer actually started at the configured time (authority),
       // the mirrored draft time (every tab) and the countdown ticks/GO flashes (every tab)
       dft: null, draftStartT: null, countTicks: 0, countGo: 0,
+      // REQ-011 gate: the LOCAL player's avatar animation layering — base state, active overlay,
+      // overlays fired while moving (the un-gated path), and the freeze tripwire (a one-shot clip
+      // ever becoming the base state = the old leg-freeze bug; must stay 0). Render-only.
+      anim: { base: null, overlay: null, shotMoving: 0, freeze: 0 },
     };
     window.__rounds3d = this.diag;
 
@@ -254,6 +258,10 @@ export class RoundsGame extends Node3D {
         if (actor.charId !== ch) void actor.setCharacter(ch);
         this.diag.chars[id] = ch; // QA hook: harnesses prove every tab agrees on every body
         if (!actor.avatar?.built) continue;
+        // REQ-011 gate mirror: the LOCAL player's animation layering (render-only, invariant-6 —
+        // no version bump). Every frame, before the cosmetics dedup continue below. Noodle has no
+        // animDiag, so the field simply stays null there.
+        if (id === (this.youId ?? 0) && actor.avatar?.animDiag) this.diag.anim = actor.avatar.animDiag;
         // the guard key includes the character (a fresh body needs cosmetics re-applied), but the
         // diag.cos mirror stays the cosmetics-only key the locker gate asserts; char rides diag.chars
         const cosKey = `${m.cos?.skin ?? 'classic'}:${m.cos?.hat ?? '-'}`;
@@ -1932,7 +1940,8 @@ export class RoundsGame extends Node3D {
       // avatar in _startRound, but a CLIENT tab never re-runs that — so a rigged body that died in
       // the previous round stayed pinned in death01_fit on the other screens while the sim moved
       // its fresh spawn position ("spawns in a death pose and slides around"). resetState clears
-      // _dead/_holdUntil and crossfades to idle; noodle has no resetState, so it's a safe no-op.
+      // _dead/_baseHoldUntil and the overlay channel, then crossfades to idle; noodle has no
+      // resetState, so it's a safe no-op.
       if (this._respawnSnap) this.diag.roundStartResets += 1; // gate: the client reset on the round-start snap
       actor.resetAnim();
     } else {

@@ -281,7 +281,7 @@ try {
   // NOTE on the assertion below: minHp is player-scoped ON PURPOSE — in sandbox the shooter dummy
   // dies to its own parried round every ~4s (a caught round relaunching point-blank is correct
   // game behavior); a global floor would read that suicide as "the bubble bit the catcher".
-  const pad = await open('sandbox=1&level=ring&name=Padder'); // ring pinned: the rim math below assumes it, and the sandbox leg's panel swap persists cfg.level for later boots
+  const pad = await open('sandbox=1&level=ring&name=Padder&char=spacechad'); // ring pinned: the rim math below assumes it, and the sandbox leg's panel swap persists cfg.level for later boots. char pinned: the REQ-011 anim leg needs a RIGGED body (noodle has no animation channels); every other pad proof here is character-agnostic (sim-driven movement, aim, voice)
   await pad.page.waitForFunction(() => window.__rounds3d?.phase === 'round' && (window.__rounds3d?.dummies ?? 0) >= 4, { timeout: 25000 });
   // verticality leg: one-way decks catch falls from above and launch pads fire a grounded player
   // straight up. __testPlace drops my fighter with zero velocity so real gravity resolves the
@@ -402,6 +402,31 @@ try {
     title: document.getElementById('dtitle').textContent,
   }));
   await pad.page.evaluate(() => { window.__gpad.buttons[0].value = 0; });
+  // REQ-011 anim leg: the overlay channel proves itself on a RIGGED body under real pad input.
+  // Reseat at the island centre (clear of decks/pads/pillars; the 12u rim is every direction away),
+  // hold stick + trigger ~1.3s: the 0.42s fire interval lands 2-3 shots and the walk commits in
+  // the first ~0.3s — so one-shots fire WHILE the base is jog (the un-gated path this ticket adds).
+  // Mid-hold sample: the base never left locomotion with an overlay riding it. Final sample: the
+  // moving-fire path fired (shotMoving) and the freeze tripwire never tripped (freeze === 0).
+  await pad.page.evaluate(() => window.__testPlace(0, 0, 0));
+  // the reseat drop resolves through real gravity — wait for any landing one-shot to finish
+  // holding the base (jump_land_fit is a FULL-BODY base one-shot by design: a landing needs the
+  // legs; its expiry here also proves base one-shots never strand). The hold window then samples
+  // pure locomotion.
+  await pad.page.waitForFunction(() => {
+    const d = window.__rounds3d;
+    const a = d?.anim;
+    const p = d?.positions?.['0']; // [x, z, y]
+    return !!a && !!p && Math.abs(p[0]) < 0.6 && Math.abs(p[1]) < 0.6
+      && a.base !== 'jump_land_fit' && a.base !== 'jump_start_fit' && a.base !== 'jump_loop_fit';
+  }, { timeout: 8000 }); // at centre AND out of every air/landing state — the hold samples pure locomotion
+  await pad.page.evaluate(() => { window.__gpad.axes[0] = 1; window.__gpad.buttons[7].value = 1; });
+  await sleep(700); // walk committed; shots at ~0.42/~0.84 land mid-hold
+  const animMid = await pad.page.evaluate(() => window.__rounds3d.anim);
+  await sleep(600);
+  await pad.page.evaluate(() => { window.__gpad.axes[0] = 0; window.__gpad.buttons[7].value = 0; });
+  await sleep(150); // the last overlay expires; the base settles back to idle
+  const anim = await pad.page.evaluate(() => window.__rounds3d.anim);
   await pad.page.close();
 
   const real = (list) => list.filter((e) => !NOISE.test(e));
@@ -488,6 +513,13 @@ try {
     // confirmed through the same click path a mouse pick uses (pick sent = buttons disabled)
     [`pad cycles the draft highlight and A confirms the pick (sel=${padSel}, sent=${padPick.disabled}, "${padPick.title.slice(0, 9)}…")`,
       padSel === 1 && padPick.disabled && padPick.title.startsWith('Pick sent')],
+    // REQ-011: the overlay channel under real pad input on a rigged body — mid-hold the BASE is
+    // still locomotion (legs cycling while a one-shot rides on top: the run+gun blend), the
+    // un-gated moving-fire path fired (shotMoving), and the freeze tripwire — a one-shot clip
+    // name ever becoming the base state, the old leg-freeze bug — never tripped. Unit-gated
+    // contract lives in tests/anim-layers.test.mjs; this is the live-game proof.
+    [`moving avatar stays in locomotion while one-shots play (base mid-hold=${animMid?.base}, moving-fire overlays=${anim?.shotMoving}, freeze tripwire=${anim?.freeze})`,
+      animMid?.base === 'jog_fwd_loop_fit' && (anim?.shotMoving ?? 0) >= 1 && anim?.freeze === 0],
     // faces: every pool card renders a chip in the sandbox panel; clients render full card faces on offers
     [`every pool card renders a face chip (${chips})`, chips >= 27],
     [`draft overlays render full card faces (${bobFaces} svg on the drafted tab's page, drafted=[${JSON.stringify(drafted)}])`, bobFaces >= 1],
