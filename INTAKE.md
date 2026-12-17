@@ -536,6 +536,18 @@ red gate; `declined` entries are answers, not silences — the filing session re
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
 
+- 2026-12-17 — **POLISH-PLAN §E round-flow juice landed `7b3c98c` (Hermes game session,
+  RaverRounds3D clone).** All five §E items, all local cosmetics (invariant 5, zero wire change):
+  spawn-pad shockwave rings on the round-start GO (new `round_juice.js`, fired from `_flashGo` —
+  the one per-tab moment every round start reaches); sudden-death read (`#timer.hot` + breathing
+  additive rim glow) — fixed a real gap: clients never set the persistent `sudden` flag, so their
+  HUD never read sudden death; round-win gold wash via parameterized `hitFlash(color, rate)`
+  (colour resets per call — no wash leaking into hit flashes) on both tabs; cause-aware kill feed
+  under the scoreboard (authority feeds itself; `diag.feed` counter is the gate hook); draft-pick
+  gold flash + tick confirm. Gates: unit 129/129, check clean, e2e **50/50** (new assertion: kill
+  feed rendered the kill, feed=3). §E was the last open POLISH-PLAN section with game-side scope;
+  the remaining open ideas (client combat-feedback parity, weather/time-of-day, ring-out slow-mo)
+  need author picks on scope first.
 - 2026-12-17 — **REQ-011 landed `8afd8e4`: the in-game animation pass (Hermes game session,
   RaverRounds3D clone).** The rigged avatar is now two channels: a base that always resolves
   locomotion and keeps playing at weight 1, and an overlay where shoot/reload/hit one-shots ride
