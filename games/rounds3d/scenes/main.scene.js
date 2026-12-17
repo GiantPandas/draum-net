@@ -1,6 +1,7 @@
 import { node, Node3D, MeshInstance3D, DirectionalLight3D, WorldEnvironment, Camera3D } from 'draum';
 import { PlayerActor } from '../scripts/player_actor.js';
 import { BulletView } from '../scripts/bullet_view.js';
+import { SceneGun } from '../scripts/scene_gun.js';
 import { RoundsGame } from '../scripts/rounds_game.js';
 import { Decor } from '../scripts/decor.js';
 import { Vfx } from '../vendor/features/vfx/index.js'; // upstream plugin — lifted from this game's rig
@@ -78,7 +79,7 @@ export default node(Node3D, { name: 'Main' }, [
   // (facing). The rig is the MIT "common worker" from friendslop-base — see scripts/avatar.js.
   ...SPAWNS.map((spawn, i) =>
     node(PlayerActor, { name: `P${i + 1}`, index: i, color: PLAYER_COLORS[i % PLAYER_COLORS.length], groups: ['player'], position: [spawn[0], 0, spawn[1]] }, [
-      node(MeshInstance3D, { mesh: { shape: 'box', size: [0.14, 0.14, 0.75] }, position: [0, 1.05, 0.42], material: { color: '#2b2f36', roughness: 0.4, metalness: 0.5 } }),
+      node(SceneGun, { name: 'Gun', position: [0, 1.05, 0.42] }),
     ])),
 
   // Pooled bullet visuals — the script builds each one's look (core, glow, streak) and tints it by

@@ -5,7 +5,7 @@ Rules that shape every item here: VFX are **local cosmetics** (never synced stat
 position an FX needs on a client comes from an authoritative snapshot row or broadcast event, and the
 gates (`npm run check`, `npm run test:e2e:rounds`) stay green per commit.
 
-## O. Character pipeline — rigged models + an animation library are waiting — [~] for the rounds3d dev
+## O. Character pipeline — rigged roster + character select — [x] landed 2026-12-16
 
 Author, 2026-12-16: the studio grew a character pipeline while the arena was being polished; the next
 dev to touch rounds3d should know what landed and what is sitting ready to use.
@@ -51,6 +51,27 @@ material names (`Body / tintable`, `Nose / tintable`, `Mouth / tintable`), which
 - The noodle stays the default player; imported characters are opt-in swaps per player/slot.
 - Gates that must stay green with any of this: `npm run check`, `npm run test:e2e:rounds`, and
   `draum skap check` on each touched asset.
+
+**Landed 2026-12-16 (character-select session) — the roster is in the game, gates green:**
+- **Character select screen** (`ui.html` picker, main menu only): six cards — Noodle (default),
+  SpaceChad, Raver, Kite, Cool Duck, Beefy Tommy — gold ring on the pick, persisted to
+  `localStorage` and seeded from `?char=`. Locked once hosting/joining (no lobby change).
+- **Roster** (`scripts/characters.js`): `sanitizeChar`/`charById`/`CHARACTERS`; the four rest-pose
+  rigs + SpaceChad are the "rigged" entries. All purely cosmetic (no stat deltas).
+- **Rigged avatar** (`scripts/rigged_avatar.js`): one state machine over SpaceChad's 84-clip library
+  for all five rigged bodies (locomotion, jump arc, armed pistol idle/shoot/reload, shield loop, hit,
+  death, talking idle, dance). Height-normalized to PLAYER_H at build; the weapon rides the
+  `ik_hand_gun` bone (every clip animates it). **Grounding is skinned-AABB aware** — `setFromObject`
+  ignores bones and the idle root track lifts the body, so the build measures the *posed* skinned box
+  and drops the inner group (the duck floated ~0.26u before this). Per-player material clones; a
+  slot-colour ID ring disambiguates same-character players (imported mats carry no tint names).
+- **Wire** rides the cosmetics pattern: `{t:'ch'}` request → authority `sanitizeChar` → additive `ch`
+  snapshot field + `fy` (floorY) → client rebuilds the slot body on change. **No PROTO_VERSION bump**
+  (additive-field policy, invariant 6). `diag.chars` proves every tab agrees on every body.
+- **Gun** is a skap weapon asset (`assets/gun.asset.js`, 528 tris, 3 draws) mounted on the socket and,
+  for the noodle, on the scene's floating gun node (`scripts/scene_gun.js`), hidden while rigged.
+- Cosmetics/hats are no-ops on the rigged five (their mats lack the tint names) — §O follow-up:
+  rescale hat prototypes for the UE head if that ever matters.
 
 ## N. Arena verticality + height-aware aiming — [~] in review
 

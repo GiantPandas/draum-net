@@ -59,6 +59,31 @@ red gate; `declined` entries are answers, not silences — the filing session re
   scheduled, no engine fork needed. Workarounds stay documented in docs/new-game.md + AGENTS.md so
   no game re-derives them meanwhile.
 
+### BUG-002 | Stale engine/dist after a pull boots a dead page — no doc, no gate catches it
+- date: 2026-12-16
+- from: RaverRounds3D character-select session (the roster/select-screen build on this clone)
+- type: bug
+- detail: the server serves the `draum` lib from `engine/dist/lib` (`packageDir('draum')` →
+  `engine/dist/lib`, paths.ts), and `engine/dist` is a gitignored build artifact (C1 merge). Nothing
+  in AGENTS.md's commands, the e2e boots, or `npm run check` rebuilds it — so a clone whose dist
+  predates a pulled engine/src change serves an OLD engine against NEW game files. Pulled `5819933`
+  (shadowAutoRange: engine/src nodes.ts change + main.scene.js usage) onto a dist built before that
+  commit: the scene died at construction ("DirectionalLight3D has no property shadowAutoRange"),
+  the game UI never mounted, and there was NO pageerror — just one console error during scene build,
+  so a dead page looks like "the game didn't load" with nothing pointing at the stale bundle. Cost
+  two probe-debug cycles (one misdirected at the picker code) before `grep shadowAutoRange
+  engine/dist/lib/engine-*.js` vs `engine/src/engine/nodes.ts` found it. Two gaps: (1) no doc says
+  "after a pull touching engine/, run the engine build before server/e2e/probe"; (2) no gate detects
+  the staleness. Suggested (maintainer's call): a line in AGENTS.md commands + a staleness check —
+  e2e boot or `npm run check` could compare the dist stamp/VERSION against engine/src (the vendor
+  VERSION stamp machinery already exists for exactly this kind of drift).
+- repro: clone draum-net at a commit before `5819933`, build the engine (`cd engine && npm run
+  build`), `git pull` to ≥ `5819933`, serve `games/rounds3d` (`startServer` from
+  `engine/src/node/server.ts`) and open `/play.html` → scene-build console error, no UI mount, no
+  pageerror. Quick static tell: `grep -L shadowAutoRange engine/dist/lib/engine-*.js` while
+  `engine/src/engine/nodes.ts` defines it.
+- STATUS: open
+
 ---
 
 ## Session log (progress handoff)

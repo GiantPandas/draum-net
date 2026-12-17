@@ -1,7 +1,11 @@
 import { Node3D } from 'draum';
 import { NoodleAvatar } from './noodle_avatar.js';
+import { RiggedAvatar } from './rigged_avatar.js';
+import { sanitizeChar } from './characters.js';
 import { InterpBuffer } from '../vendor/features/interp/index.js';
 import { INTERP_DELAY } from './level.js';
+
+const DEATH_HIDE_T = 1.7; // the death clip lands and reads before the body leaves the stage
 
 /**
  * One pre-placed player slot. Hidden until a member claims it. The authority writes the true
@@ -10,9 +14,12 @@ import { INTERP_DELAY } from './level.js';
  * never simulate. A slot is never spawned or despawned at runtime — rooms are bounded by the scene
  * (AGENTS.md invariant 5).
  *
- * Visuals are the noodle: the skap asset assets/noodle.asset.js (sphere head, little face, noodle
- * limbs), built per slot; the GLB rig in avatar.js stays as the archive path. Gameplay geometry
- * stays as it was: origin = feet, hitbox PLAYER_H tall, gun child at GUN_Y.
+ * The body is the character the member picked (characters.js roster): the noodle by default, or
+ * one of the rigged five driven by SpaceChad's clip library (rigged_avatar.js). Swaps are cosmetic
+ * rebuilds — `setCharacter` disposes the old avatar and builds the new one; gameplay geometry
+ * stays as it was: origin = feet, hitbox PLAYER_H tall. The noodle keeps the scene's floating gun
+ * child at GUN_Y; rigged characters carry their own gun on the `ik_hand_gun` bone, so the scene
+ * gun hides while they wear it.
  */
 export class PlayerActor extends Node3D {
   index = 0;
@@ -23,17 +30,26 @@ export class PlayerActor extends Node3D {
   target = null;       // client warm-up fallback chase while the buffer has < 2 entries
   yawTarget = null;    // client: facing angle the mesh smooths toward during warm-up
   mouthTarget = 0;     // 0..1 voice level the mouth follows (voice plugin drives this)
+  groundY = 0;         // surface underfoot (sim floorY, -999 airborne): the avatar's air check is relative
 
   avatar = null;
+  charId = 'noodle';   // the character the current avatar is (roster id)
   _buildFailed = false;
+  _charBusy = null;    // character id mid-swap (async builds: one at a time per slot)
+  _charPending = null; // a newer pick that arrived mid-swap
+  _hideAt = 0;         // wall-clock seconds: hide the body when the death clip has read
 
   ready() {
     this.visible = false;
+    // the scene's floating gun is the first child (named 'Gun'); rigged characters carry their own
+    this.gunNode = this.getObjectByName('Gun') ?? this.children.find((c) => c !== this.avatar?.root) ?? null;
     this.avatar = new NoodleAvatar(this.color);
     this.add(this.avatar.root);
     // Each slot builds its own noodle from the cached skap module (own skeleton, own tints);
     // slots stay hidden until it's in.
-    this.avatar.build().catch((err) => {
+    this.avatar.build().then(() => {
+      this.avatar?._prev?.copy(this.position); // seed the speed estimate (same spike as a mid-game swap)
+    }).catch((err) => {
       this._buildFailed = true;
       this._buildError = String(err?.message ?? err); // diag surfaces it; never fail silently
     });
@@ -51,7 +67,54 @@ export class PlayerActor extends Node3D {
     this.yawTarget = null;
   }
 
+  /**
+   * Swap the slot's body to a roster character (cosmetic; the member's `ch` field drives it).
+   * The old avatar is disposed once the new one is built, so a failed swap never leaves the slot
+   * bodiless. A pick arriving mid-swap supersedes the one in flight.
+   */
+  async setCharacter(id) {
+    const want = sanitizeChar(id);
+    if (this._charBusy) { this._charPending = want; return; } // one build at a time; the loop re-checks
+    if (want === this.charId && this.avatar?.built) return;
+    this._charBusy = want;
+    try {
+      while (true) {
+        const target = this._charBusy;
+        this._charPending = null;
+        if (target === this.charId && this.avatar?.built) break;
+        const old = this.avatar;
+        const av = target === 'noodle' ? new NoodleAvatar(this.color) : new RiggedAvatar(target, this.color);
+        this.avatar = av;
+        this.add(av.root);
+        try {
+          await av.build();
+        } catch (err) {
+          this._buildFailed = true;
+          this._buildError = String(err?.message ?? err);
+          av.root.removeFromParent();
+          this.avatar = old; // the old body stays until a swap succeeds
+          break;
+        }
+        if (old) { old.root.removeFromParent(); old.dispose?.(); }
+        this.charId = target;
+        // the new body's speed estimate starts at the origin — seed it with our position or the
+        // first frame reads as a teleport-sized sprint and strobes the jog cycle
+        av._prev?.copy(this.position);
+        if (this.gunNode) this.gunNode.visible = target === 'noodle'; // rigged chars carry the ik_hand_gun gun
+        // carry the slot's cosmetic state onto the new body (the tick loop re-applies on key change)
+        av.setPoisoned?.(this._poisoned ?? false);
+      }
+    } finally {
+      this._charBusy = null;
+    }
+  }
+
   process(dt) {
+    // the death clip plays on the spot, then the body leaves (the round/respawn flow re-shows it)
+    if (this._hideAt && performance.now() / 1000 >= this._hideAt) {
+      this._hideAt = 0;
+      this.visible = false;
+    }
     const av = this.avatar;
     if (!this.authoritative) {
       // Render received snapshots INTERP_DELAY behind the newest pair: constant apparent motion
@@ -75,7 +138,7 @@ export class PlayerActor extends Node3D {
       }
     }
     if (!av || !av.built) return; // invisible until the template lands
-    av.update(dt, this.position, this.mouthTarget);
+    av.update(dt, this.position, this.mouthTarget, this.groundY);
   }
 
   /** Cosmetic recoil twitch on the gun arm (shots call it per tab). */
@@ -90,7 +153,25 @@ export class PlayerActor extends Node3D {
 
   /** Poison rim on/off (from the snapshot's additive `po` bit — cosmetic only). */
   setPoisoned(on) {
+    this._poisoned = !!on;
     if (this.avatar?.built) this.avatar.setPoisoned(on);
+  }
+
+  /** Death: the rigged five fall (clip holds, body hides after it reads); the noodle just leaves. */
+  playDeath() {
+    const av = this.avatar;
+    if (av?.built && av.playDeath) {
+      av.playDeath();
+      this._hideAt = performance.now() / 1000 + DEATH_HIDE_T;
+    } else {
+      this.visible = false;
+    }
+  }
+
+  /** Respawn / round start: clear every held anim state (death, dance, block) and reset the pose. */
+  resetAnim() {
+    this._hideAt = 0;
+    if (this.avatar?.built) this.avatar.resetState?.();
   }
 
   /** Jump straight to a position and facing (first reveal / round respawn): no fly-in. */
@@ -104,6 +185,8 @@ export class PlayerActor extends Node3D {
       this.avatar._speed = 0;
       this.avatar._air = false;
       this.avatar._airT = 0;
+      this.avatar._airEntryT = 0;
+      this.avatar._wasAir = false;
       this.avatar._walking = false;
       this.avatar._rate = 1;
       this.avatar.facing.rotation.x = 0; // lean eases back in from level

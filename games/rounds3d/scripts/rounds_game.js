@@ -15,6 +15,7 @@ import { CARD_POOL, computeStats } from './cards.js';
 import { cardArt, cardChip } from './card_face.js';
 import { kindColor, PARRY_COLOR } from './bullet_view.js';
 import { SKINS, HATS, DEFAULT_COSMETICS, sanitizeCosmetics, loadLocker, saveLocker, WIN_BUCKS, MATCH_BUCKS } from './cosmetics.js';
+import { CHARACTERS, DEFAULT_CHAR, sanitizeChar } from './characters.js';
 
 // Shield bubble shell — shared geometry + material for every member's bubble. depthWrite off keeps
 // the transparent shell from occluding the fighter (and the rounds) inside it.
@@ -86,6 +87,7 @@ export class RoundsGame extends Node3D {
 
   locker = null;     // this tab's cosmetic locker (bucks, owned, equipped) — load in ready()
   cosSeq = 0;        // request ids for {t:'cos'} action requests (dedup by rid, invariant 4)
+  charSeq = 0;       // request ids for {t:'ch'} action requests (same dedup discipline)
   myOffers = [];     // client: cards offered to me this draft
   _botPicked = false;
   botPrev = new Map(); // bot: id -> last-seen foe position (velocity estimate for lead shots)
@@ -110,7 +112,7 @@ export class RoundsGame extends Node3D {
       role: null, code: null, youId: null, connected: false, memberCount: 0,
       phase: 'menu', roundN: 0, wins: {}, hp: {}, builds: {}, kills: 0,
       bulletsFired: 0, maxBulletsSeen: 0, seesBaseline: 0, movedFrom: null, positions: null, caught: 0, blocks: 0, reloads: 0, lastJoinPhase: null, wn: null, of: null, lv: null,
-      spect: null, pickAckOk: 0, pickAckNo: 0, rigsBuilt: 0, rigsFailed: 0, rigsLastError: null, talkers: {}, cos: {}, bucks: 0, warpMax: 0, interpMax: 0, movedPath: {}, sandbox: false, dummies: 0, errors: this.errors,
+      spect: null, pickAckOk: 0, pickAckNo: 0, rigsBuilt: 0, rigsFailed: 0, rigsLastError: null, talkers: {}, cos: {}, chars: {}, bucks: 0, warpMax: 0, interpMax: 0, movedPath: {}, sandbox: false, dummies: 0, errors: this.errors,
     };
     window.__rounds3d = this.diag;
 
@@ -131,6 +133,7 @@ export class RoundsGame extends Node3D {
       wins: cfgNum(params.get('wins') ?? savedCfg?.wins, WINS_NEEDED, 1, 10),
       offers: cfgNum(params.get('offers') ?? savedCfg?.offers, OFFERS_DEFAULT, 1, 6),
       level: levelById(params.get('level') ?? savedCfg?.level).id, // unknown ids fall back to the first level
+      ch: sanitizeChar(params.get('char') ?? savedCfg?.ch), // character pick: the select screen's choice, persisted
     };
     this.diag.wn = this.cfg.wins;
     this.diag.of = this.cfg.offers;
@@ -229,15 +232,29 @@ export class RoundsGame extends Node3D {
         const actor = this._actorFor(id);
         if (actor) actor.mouthTarget = 0.45 + 0.5 * Math.abs(Math.sin(this.simT * 9 + id * 1.3));
       }
-      // cosmetics: apply whenever a member's equipped look changed (uniform across all tabs)
+      // cosmetics + character: apply whenever a member's equipped look changed (uniform across all tabs)
+      const dancing = this.phase === 'end' || this.phase === 'draft'; // survivors dance while losers draft
       for (const [id, m] of this.pstate) {
         const actor = this._actorFor(id);
-        if (!actor?.avatar?.built) continue;
-        const key = `${m.cos?.skin ?? 'classic'}:${m.cos?.hat ?? '-'}`;
+        if (!actor) continue;
+        // character swap: the member's `ch` rides snapshots; rebuild the slot's body when it differs
+        const ch = sanitizeChar(m.ch);
+        if (actor.charId !== ch) void actor.setCharacter(ch);
+        this.diag.chars[id] = ch; // QA hook: harnesses prove every tab agrees on every body
+        if (!actor.avatar?.built) continue;
+        // the guard key includes the character (a fresh body needs cosmetics re-applied), but the
+        // diag.cos mirror stays the cosmetics-only key the locker gate asserts; char rides diag.chars
+        const cosKey = `${m.cos?.skin ?? 'classic'}:${m.cos?.hat ?? '-'}`;
+        const key = `${cosKey}:${ch}`;
         if (actor._cosApplied === key) continue;
         actor._cosApplied = key;
         actor.avatar.applyCosmetics(m.cos);
-        this.diag.cos[id] = key;
+        this.diag.cos[id] = cosKey;
+        // shield loop + dance: render-only mirrors of authority state (block bit on clients, live
+        // clock on the authority tab) — both are pure presentation, nothing here changes the sim
+        const blockOn = this.role === 'authority' ? (m.blockUntil ?? -1) > this.simT : !!m.blOn;
+        actor.avatar.playBlock?.(blockOn && m.alive && !m.spect);
+        actor.avatar.playDance?.(dancing && m.alive && !m.spect);
       }
       if (this.role === 'authority') this._tickAuthority(dt);
       else if (this.role === 'client') this._tickClient(dt);
@@ -372,6 +389,7 @@ export class RoundsGame extends Node3D {
       name, wins: 0, cards: [], stats, hp: stats.p.maxhp, mhp: stats.p.maxhp, talking: false,
       ammo: stats.w.mag, reloadUntil: -1, // magazine state: authority-owned (clients mirror via snapshots)
       cos: { ...DEFAULT_COSMETICS }, // cosmetics: render-only state, authority-sanitised
+      ch: DEFAULT_CHAR, // character pick: render-only state, authority-sanitised (same discipline as cos)
       alive: true, spect: false, x: 0, y: 0, z: 0, yaw: Math.PI, aim: [0, -1],
       vy: 0, kb: [0, 0], fireCd: 0, poisonUntil: -1, prevJump: false, floorY: 0, padCd: 0,
       // block bubble state (authority-owned; clients mirror charges/bl via snapshots) — the bank
@@ -410,6 +428,7 @@ export class RoundsGame extends Node3D {
     this.role = 'authority';
     this.code = this.host.code;
     const m = this._newMember(name || 'Host');
+    m.ch = sanitizeChar(this.cfg.ch); // the host's own pick from the select screen (clients send theirs after joining)
     const [sx, sz] = SPAWNS[0];
     m.x = sx; m.z = sz; m.yaw = Math.atan2(-sx, -sz); m.aim = norm2([-sx, -sz]);
     this.pstate.set(0, m);
@@ -481,6 +500,9 @@ export class RoundsGame extends Node3D {
       const v = new THREE.Vector3(x, y, z).project(this.tree.camera);
       return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height];
     };
+    // body/QA hook: a slot's actor — harnesses read charId/built/measureHeight to prove roster
+    // swaps, the gun socket and height normalization are real (same shape as __forceBlock)
+    window.__actorOf = (id) => this._actorFor(id);
     this.diag.memberCount = this.pstate.size; // dummies count as members for HUD/scoreboard
     this._showHud();
     this._renderSandbox();
@@ -665,6 +687,7 @@ export class RoundsGame extends Node3D {
     // inputs are consumed by room.js into lastInput; action requests land here (invariant 4: dedup by id)
     if (msg?.t === 'pick') this._handlePick(id, msg);
     else if (msg?.t === 'cos') this._handleCos(id, msg);
+    else if (msg?.t === 'ch') this._handleChar(id, msg);
     else if (msg?.t === 'talk') {
       // speaking indicator: restamp the sender from the routing member and relay to everyone
       // but the speaker (who already knows its own state)
@@ -898,6 +921,7 @@ export class RoundsGame extends Node3D {
         }
       } else if (m.ammo <= 0 && Math.floor(w.mag ?? WEAPON.mag) > 0) {
         m.reloadUntil = this.simT + (w.reloadT ?? WEAPON.reloadT);
+        this._actorFor(id).avatar?.playReload?.(); // the reload pose when standing (clients infer it from the rl bit)
       }
 
       // fire: magazine gates the trigger — reloads are dead time, parries belong to the bubble alone
@@ -930,6 +954,7 @@ export class RoundsGame extends Node3D {
       const actor = this._actorFor(id);
       actor.position.set(m.x, m.y, m.z);
       actor.rotation.y = m.yaw;
+      actor.groundY = m.floorY; // the avatar's air check is relative to the surface underfoot (decks included)
     }
     this._simBullets(dt);
   }
@@ -984,6 +1009,7 @@ export class RoundsGame extends Node3D {
     const kb = (w.explosive ? 1 : 0) | (w.homing ? 2 : 0) | (w.poison ? 4 : 0);
     this.vfx?.muzzle(m.x + aim[0] * 0.6, m.y + GUN_Y, m.z + aim[1] * 0.6, aim[0], aim[1], kindColor(kb));
     this._actorFor(id).recoil();
+    this._actorFor(id).avatar?.playShot?.(); // the shoot pose when standing (moving: flash + sound carry it)
     // one event per volley so every tab can play the shot sound at the owner's position
     this.host.broadcast({ t: 'event', kind: 'shoot', by: id });
   }
@@ -1202,6 +1228,7 @@ export class RoundsGame extends Node3D {
     const actor = this._actorFor(id);
     actor.snapTo(sx, 0, sz, m.yaw);
     actor.visible = true;
+    actor.resetAnim(); // back on your feet: clear the death hold from the sandbox fall
     actor.setPoisoned(false);
   }
 
@@ -1245,7 +1272,9 @@ export class RoundsGame extends Node3D {
     this.vfx?.hitPop(b.x, b.y, b.z, kindColor(kb), dmg / WEAPON.dmg);
     this.diag.hitFx = (this.diag.hitFx ?? 0) + 1; // QA hook: harnesses prove hit juice fires
     this.vfx?.number(f.x, f.y + PLAYER_H + 0.35, f.z, `-${Math.round(dmg)}`, crit ? '#ffe066' : (b.ex ? '#ff9a3c' : '#ffffff'));
-    this._actorFor(fid).flash();
+    const hitActor = this._actorFor(fid);
+    hitActor.flash();
+    hitActor.avatar?.playHit?.(); // the knockback sells the reaction — even mid-jog
     // floor hp across the session for MY fighter only — QA/e2e reads this to prove "nothing ever
     // hit the player". Scoped to member 0 deliberately: dummies dying (e.g. to their own parried
     // round) must not pollute the assertion with somebody else's damage ledger.
@@ -1282,7 +1311,7 @@ export class RoundsGame extends Node3D {
     this.tree.playSound('die', { volume: 0.45 }); // the authority never hears its own broadcasts; die stays the quietest kill sound (author 2026-12-16)
     this.vfx?.deathBurst(m.x, m.y, m.z, slotColor(id), cause === 'boom'); // burst in the victim's slot color
     const actor = this._actorFor(id);
-    actor.visible = false;
+    actor.playDeath(); // the rigged five fall on the spot (body hides after the clip reads); the noodle leaves at once
     this.host.broadcast({ t: 'event', kind: 'die', victim: id, by, cause, name: m.name, x: R2(m.x), y: R2(m.y), z: R2(m.z) });
     if (this.sandbox) {
       // test range: nobody wins anything — respawn you or the dummy and keep the sandbox running
@@ -1307,6 +1336,16 @@ export class RoundsGame extends Node3D {
     if (!m) return;
     m.cos = sanitizeCosmetics(msg?.cos);
     this.host.sendTo(id, { t: 'cos_ack', rid: msg?.rid, ok: true });
+  }
+
+  _handleChar(id, msg) {
+    // character picks are render-only too (design rule §18): sanitise against the roster, store,
+    // answer. The body travels in the next snapshot's `ch` field — hitboxes are character-blind.
+    const m = this.pstate.get(id);
+    if (!m) return;
+    m.ch = sanitizeChar(msg?.ch);
+    this.diag.chars[id] = m.ch;
+    this.host.sendTo(id, { t: 'ch_ack', rid: msg?.rid, ok: true });
   }
 
   _endRound() {
@@ -1457,6 +1496,7 @@ export class RoundsGame extends Node3D {
       const actor = this._actorFor(id);
       actor.claimedBy = id;
       actor.visible = true;
+      actor.resetAnim(); // fresh round: clear any death/dance/block hold from the last one
       actor.position.set(sx, 0, sz);
       actor.rotation.y = m.yaw;
       actor.target = null;
@@ -1490,6 +1530,8 @@ export class RoundsGame extends Node3D {
       id, name: m.name, x: R2(m.x), y: R2(m.y), z: R2(m.z), yaw: R2(m.yaw),
       hp: Math.max(0, Math.ceil(m.hp)), mhp: m.mhp, wins: m.wins,
       alive: m.alive, spect: m.spect, cards: m.cards, cos: m.cos,
+      ch: m.ch, // additive v1 field: the member's character pick (roster id) — render-only, clients rebuild on change
+      fy: m.floorY > -900 ? m.floorY : -999, // additive: surface underfoot — the avatar's air check is relative to it (decks included)
       po: m.poisonUntil > this.simT ? 1 : 0, // additive v1 field: green rim + drips on client tabs
       am: m.ammo, rl: m.reloadUntil > 0 ? 1 : 0, // additive: magazine state for the HUD + reload click
       bc: m.blockCharges ?? 0, bl: m.blockUntil > this.simT ? 1 : 0, // additive: block charges + bubble lit
@@ -1549,6 +1591,9 @@ export class RoundsGame extends Node3D {
     if (this.pstate.get(this.youId)?.spect) this._banner('Spectating — you join at the next round');
     this._showHud();
     this._attachVoice();
+    // character pick: the select screen's choice rides to the authority, which sanitises it against
+    // the roster and answers — the body arrives in the next snapshot's `ch` field (additive, no bump)
+    this.client.send({ t: 'ch', rid: ++this.charSeq, ch: this.cfg.ch });
   }
 
   _roomEnded() {
@@ -1642,6 +1687,7 @@ export class RoundsGame extends Node3D {
           const yaw = m.yaw ?? 0;
           this.vfx?.muzzle(m.x + Math.sin(yaw) * 0.6, m.y + GUN_Y, m.z + Math.cos(yaw) * 0.6, Math.sin(yaw), Math.cos(yaw), kindColor(kb));
           this._actorFor(msg.by).recoil();
+          this._actorFor(msg.by).avatar?.playShot?.(); // the shoot pose rides the same event as the sound
         }
         break;
       }
@@ -1649,7 +1695,7 @@ export class RoundsGame extends Node3D {
         const m = this.pstate.get(msg.victim);
         if (m) m.alive = false;
         const actor = this._actorFor(msg.victim);
-        if (actor) actor.visible = false;
+        if (actor) actor.playDeath(); // the same fall on every tab; the hide timer matches the authority's
         this.tree.playSound('die', { volume: 0.45 });
         // burst where the authority says they fell — event coords are authoritative facts, not guesses
         if (typeof msg.x === 'number') {
@@ -1780,8 +1826,12 @@ export class RoundsGame extends Node3D {
     m.alive = p.alive;
     m.spect = p.spect;
     if (p.cos) m.cos = sanitizeCosmetics(p.cos); // defence in depth: the authority already sanitised
+    if (typeof p.ch === 'string') m.ch = sanitizeChar(p.ch); // defence in depth: same discipline as cos
+    m.blOn = !!p.bl; // the tick loop mirrors the shield loop from this bit (render-only)
+    if (Number.isFinite(p.fy)) this._actorFor(p.id).groundY = p.fy; // surface underfoot: the avatar's air check is relative to it
     // auto-reload readout: the row's rl bit falling to 0 means their magazine just refilled — a soft
     // mechanical click at their position (local inference from an authoritative fact, no new event kind)
+    if (!m._rlSeen && p.rl) this._actorFor(p.id).avatar?.playReload?.(); // rising edge: the reload pose
     if (m._rlSeen && !p.rl) this.tree.playSound('reload', { at: [p.x, p.y + GUN_Y, p.z], volume: 0.4 });
     m._rlSeen = !!p.rl;
     if (Number.isFinite(p.am)) m.ammo = p.am;
@@ -1801,8 +1851,12 @@ export class RoundsGame extends Node3D {
     const actor = this._actorFor(p.id);
     const fight = p.alive && !p.spect;
     if (!fight) {
-      actor.visible = false;
-      actor.clearPose();
+      // a body mid-death-clip stays until its hide timer lands (the die event armed it); everyone
+      // else non-fighting leaves the stage at once
+      if (!actor._hideAt) {
+        actor.visible = false;
+        actor.clearPose();
+      }
       actor.setPoisoned(false);
       return;
     }
@@ -1815,6 +1869,7 @@ export class RoundsGame extends Node3D {
       if (drop > 3) { // a real hit gets sparks and the victim flashing; poison ticks stay quiet
         this.vfx?.impact(p.x, p.y + 1, p.z, '#ffd9a0', 4);
         actor.flash();
+        actor.avatar?.playHit?.(); // the hit reaction rides the same authoritative fact
       }
     }
     const jump = first || this._respawnSnap || !actor.visible;
@@ -2020,6 +2075,31 @@ export class RoundsGame extends Node3D {
         arenaSel.append(opt);
       }
       arenaSel.value = this.cfg.level;
+    }
+    // character select: one card per roster entry; the pick persists to cfg and rides the wire
+    // (host applies its own at room start, joiners send {t:'ch'} right after joining)
+    const charGrid = $('charGrid');
+    if (charGrid) {
+      for (const c of CHARACTERS) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.dataset.char = c.id;
+        b.title = c.blurb;
+        const em = document.createElement('span');
+        em.className = 'cemoji';
+        em.textContent = c.emoji;
+        const nm = document.createElement('span');
+        nm.textContent = c.name;
+        b.append(em, nm);
+        b.addEventListener('click', () => {
+          this.cfg = { ...this.cfg, ch: c.id };
+          try { localStorage.setItem('rounds3d_cfg', JSON.stringify(this.cfg)); } catch { /* private mode */ }
+          this.diag.ch = this.cfg.ch;
+          for (const el of charGrid.children) el.classList.toggle('sel', el.dataset.char === c.id);
+        });
+        charGrid.append(b);
+      }
+      for (const el of charGrid.children) el.classList.toggle('sel', el.dataset.char === this.cfg.ch);
     }
     for (const el of [setWins, setOffers]) el?.addEventListener('keydown', (e) => e.stopPropagation());
     const readCfg = () => {

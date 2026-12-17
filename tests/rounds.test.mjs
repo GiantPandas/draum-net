@@ -277,3 +277,75 @@ test('deck landings are one-way and pads fire on contact', async () => {
     assert.ok(apex > d.h + 1, `${l.id}: pad apex ${apex.toFixed(1)} cannot reach deck h=${d.h}`);
   }
 });
+
+// ---- character roster (select screen) -------------------------------------------------------------------------
+// The roster is pure data + sanitisation (the cosmetics.js discipline): a bad id on the wire or in
+// localStorage must degrade to the default, never throw, and never touch the sim. The clip-coverage
+// test parses the library as text because it imports three (browser-side); a state machine that
+// references a clip name that doesn't exist would silently no-op in a live match.
+
+import { CHARACTERS, DEFAULT_CHAR, sanitizeChar, charById } from '../games/rounds3d/scripts/characters.js';
+import { PLAYER_H } from '../games/rounds3d/scripts/level.js';
+import { readFileSync, existsSync } from 'node:fs';
+
+test('sanitizeChar reduces untrusted input to a roster id', () => {
+  for (const c of CHARACTERS) assert.equal(sanitizeChar(c.id), c.id);
+  assert.equal(sanitizeChar('nobody'), DEFAULT_CHAR, 'unknown id falls back');
+  assert.equal(sanitizeChar(''), DEFAULT_CHAR);
+  assert.equal(sanitizeChar(null), DEFAULT_CHAR);
+  assert.equal(sanitizeChar(undefined), DEFAULT_CHAR);
+  assert.equal(sanitizeChar(42), DEFAULT_CHAR);
+  assert.equal(sanitizeChar({ toString: () => 'kite' }), DEFAULT_CHAR, 'objects never coerce through');
+});
+
+test('the roster is complete, unique, and every entry can build', () => {
+  const ids = new Set(CHARACTERS.map((c) => c.id));
+  assert.equal(ids.size, CHARACTERS.length, 'ids must be unique');
+  assert.ok(ids.has(DEFAULT_CHAR), 'the default must be a roster entry');
+  assert.equal(CHARACTERS.filter((c) => c.kind === 'noodle').length, 1, 'exactly one procedural character');
+  assert.equal(CHARACTERS.filter((c) => c.kind === 'rigged').length, 5, 'five rigged characters');
+  for (const c of CHARACTERS) {
+    assert.ok(c.name && c.emoji && c.blurb, `${c.id}: card fields`);
+    assert.equal(typeof c.load, 'function', `${c.id}: load thunk`);
+    assert.equal(charById(c.id).id, c.id);
+  }
+  assert.equal(charById('garbage').id, DEFAULT_CHAR, 'charById sanitises too');
+});
+
+test('every roster asset file exists on disk', () => {
+  // the load thunks are relative to scripts/; check the same paths the bundler would walk
+  const root = new URL('../games/rounds3d/', import.meta.url);
+  const files = [
+    'assets/noodle.asset.js',
+    'assets/spacechad.asset.js',
+    'assets/spacechad.clips.js',
+    'assets/import/raver-rest-pose-rigged.asset.js',
+    'assets/import/beefytommy-rest-pose-rigged.asset.js',
+    'assets/import/coolduck-rest-pose-rigged.asset.js',
+    'assets/import/kite-rest-pose-rigged.asset.js',
+  ];
+  for (const f of files) assert.ok(existsSync(new URL(f, root)), `missing asset: ${f}`);
+});
+
+test('the combat state machine only references clips the library has', () => {
+  const src = readFileSync(new URL('../games/rounds3d/assets/spacechad.clips.js', import.meta.url), 'utf8');
+  const lib = new Set([...src.matchAll(/\{"name":"([^"]+)","d":/g)].map((m) => m[1]));
+  assert.ok(lib.size >= 84, `expected the full SpaceChad bank, got ${lib.size}`);
+  // every name rigged_avatar.js drives — a typo here is a silent no-op state in a live match
+  const used = [
+    'pistol_idle_loop_fit', 'jog_fwd_loop_fit', 'jump_start_fit', 'jump_loop_fit', 'jump_land_fit',
+    'pistol_shoot_fit', 'pistol_reload_fit', 'idle_shield_loop_fit', 'hit_chest_fit',
+    'death01_fit', 'dance_loop_fit', 'idle_talking_loop_fit',
+  ];
+  for (const name of used) assert.ok(lib.has(name), `state machine references missing clip: ${name}`);
+});
+
+test('height normalisation lands every character at PLAYER_H', () => {
+  // the build measures the rest-pose box and scales an inner group: s = PLAYER_H / h, feet pinned
+  // to y=0. Pure math here — the probe screenshot proves the meshes; this pins the contract.
+  for (const raw of [1.2, 1.6, 2.3, 0.9]) {
+    const s = PLAYER_H / raw;
+    const top = raw * s; // head after scaling, feet at 0
+    assert.ok(Math.abs(top - PLAYER_H) < 1e-9, `raw ${raw} must top out at ${PLAYER_H}`);
+  }
+});

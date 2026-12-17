@@ -10,15 +10,15 @@
       true
     ],
     [
-      "Bob traveled 9.25u under authority integration",
+      "Bob traveled 11.74u under authority integration",
       true
     ],
     [
-      "authority fired bullets (bulletsFired=26)",
+      "authority fired bullets (bulletsFired=32)",
       true
     ],
     [
-      "Bob mirrors bullets in snapshots (maxBulletsSeen=6)",
+      "Bob mirrors bullets in snapshots (maxBulletsSeen=7)",
       true
     ],
     [
@@ -30,15 +30,15 @@
       true
     ],
     [
-      "the round ended in a kill/draft (kills=3)",
+      "the round ended in a kill/draft (kills=4)",
       true
     ],
     [
-      "card picks applied to builds ({\"1\":[\"swiftfeet\",\"leaping\"]})",
+      "card picks applied to builds ({\"0\":[\"lifetap\"],\"1\":[\"quickcharge\",\"mending\"]})",
       true
     ],
     [
-      "loop closed: round 3 is running after the draft",
+      "loop closed: round 4 is running after the draft",
       true
     ],
     [
@@ -126,7 +126,7 @@
       true
     ],
     [
-      "pad left stick moves and trigger fires (2.13u, bullets=7)",
+      "pad left stick moves and trigger fires (2.00u, bullets=7)",
       true
     ],
     [
@@ -142,7 +142,7 @@
       true
     ],
     [
-      "draft overlays render full card faces (3 svg on the drafted tab's page, drafted=[[1]])",
+      "draft overlays render full card faces (3 svg on the drafted tab's page, drafted=[[0]])",
       true
     ],
     [
@@ -182,28 +182,31 @@
       "connected": true,
       "memberCount": 3,
       "phase": "matchend",
-      "roundN": 3,
+      "roundN": 4,
       "wins": {
         "0": 3,
-        "1": 0,
+        "1": 1,
         "2": 0
       },
       "hp": {
-        "0": 50,
+        "0": 100,
         "1": 0,
         "2": 100
       },
       "builds": {
+        "0": [
+          "lifetap"
+        ],
         "1": [
-          "swiftfeet",
-          "leaping"
+          "quickcharge",
+          "mending"
         ]
       },
-      "kills": 3,
-      "bulletsFired": 26,
+      "kills": 4,
+      "bulletsFired": 32,
       "maxBulletsSeen": 0,
       "seesBaseline": 0,
-      "caught": 1,
+      "caught": 0,
       "blocks": 1,
       "reloads": 0,
       "lastJoinPhase": "end",
@@ -216,13 +219,13 @@
       ],
       "positions": {
         "0": [
-          15.03,
-          9.88,
+          4.32,
+          10.77,
           0
         ],
         "1": [
-          9.53,
-          15.06,
+          9.67,
+          5.21,
           0
         ],
         "2": [
@@ -244,8 +247,8 @@
       "warpMax": 0,
       "interpMax": 0,
       "movedPath": {
-        "0": 41.33,
-        "1": 45.13
+        "0": 49.96,
+        "1": 48.24
       },
       "sandbox": false,
       "dummies": 0,
@@ -261,18 +264,21 @@
       "connected": true,
       "memberCount": 3,
       "phase": "matchend",
-      "roundN": 3,
+      "roundN": 4,
       "wins": {},
       "hp": {},
       "builds": {
+        "0": [
+          "lifetap"
+        ],
         "1": [
-          "swiftfeet",
-          "leaping"
+          "quickcharge",
+          "mending"
         ]
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 6,
+      "maxBulletsSeen": 7,
       "seesBaseline": 2,
       "caught": 0,
       "blocks": 0,
@@ -287,12 +293,12 @@
       ],
       "positions": {
         "0": [
-          15.03,
-          9.88
+          4.32,
+          10.77
         ],
         "1": [
-          9.53,
-          15.06
+          9.67,
+          5.21
         ],
         "2": [
           -4.88,
@@ -308,7 +314,7 @@
         "1": "melon:cap",
         "2": "classic:-"
       },
-      "bucks": 500,
+      "bucks": 600,
       "warpMax": 1.31,
       "interpMax": 3,
       "movedPath": {},
@@ -325,19 +331,22 @@
       "youId": 2,
       "connected": true,
       "memberCount": 3,
-      "phase": "end",
-      "roundN": 3,
+      "phase": "menu",
+      "roundN": 0,
       "wins": {},
       "hp": {},
       "builds": {
+        "0": [
+          "lifetap"
+        ],
         "1": [
-          "swiftfeet",
-          "leaping"
+          "quickcharge",
+          "mending"
         ]
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 3,
+      "maxBulletsSeen": 0,
       "seesBaseline": 3,
       "caught": 0,
       "blocks": 0,
@@ -350,20 +359,7 @@
         -4.88,
         11.78
       ],
-      "positions": {
-        "0": [
-          15.03,
-          9.88
-        ],
-        "1": [
-          9.53,
-          15.06
-        ],
-        "2": [
-          -4.88,
-          11.78
-        ]
-      },
+      "positions": null,
       "spect": true,
       "talkers": {},
       "cos": {

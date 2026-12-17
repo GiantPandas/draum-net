@@ -229,9 +229,11 @@ export class NoodleAvatar {
   /**
    * Advance one frame. `worldPos` is the actor's current world position (velocity estimate for
    * walk cycling; airborne is derived here with hysteresis so interpolated y never flip-flops
-   * clips), `mouthTarget` is the smoothed voice level.
+   * clips), `mouthTarget` is the smoothed voice level, `groundY` the surface underfoot (the sim's
+   * floorY — -999 while airborne; the air check is RELATIVE to it, or standing on a deck
+   * (h 0.7–1.4) would read as permanently airborne).
    */
-  update(dt, worldPos, mouthTarget = this.mouthTarget) {
+  update(dt, worldPos, mouthTarget = this.mouthTarget, groundY = 0) {
     if (!this.built) return;
     this.mouthTarget = mouthTarget;
     // horizontal speed from our own movement — works identically on authority and client sides
@@ -240,10 +242,12 @@ export class NoodleAvatar {
     const inst = dt > 0 ? moved / dt : 0;
     this._speed += (inst - this._speed) * Math.min(1, dt * 10); // smooth snapshot steps
 
-    // airborne hysteresis: enter above 0.15u, exit below 0.04u with a minimum airtime — a client's
-    // interpolated y hovering near the ground can no longer strobe Idle↔Jump every frame
-    if (worldPos.y > 0.15) { this._air = true; this._airT = 0; }
-    else if (this._air && worldPos.y <= 0.04) {
+    // airborne hysteresis, relative to the surface: enter above 0.15u, exit below 0.04u with a
+    // minimum airtime — a client's interpolated y hovering near the ground can no longer strobe
+    // Idle↔Jump every frame, and decks no longer masquerade as flights
+    const rel = worldPos.y - groundY;
+    if (rel > 0.15) { this._air = true; this._airT = 0; }
+    else if (this._air && rel <= 0.04) {
       this._airT += dt;
       if (this._airT >= 0.12) this._air = false;
     }

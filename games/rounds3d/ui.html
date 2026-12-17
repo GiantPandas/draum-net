@@ -37,6 +37,18 @@
   #menu .row input { flex: 1; text-transform: uppercase; letter-spacing: 2px; }
   #menu .cfg label { flex: 1; display: grid; gap: 4px; color: #9aa4b2; font-size: 11.5px; letter-spacing: 0.4px; }
   #menu .cfg input, #menu .cfg select { text-transform: none; letter-spacing: 0; width: 100%; background: #14161a; border: 1px solid #333a44; color: inherit; padding: 7px 9px; border-radius: 8px; font-size: 13px; }
+  /* ---- character select: one card per roster entry, gold ring on the pick ---- */
+  #menu .charsel { display: grid; gap: 5px; margin: 2px 0 4px; }
+  #menu .charsel .slab { color: #9aa4b2; font-size: 11.5px; letter-spacing: 0.4px; text-transform: uppercase; }
+  #menu .cgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  #menu .cgrid button {
+    display: grid; gap: 3px; justify-items: center; padding: 8px 4px; border: 1px solid #333a44; border-radius: 8px;
+    background: #14161a; color: #eef3f8; font-size: 11px; font-weight: 600; cursor: pointer;
+    transition: border-color 0.12s ease, background 0.12s ease;
+  }
+  #menu .cgrid button .cemoji { font-size: 20px; line-height: 1; }
+  #menu .cgrid button:hover { border-color: #d9a441; }
+  #menu .cgrid button.sel { border-color: #d9a441; background: #1c1913; box-shadow: 0 0 0 1px #d9a441 inset; }
   #menu button { border: 0; font-weight: 700; padding: 10px 16px; border-radius: 8px; cursor: pointer; font-size: 14px; transition: transform 0.05s ease, filter 0.12s ease; }
   #menu button:hover { filter: brightness(1.1); }
   #menu button:active { transform: scale(0.98); }
@@ -116,6 +128,10 @@
       <p class="tag">physics card-building arena shooter — knock rivals off the island</p>
     </div>
     <input id="name" placeholder="your name" maxlength="24">
+    <div class="charsel">
+      <div class="slab">Pick your fighter</div>
+      <div id="charGrid" class="cgrid"></div>
+    </div>
     <div class="row cfg">
       <label>Arena <select id="setArena"></select></label>
     </div>
