@@ -354,12 +354,15 @@ test('box sides are solid: grounded/falling blocked, rising passes (BUG-007)', a
   assert.equal(sx, insideDeck[0], 'standing on a deck top must not be pushed off');
   assert.equal(sz, insideDeck[1], 'standing on a deck top must not be pushed off');
 
-  // pillars follow the same rule set
+  // pillars are SOLID walls — sides push out even for a RISING player. BUG-009 overrides
+  // BUG-007's one-way-tops here: a 4.5u pillar top is out of jump reach (apex ≈ 1.8u), so letting
+  // a rising player pass through the side just dropped them inside the box and the landing
+  // push-out teleported them back out ("clip into walls and columns"). Tops still catch falls.
   const [px2, pz2] = L.resolveSolids(p.x, p.z, R, 0, 0);
   assert.ok(overlap(px2, pz2, p) <= 1e-6, 'grounded player walked through the pillar side');
   const [prx, prz] = L.resolveSolids(p.x, p.z, R, p.h - 0.2, 5);
-  assert.equal(prx, p.x, 'rising player must pass a pillar side (one-way tops)');
-  assert.equal(prz, p.z, 'rising player must pass a pillar side (one-way tops)');
+  assert.ok(overlap(prx, prz, p) <= 1e-6,
+    `rising player clipped into the pillar side (BUG-009): overlap ${overlap(prx, prz, p).toFixed(3)}`);
   const [ptx, ptx2] = L.resolveSolids(p.x, p.z, R, p.h, 0);
   assert.equal(ptx, p.x, 'standing on a pillar top must not be pushed off');
   assert.equal(ptx2, p.z, 'standing on a pillar top must not be pushed off');

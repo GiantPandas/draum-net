@@ -171,19 +171,24 @@ export function onIsland(x, z) {
 const SOLID_TOP_EPS = 1e-6;
 
 /**
- * Push a player circle out of any solid box (pillar OR deck) it overlaps below its top —
- * minimum-penetration axis wins. The sides are one-way in ONE sense only: a RISING player
- * (vy > 0) passes through the side zone untouched. That is the contract that keeps the
- * verticality honest: you jump up through a platform's side, catch its top on the way down,
- * and stair hops (tier one → tier two) stay possible, while a grounded or falling player is
- * a wall-blocked pedestrian (BUG-007 — "I can walk through them" is no longer true). A player
- * standing ON a top (feet == h, vy == 0) is never pushed — they walk across it freely.
- * Replaces the old resolvePillars (BUG-006/007, author override 2026-12-17).
+ * Push a player circle out of any solid box it overlaps below its top — minimum-penetration axis
+ * wins. PILLARS are solid walls: their sides push out for EVERY player, rising included. DECKS are
+ * one-way platforms: a RISING player (vy > 0) passes through their side zone untouched — the
+ * contract that keeps stair hops and jump-up-throughs alive (rise through the side, catch the top
+ * on the way down) — while grounded/falling players are wall-blocked (BUG-007). A player standing
+ * ON a top (feet == h, vy == 0) is never pushed; they walk across it freely. Tops of BOTH catch
+ * falls from above via snapGround (BUG-006).
+ *
+ * BUG-009 (author playtest 2026-12-17): "jumping lets me clip into walls and columns, when I land
+ * I get teleported out." BUG-007 originally let a RISING player pass through EVERY side, but that
+ * only makes sense for a box you can actually reach the top of. A 4.5u pillar top is far out of
+ * jump reach (apex ≈ 1.8u), so passing through its side just dropped you inside the box, and the
+ * landing push-out then teleported you back out. Pillar sides are solid for everyone now; the
+ * author's override of the documented one-way-tops grammar, recorded here and in BUG-009.
  */
 export function resolveSolids(x, z, rad, y, vy = 0) {
-  if (vy > 0) return [x, z]; // rising: pass through sides, catch the top on the way down
-  const boxes = [...PILLARS, ...DECKS];
-  for (const b of boxes) {
+  // pillars: solid for everyone, rising included (BUG-009)
+  for (const b of PILLARS) {
     if (y >= b.h - SOLID_TOP_EPS) continue; // feet at/above the top: standing on it, not inside it
     const dx = x - b.x;
     const dz = z - b.z;
@@ -192,6 +197,20 @@ export function resolveSolids(x, z, rad, y, vy = 0) {
     if (px <= 0 || pz <= 0) continue;
     if (px < pz) x += dx < 0 ? -px : px;
     else z += dz < 0 ? -pz : pz;
+  }
+  // decks: one-way — a rising player passes through the side zone (stair hops / jump-throughs),
+  // grounded and falling players are blocked (BUG-007)
+  if (vy <= 0) {
+    for (const b of DECKS) {
+      if (y >= b.h - SOLID_TOP_EPS) continue;
+      const dx = x - b.x;
+      const dz = z - b.z;
+      const px = b.hw + rad - Math.abs(dx);
+      const pz = b.hd + rad - Math.abs(dz);
+      if (px <= 0 || pz <= 0) continue;
+      if (px < pz) x += dx < 0 ? -px : px;
+      else z += dz < 0 ? -pz : pz;
+    }
   }
   return [x, z];
 }

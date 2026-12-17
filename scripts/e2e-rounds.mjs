@@ -86,7 +86,7 @@ const readDiag = () => {
     caught: d.caught ?? 0, blocks: d.blocks ?? 0, reloads: d.reloads ?? 0, lastJoinPhase: d.lastJoinPhase ?? null,
     wn: d.wn ?? null, of: d.of ?? null, lv: d.lv ?? null,
     movedFrom: d.movedFrom, positions: d.positions ?? null, spect: d.spect, talkers: d.talkers, cos: d.cos, bucks: d.bucks,
-    warpMax: d.warpMax, interpMax: d.interpMax ?? 0, movedPath: d.movedPath ?? {},
+    warpMax: d.warpMax, interpMax: d.interpMax ?? 0, roundStartResets: d.roundStartResets ?? 0, movedPath: d.movedPath ?? {},
     sandbox: d.sandbox === true, dummies: d.dummies ?? 0,
     rigsBuilt: d.rigsBuilt, rigsFailed: d.rigsFailed, rigsLastError: d.rigsLastError, errors: d.errors,
   };
@@ -409,6 +409,12 @@ try {
     // REQ-005: the arena rotates between rounds — round 2 runs a DIFFERENT level than round 1
     // (rotation is on by default; round 1 keeps the host's pick, every later round advances).
     [`arena rotated between rounds (${lvR1} → ${closed.lv})`, lvR1 !== null && closed.lv !== null && lvR1 !== closed.lv],
+    // BUG-008: a CLIENT tab must reset avatar animation state on the round-start snap. The
+    // authority resets every avatar in _startRound, but clients never re-ran that — so a rigged
+    // body that died in the previous round stayed pinned in death01_fit on the other screens while
+    // the sim moved its fresh spawn ("spawns in a death pose and slides"). This counts the client's
+    // round-start resets; before the fix the path didn't exist (0), after it every round_start fires.
+    [`client resets avatars on the round-start snap (roundStartResets=${b.roundStartResets})`, (b.roundStartResets ?? 0) > 0],
     // late-join seating is decided authority-side AT JOIN (round/end/draft → spectator, intro/lobby
     // → seated player for the coming round). Which branch fires depends on fight tempo, so the gate
     // proves the mirroring: Cleo's tab must agree with the authority's recorded join-phase decision.

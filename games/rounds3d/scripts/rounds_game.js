@@ -112,7 +112,7 @@ export class RoundsGame extends Node3D {
       role: null, code: null, youId: null, connected: false, memberCount: 0,
       phase: 'menu', roundN: 0, wins: {}, hp: {}, builds: {}, kills: 0,
       bulletsFired: 0, maxBulletsSeen: 0, seesBaseline: 0, movedFrom: null, positions: null, caught: 0, blocks: 0, reloads: 0, lastJoinPhase: null, wn: null, of: null, lv: null,
-      spect: null, pickAckOk: 0, pickAckNo: 0, rigsBuilt: 0, rigsFailed: 0, rigsLastError: null, talkers: {}, cos: {}, chars: {}, bucks: 0, warpMax: 0, interpMax: 0, movedPath: {}, sandbox: false, dummies: 0, errors: this.errors,
+      spect: null, pickAckOk: 0, pickAckNo: 0, rigsBuilt: 0, rigsFailed: 0, rigsLastError: null, talkers: {}, cos: {}, chars: {}, bucks: 0, warpMax: 0, interpMax: 0, roundStartResets: 0, movedPath: {}, sandbox: false, dummies: 0, errors: this.errors,
     };
     window.__rounds3d = this.diag;
 
@@ -1903,8 +1903,16 @@ export class RoundsGame extends Node3D {
       }
     }
     const jump = first || this._respawnSnap || !actor.visible;
-    if (jump) actor.snapTo(p.x, p.y, p.z, p.yaw);
-    else {
+    if (jump) {
+      actor.snapTo(p.x, p.y, p.z, p.yaw);
+      // BUG-008: a respawn snap must clear held animation state too. The authority resets every
+      // avatar in _startRound, but a CLIENT tab never re-runs that — so a rigged body that died in
+      // the previous round stayed pinned in death01_fit on the other screens while the sim moved
+      // its fresh spawn position ("spawns in a death pose and slides around"). resetState clears
+      // _dead/_holdUntil and crossfades to idle; noodle has no resetState, so it's a safe no-op.
+      if (this._respawnSnap) this.diag.roundStartResets += 1; // gate: the client reset on the round-start snap
+      actor.resetAnim();
+    } else {
       actor.target = [p.x, p.y, p.z]; // warm-up fallback only — the buffer is the renderer's source
       actor.yawTarget = p.yaw;
       // interp plugin: PlayerActor renders between the last two received snapshots, INTERP_DELAY
