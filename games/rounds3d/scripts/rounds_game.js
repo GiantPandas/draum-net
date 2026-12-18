@@ -826,6 +826,27 @@ export class RoundsGame extends Node3D {
       }
       if (!m.alive || m.spect) continue;
 
+      // Desync watchdog (movement-lock investigation): every playing client sends `input` at
+      // INPUT_HZ (60Hz) even standing still, so lastInputAt is guaranteed fresh while their channel
+      // works. Stale => their input is NOT reaching the authority (transport/network), which freezes
+      // them for everyone — the exact "can't move on anyone's screen" report. Records age in diag and
+      // warns (throttled) so a host can tell "input never arrived" from "arrived, not applied" (the
+      // latter stays silent here and points at the sim instead). A tab-away also trips it — harmless.
+      // id 0 is the host: it reads keys locally and has no network lastInput, so it's excluded.
+      if (id !== 0) {
+        const _li = this.host.room.members.get(id);
+        const _age = _li ? Date.now() - (_li.lastInputAt ?? 0) : Infinity;
+        if (_age > 500) {
+          (this.diag.inputStale ??= {})[id] = Math.round(_age);
+          if (Date.now() - (this._staleWarnAt ?? 0) > 3000) {
+            this._staleWarnAt = Date.now();
+            console.warn(`[rr-desync] member ${id} "${m.name}" is playing but their input is ${Math.round(_age)}ms stale — not reaching the authority`, { id, ageMs: Math.round(_age) });
+          }
+        } else if (this.diag.inputStale && this.diag.inputStale[id] !== undefined) {
+          delete this.diag.inputStale[id];
+        }
+      }
+
       // gather this player's inputs (self from keys/bot, others from what their channel sent)
       let move = [0, 0];
       let aim = null;
