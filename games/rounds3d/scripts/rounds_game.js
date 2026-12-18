@@ -38,6 +38,10 @@ const OTS_RIGHT = 0.62;       // right-shoulder offset (u) — puts the player l
 const OTS_SENS = 0.0016;      // yaw/pitch radians per px of locked mouse movement (author: 0.0024 was spicy)
 const OTS_PITCH_MIN = -1.05;  // look-down clamp (rad)
 const OTS_PITCH_MAX = 1.25;   // look-up clamp (rad) — upper decks need headroom
+// REQ-014 playtest #3 (author): OTS aim STARTS ~30° up, not straight ahead. A flat default round
+// drops ~7u short, so the entry pitch gives a natural carrying arc; the player tunes from there and
+// learns the drop (the skill is deliberate — rounds fly along the aim ray, no crosshair auto-solve).
+const OTS_DEFAULT_PITCH = 0.52; // rad (~30° up)
 const OTS_STEER = 2.6;        // right-stick steering rate in OTS (rad/s)
 const OTS_FOLLOW = 14;        // camera position smoothing rate (1/s)
 const OTS_CAM_R = 0.34;       // camera collision radius (pull-in off pillars/decks)
@@ -100,7 +104,7 @@ export class RoundsGame extends Node3D {
   otsYaw = 0;   // OTS camera yaw (rad); the character's facing follows via the aim→yaw authority path
   otsPitch = 0; // OTS camera pitch (rad), clamped to [OTS_PITCH_MIN, OTS_PITCH_MAX]
   otsLocked = false; // pointer lock engaged (OTS only)
-  _otsCam = null;    // smoothed OTS camera position {x,y,z}; null = snap on the next frame
+  _otsBase = null;   // smoothed OTS camera base (the actor-follow point) {x,y,z}; null = snap next frame
   ptr = { x: 0, y: 0 };
   canvas = null;
   _ray = new THREE.Raycaster();
@@ -446,28 +450,33 @@ export class RoundsGame extends Node3D {
     const ay = actor?.position ? actor.position.y : me.y;
     const az = actor?.position ? actor.position.z : me.z;
     const sy = Math.sin(this.otsYaw), cy = Math.cos(this.otsYaw);
-    // desired shoulder point: behind (-forward), above, offset right
-    const tx = ax - sy * OTS_DIST + cy * OTS_RIGHT;
-    const ty = ay + OTS_HEIGHT;
-    const tz = az - cy * OTS_DIST - sy * OTS_RIGHT;
-    // smooth follow (exponential); _otsCam null => snap (first frame / just toggled)
-    if (!this._otsCam) this._otsCam = { x: tx, y: ty, z: tz };
+    // REQ-014 playtest #3 (choppy panning): the camera is a SMOOTHED BASE (the actor's rendered
+    // position — ibuf pose on clients, sim pos on the authority) plus an INSTANT orbit offset
+    // (behind / above / right of the base, from otsYaw). Smoothing the whole shoulder point made the
+    // view direction snap with the mouse while the camera body lagged its own orbit — "mouse smooth
+    // fighting something". Splitting them: rotation is rigid (instant orbit), movement-follow stays
+    // smooth (exponential base). The base still tracks the RENDERED pose, so the jitter fix holds.
+    if (!this._otsBase) this._otsBase = { x: ax, y: ay, z: az };
     else {
       const k = Math.min(1, dt * OTS_FOLLOW);
-      this._otsCam.x += (tx - this._otsCam.x) * k;
-      this._otsCam.y += (ty - this._otsCam.y) * k;
-      this._otsCam.z += (tz - this._otsCam.z) * k;
+      this._otsBase.x += (ax - this._otsBase.x) * k;
+      this._otsBase.y += (ay - this._otsBase.y) * k;
+      this._otsBase.z += (az - this._otsBase.z) * k;
     }
+    // desired shoulder point: behind (-forward), above, offset right — offset applied INSTANTLY
+    const tx = this._otsBase.x - sy * OTS_DIST + cy * OTS_RIGHT;
+    const ty = this._otsBase.y + OTS_HEIGHT;
+    const tz = this._otsBase.z - cy * OTS_DIST - sy * OTS_RIGHT;
     // camera collision: march from the player's head toward the shoulder point and stop just before
     // the first pillar/deck intrusion (last safe sample wins) so the camera never clips through
     const hx = ax, hy = ay + PLAYER_H * 0.85, hz = az;
-    let cx = this._otsCam.x, cyy = this._otsCam.y, cz = this._otsCam.z;
+    let cx = tx, cyy = ty, cz = tz;
     const STEPS = 10;
     for (let i = 1; i <= STEPS; i++) {
       const t = i / STEPS;
-      const px = hx + (this._otsCam.x - hx) * t;
-      const py = hy + (this._otsCam.y - hy) * t;
-      const pz = hz + (this._otsCam.z - hz) * t;
+      const px = hx + (tx - hx) * t;
+      const py = hy + (ty - hy) * t;
+      const pz = hz + (tz - hz) * t;
       if (this._otsBlocked(px, py, pz)) break;
       cx = px; cyy = py; cz = pz;
     }
@@ -498,8 +507,8 @@ export class RoundsGame extends Node3D {
     if (this.viewMode === 'iso') {
       const me = this.pstate.get(this.youId ?? 0);
       this.otsYaw = me?.yaw ?? this.camAz; // start behind the player, facing their way
-      this.otsPitch = 0;
-      this._otsCam = null; // snap the camera to the shoulder on the first frame
+      this.otsPitch = OTS_DEFAULT_PITCH; // aim starts ~30° up (REQ-014 playtest #3) — a flat default drops short
+      this._otsBase = null; // snap the smoothed base onto the actor on the first frame (REQ-014 #3)
       this.viewMode = 'ots';
       hud?.classList.add('ots');
       this._requestLock();
