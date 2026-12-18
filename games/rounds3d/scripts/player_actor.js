@@ -10,9 +10,11 @@ const DEATH_HIDE_T = 1.7; // the death clip lands and reads before the body leav
 /**
  * One pre-placed player slot. Hidden until a member claims it. The authority writes the true
  * position every tick; clients render BETWEEN the last two received snapshots (interp plugin —
- * never chase a 20 Hz target with an exponential lerp, it pulses velocity on every arrival) and
- * never simulate. A slot is never spawned or despawned at runtime — rooms are bounded by the scene
- * (AGENTS.md invariant 5).
+ * never chase a 20 Hz target with an exponential lerp, it pulses velocity on every arrival).
+ * The one exception is REQ-010: the LOCAL slot on a client tab renders that client's own predicted
+ * pose (`predicted`, integrated from the client's inputs with the authority's movement step and
+ * reconciled against every snapshot) — remote slots never predict and never simulate. A slot is
+ * never spawned or despawned at runtime — rooms are bounded by the scene (AGENTS.md invariant 5).
  *
  * The body is the character the member picked (characters.js roster): the noodle by default, or
  * one of the rigged five driven by SpaceChad's clip library (rigged_avatar.js). Swaps are cosmetic
@@ -29,6 +31,9 @@ export class PlayerActor extends Node3D {
   ibuf = new InterpBuffer({ delay: INTERP_DELAY }); // client: last received snapshots — interpolated over
   target = null;       // client warm-up fallback chase while the buffer has < 2 entries
   yawTarget = null;    // client: facing angle the mesh smooths toward during warm-up
+  predicted = null;    // REQ-010: [x,y,z] the local player's predicted pose (client tab only) —
+                       // rendered instead of the interp buffer; the game reconciles it against the
+                       // authority every snapshot (snap/blend/defer). Remote slots never set this.
   mouthTarget = 0;     // 0..1 voice level the mouth follows (voice plugin drives this)
   groundY = 0;         // surface underfoot (sim floorY, -999 airborne): the avatar's air check is relative
 
@@ -119,9 +124,15 @@ export class PlayerActor extends Node3D {
     if (!this.authoritative) {
       // Render received snapshots INTERP_DELAY behind the newest pair: constant apparent motion
       // between 20 Hz arrivals instead of a chase that pulses on each one. Only known states are
-      // drawn (invariant 2); stalls hold the nearest entry, never extrapolate.
+      // drawn (invariant 2); stalls hold the nearest entry, never extrapolate. EXCEPT the local
+      // slot while REQ-010 prediction is live: that body renders the client's own guess (integrated
+      // every frame from the client's inputs — zero round trip), corrected by the game's
+      // reconciliation; facing still rides the snapshot path.
       const pose = this.ibuf.sample(performance.now() / 1000);
-      if (pose) {
+      if (this.predicted) {
+        this.position.set(this.predicted[0], this.predicted[1], this.predicted[2]);
+        if (pose) this.rotation.y = pose.yaw ?? this.rotation.y;
+      } else if (pose) {
         this.position.set(pose.x, pose.y, pose.z);
         this.rotation.y = pose.yaw ?? this.rotation.y; // the plugin lerps yaw on the shortest arc
       } else if (this.target) {
@@ -188,6 +199,8 @@ export class PlayerActor extends Node3D {
     this.position.set(x, y, z);
     if (yaw !== null) this.rotation.y = yaw;
     this.clearPose(); // a teleport invalidates every interpolated pair
+    this.predicted = null; // REQ-010: the predicted pose dies with the teleport (the game re-seeds
+    // prediction from the authoritative row; until the next predict tick the snapped position stands)
     // teleport: drop the avatar's speed estimate so the walk cycle doesn't spew a sprint frame
     if (this.avatar?.built) {
       this.avatar._prev.set(x, y, z);

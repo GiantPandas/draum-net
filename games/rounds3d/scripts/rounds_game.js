@@ -11,6 +11,7 @@ import {
   snapGround, padAt, PAD_V, PAD_CD, DECKS, PILLARS, moveBasis,
 } from './level.js';
 import { solveLaunch, samplePath } from './ballistics.js'; // REQ-013: mortar-round launch solve (pure module)
+import { stepMovement, reconcileAction, PRED_RECON_T } from './movement.js'; // REQ-010: the shared movement step + reconciliation (pure module)
 import { TrajHint, DOTS as HINT_DOTS } from './traj_hint.js'; // REQ-013: the dotted trajectory hint
 import { LEVELS, levelById } from './levels.js';
 import { CARD_POOL, computeStats } from './cards.js';
@@ -105,6 +106,12 @@ export class RoundsGame extends Node3D {
   _ray = new THREE.Raycaster();
   _ndc = new THREE.Vector2();
   _respawnSnap = false; // client: snap actors on the first snapshot after round_start
+  // REQ-010 client-side prediction (local guess only — invariant 1: the authority stays truth):
+  // pred = the predicted movement state (same shape stepMovement mutates), predRecon = the pending
+  // blend correction, _lastSend = the input prediction integrates with (set at each 60 Hz send)
+  pred = null;
+  predRecon = null;
+  _lastSend = null;
   _padAimMag = 0; // REQ-015: right-stick deflection magnitude (0..1) from the last _padAim() call
 
   locker = null;     // this tab's cosmetic locker (bucks, owned, equipped) — load in ready()
@@ -151,6 +158,9 @@ export class RoundsGame extends Node3D {
       // overlays fired while moving (the un-gated path), and the freeze tripwire (a one-shot clip
       // ever becoming the base state = the old leg-freeze bug; must stay 0). Render-only.
       anim: { base: null, overlay: null, shotMoving: 0, freeze: 0 },
+      // REQ-010 gate: client-side prediction health — steps integrated, worst reconciliation error,
+      // and the snap/blend/defer decision counts (plain diagnostics: the harness reads them).
+      pred: { steps: 0, errMax: 0, snaps: 0, blends: 0, defers: 0 },
     };
     window.__rounds3d = this.diag;
 
@@ -1099,6 +1109,9 @@ export class RoundsGame extends Node3D {
         jump = li?.jump === true;
         fire = li?.fire === true;
         block = li?.block === true; // additive input field: unknown to old clients, harmless here
+        // the last input the authority actually applied rides snapshots as `is` (REQ-010): predicted
+        // clients defer corrections while the authority is behind, so stale truth never rubber-bands.
+        if (Number.isFinite(li?.seq)) m.appliedSeq = li.seq;
       }
       // block bubble: a rising edge spends a banked charge — the BANK is the cooldown. Falling
       // below cap starts a refill timer; every blockRl seconds one fresh charge lands (until full).
@@ -1135,68 +1148,38 @@ export class RoundsGame extends Node3D {
         }
       }
 
-      // horizontal: movement + knockback, then solid-box push-out (pillars AND deck sides —
-      // BUG-007; rising players pass through, grounded/falling ones are walls). Second Wind
-      // kicks in below half HP. m.vy is last tick's: grounded 0 (push), rising >0 (pass),
-      // falling <0 (push) — the one-way side contract resolveSolids pins.
+      // horizontal + vertical integration: the shared movement step (REQ-010) — the same code the
+      // acting client predicts with, so prediction and authority evolve identically (unit-gated
+      // verbatim in tests/movement.test.mjs). Side effects stay authority-side below.
       const pstats = m.stats.p;
       const sp = SPEED * pstats.speedMul * (m.hp < m.mhp * 0.5 ? (pstats.lowHpSpeed ?? 1) : 1);
-      let nx = m.x + (move[0] * sp + m.kb[0]) * dt;
-      let nz = m.z + (move[1] * sp + m.kb[1]) * dt;
-      const decay = Math.max(0, 1 - 5 * dt);
-      m.kb[0] *= decay;
-      m.kb[1] *= decay;
-      [nx, nz] = resolveSolids(nx, nz, PLAYER_R, m.y, m.vy);
+      const px0 = m.x;
+      const pz0 = m.z;
+      const mvRes = stepMovement(m, { move, jump }, dt, {
+        sp, gravMul: pstats.gravMul ?? 1, jumpMul: pstats.jumpMul ?? 1,
+        round: this.phase === 'round', now: this.simT,
+      });
       // authority-side path length, per round: monotonic and sampling-independent — a displacement
       // snapshot can catch a wanderer near his spawn at the wrong instant (flaky gate check)
       if (this.phase === 'round') {
-        const seg = Math.hypot(nx - m.x, nz - m.z);
+        const seg = Math.hypot(m.x - px0, m.z - pz0);
         if (seg > 0) {
           m.pathMoved = (m.pathMoved ?? 0) + seg;
           this.diag.movedPath[id] = R2(m.pathMoved);
         }
       }
-      m.x = nx;
-      m.z = nz;
-
-      // vertical: gravity always; the ground is now height-aware — the island plane at y=0 or any
-      // deck top the feet can land on (one-way: jump up through, catch when falling from above)
-      const prevY = m.y;
-      m.vy += GRAV * (m.stats.p.gravMul ?? 1) * dt; // Moon Boots: lighter gravity, floatier jumps
-      m.y += m.vy * dt;
-      const g = snapGround(m.x, m.z, prevY, m.y);
-      if (g !== null) {
-        if (g > 0 && m.vy < 0 && prevY > g + 1e-3) this.diag.deckHops = (this.diag.deckHops ?? 0) + 1; // landed on a deck from above
-        m.y = g;
-        m.vy = 0;
-        m.floorY = g; // the surface we're standing on; -999 while airborne (jump/pad grounding reads this)
-      } else {
-        m.floorY = -999;
-      }
-      if (m.y < KILL_Y) {
+      if (mvRes.deckHop) this.diag.deckHops = (this.diag.deckHops ?? 0) + 1; // landed on a deck from above
+      if (mvRes.killed) {
         this._kill(id, 'fall', null);
         continue;
       }
-
-      // launch pad: a grounded player standing on one fires straight up (per-player cooldown stops
-      // the standing-bounce loop; chains pad-to-pad still work after the cooldown). Every tab hears it.
-      if (m.floorY > -900 && this.simT >= (m.padCd ?? 0)) {
-        const p = padAt(m.x, m.z, m.y);
-        if (p) {
-          m.vy = p.v ?? PAD_V;
-          m.floorY = -999;
-          m.padCd = this.simT + PAD_CD;
-          this.diag.padFires = (this.diag.padFires ?? 0) + 1;
-          this.tree.playSound('pad', { at: [m.x, m.y, m.z], volume: 0.5 });
-          this.host.broadcast({ t: 'event', kind: 'pad', x: R2(m.x), y: R2(m.y), z: R2(m.z) });
-        }
+      // launch pad: the step fired one (state already changed) — the FX/sound/broadcast are the
+      // authority's; every tab hears it, prediction gets the launch feel locally for free.
+      if (mvRes.padFired) {
+        this.diag.padFires = (this.diag.padFires ?? 0) + 1;
+        this.tree.playSound('pad', { at: [m.x, m.y, m.z], volume: 0.5 });
+        this.host.broadcast({ t: 'event', kind: 'pad', x: R2(m.x), y: R2(m.y), z: R2(m.z) });
       }
-
-      // jump on the rising edge, grounded only (any surface counts — decks included)
-      if (jump && !m.prevJump && m.floorY > -900 && this.phase === 'round') {
-        m.vy = JUMP_V * m.stats.p.jumpMul;
-      }
-      m.prevJump = jump;
 
       if (aim) {
         m.aim = aim;
@@ -1930,6 +1913,7 @@ export class RoundsGame extends Node3D {
       po: m.poisonUntil > this.simT ? 1 : 0, // additive v1 field: green rim + drips on client tabs
       am: m.ammo, rl: m.reloadUntil > 0 ? 1 : 0, // additive: magazine state for the HUD + reload click
       bc: m.blockCharges ?? 0, bl: m.blockUntil > this.simT ? 1 : 0, // additive: block charges + bubble lit
+      is: m.appliedSeq, // additive REQ-010: the last input seq the authority applied — predicted clients defer corrections while it lags their last send
     }));
   }
 
@@ -2270,6 +2254,13 @@ export class RoundsGame extends Node3D {
     const actor = this._actorFor(p.id);
     const fight = p.alive && !p.spect;
     if (!fight) {
+      // REQ-010: death/spectate ends the local prediction — the body renders the snapshot path
+      // (death clip in place, then hide) exactly as before; the next round's hard row re-seeds it.
+      if (p.id === this.youId) {
+        this.pred = null;
+        this.predRecon = null;
+        actor.predicted = null;
+      }
       // a body mid-death-clip stays until its hide timer lands (the die event armed it); everyone
       // else non-fighting leaves the stage at once
       if (!actor._hideAt) {
@@ -2311,11 +2302,16 @@ export class RoundsGame extends Node3D {
       // high-water counts only DURING a live round: lobby fills would mask a snapping regression
       if (this.phase === 'round' && this.diag.interpMax < actor.ibuf.size) this.diag.interpMax = actor.ibuf.size;
     }
+    // REQ-010: the local player's row reconciles the prediction (hard rows re-seed from truth)
+    if (p.id === this.youId) this._reconcilePred(p, jump);
     actor.visible = true;
   }
 
   _tickClient(dt) {
     if (!this.client) return;
+    // REQ-010: prediction integrates EVERY frame at render cadence (the send gate below stays at
+    // INPUT_HZ); it consumes the last resolved input, so the body never waits a round trip.
+    this._predictTick(dt);
     this.inputAcc += dt;
     if (this.inputAcc < 1 / INPUT_HZ) return;
     this.inputAcc -= 1 / INPUT_HZ;
@@ -2375,6 +2371,85 @@ export class RoundsGame extends Node3D {
       // additive OTS pitch: third-person only, so the authority fires DIRECTLY along the aim ray
       ...(this.viewMode === 'ots' && Number.isFinite(this.otsPitch) ? { aimPitch: R2(this.otsPitch) } : {}),
     });
+    // REQ-010: the resolved input prediction integrates with — the same vector that just rode the
+    // wire (R2-rounded, so prediction and authority see byte-identical input)
+    this._lastSend = { move: [R2(move[0]), R2(move[1])], jump };
+  }
+
+  // ---- REQ-010: client-side prediction ----------------------------------------------------------
+  //
+  // The acting client integrates its OWN body locally from its own inputs at render cadence, using
+  // the authority's exact movement step (stepMovement — unit-gated verbatim), and reconciles against
+  // the authority snapshot: small errors blend over ~100 ms, big ones snap, and corrections DEFER
+  // while the authority is more than PRED_DEFER_GAP inputs behind (its `is` field vs our last send —
+  // correcting against stale truth rubber-bands the body backwards). Invariant 1 stays intact: the
+  // client still never SENDS positions; this is a local guess the next snapshot corrects. Remote
+  // bodies keep interpolating exactly as before — prediction is per-tab and purely local.
+
+  /** Seed/refresh the predicted state from an authoritative row (spawn, respawn, hard snap). */
+  _seedPred(row) {
+    this.pred = {
+      x: row.x, y: row.y, z: row.z, vy: 0, kb: [0, 0],
+      floorY: Number.isFinite(row.fy) && row.fy > -900 ? row.fy : 0,
+      padCd: 0, prevJump: !!this._lastSend?.jump,
+    };
+    this.predRecon = null;
+  }
+
+  /** One prediction step + the local actor's render pose. Called every client frame. */
+  _predictTick(dt) {
+    const pred = this.pred;
+    const me = this.youId !== null ? this.pstate.get(this.youId) : null;
+    const actor = this.youId !== null ? this._actorFor(this.youId) : null;
+    // prediction lives only for a fighting local player in a live round; every other state renders
+    // the snapshot path (interp buffer) untouched
+    if (!pred || !me || !me.alive || me.spect || this.phase !== 'round' || !actor) return;
+    const pstats = me.stats?.p ?? {};
+    const sp = SPEED * (pstats.speedMul ?? 1) * (me.hp < me.mhp * 0.5 ? (pstats.lowHpSpeed ?? 1) : 1);
+    // blend correction from the latest reconciled row, consumed over ~PRED_RECON_T seconds
+    if (this.predRecon) {
+      const r = this.predRecon;
+      const k = Math.min(1, dt / PRED_RECON_T);
+      pred.x += r.dx * k;
+      pred.y += r.dy * k;
+      pred.z += r.dz * k;
+      r.dx *= 1 - k;
+      r.dy *= 1 - k;
+      r.dz *= 1 - k;
+      if (Math.hypot(r.dx, r.dy, r.dz) < 0.01) this.predRecon = null;
+    }
+    stepMovement(pred, this._lastSend ?? { move: [0, 0], jump: false }, dt, {
+      sp, gravMul: pstats.gravMul ?? 1, jumpMul: pstats.jumpMul ?? 1,
+      round: true, now: this.simT,
+    });
+    this.diag.pred.steps += 1;
+    actor.predicted = [pred.x, pred.y, pred.z];
+  }
+
+  /** Reconcile one authoritative row of the predicted player (called from _applySnapPlayer). */
+  _reconcilePred(row, hard) {
+    const pd = this.diag.pred;
+    if (hard || !this.pred) {
+      this._seedPred(row);
+      pd.snaps += 1;
+      return;
+    }
+    const errXZ = Math.hypot(this.pred.x - row.x, this.pred.z - row.z);
+    const errY = Math.abs(this.pred.y - row.y);
+    if (errXZ > pd.errMax) pd.errMax = R2(errXZ);
+    // the authority's truth is only as fresh as the last input it applied (`is`); our prediction has
+    // already consumed everything up to inSeq — correcting across a big gap pulls us backwards
+    const gap = this.inSeq - (Number.isFinite(row.is) ? row.is : this.inSeq);
+    const action = reconcileAction({ errXZ, errY, gap, snapped: false });
+    if (action === 'snap') {
+      this._seedPred(row);
+      pd.snaps += 1;
+    } else if (action === 'blend') {
+      this.predRecon = { dx: row.x - this.pred.x, dy: row.y - this.pred.y, dz: row.z - this.pred.z };
+      pd.blends += 1;
+    } else {
+      pd.defers += 1;
+    }
   }
 
   /** Bot steering + aim for tests and solo practice (?auto=fight): it sends the same inputs keys do. */

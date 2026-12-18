@@ -91,6 +91,7 @@ const readDiag = () => {
     viewMode: d.viewMode ?? 'iso', otsLocked: d.otsLocked ?? false, // REQ-014: camera mode + pointer-lock state
     movedFrom: d.movedFrom, positions: d.positions ?? null, spect: d.spect, talkers: d.talkers, cos: d.cos, bucks: d.bucks,
     warpMax: d.warpMax, interpMax: d.interpMax ?? 0, roundStartResets: d.roundStartResets ?? 0, movedPath: d.movedPath ?? {},
+    pred: d.pred ?? null, // REQ-010: client prediction health (steps/errMax/snap-blend-defer counts)
     sandbox: d.sandbox === true, dummies: d.dummies ?? 0,
     rigsBuilt: d.rigsBuilt, rigsFailed: d.rigsFailed, rigsLastError: d.rigsLastError, errors: d.errors,
   };
@@ -558,6 +559,14 @@ try {
     // client actors render interpolated between received snapshots (interp plugin — the anti-jitter
     // path): the high-water counts ONLY during a live round, so lobby-time fills can't mask snapping again
     [`client interpolation active during a live round (interpMax=${b.interpMax})`, (b.interpMax ?? 0) >= 2],
+    // REQ-010 client-side prediction (Bob's tab): his body integrates locally every frame from his
+    // own inputs with the authority's verbatim movement step, reconciled against every snapshot.
+    // The counters prove the mechanism is live and bounded — steps ran, the worst error stayed in
+    // correctable range (unpredicted knockback is the biggest legitimate source), and the
+    // snap/blend/defer loop actually decided. Step fidelity itself is unit-gated verbatim.
+    [`client prediction live + bounded (steps=${b.pred?.steps}, errMax=${b.pred?.errMax}, snap/blend/defer=${b.pred?.snaps}/${b.pred?.blends}/${b.pred?.defers})`,
+      (b.pred?.steps ?? 0) > 0 && (b.pred?.errMax ?? 99) < 3
+      && (b.pred?.snaps ?? 0) + (b.pred?.blends ?? 0) + (b.pred?.defers ?? 0) > 0],
     // test range: solo sandbox with dummy targets + instant card grants
     [`test range boots into a fight with dummies (${s.dummies} on ${s.memberCount} members)`, s.sandbox === true && s.dummies >= 4 && s.memberCount >= 5 && s.phase === 'round'],
     [`sandbox card grants apply instantly (${JSON.stringify(s.builds)})`, Object.values(s.builds ?? {}).some((x) => (x?.length ?? 0) > 0)],
