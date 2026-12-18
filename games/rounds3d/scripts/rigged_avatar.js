@@ -38,7 +38,7 @@ import { loadSafe } from 'skap/runtime';
 import { charById } from './characters.js';
 import { PLAYER_H } from './level.js';
 import { isRootPositionTrack, flattenToFirstKey, jogTimeScale } from './clip_normalize.js';
-import { OverlayChannel, resolveBaseState, upperBodyTrackList, OVERLAY_FADE } from './anim_layers.js';
+import { OverlayChannel, resolveBaseState, upperBodyTrackList, OVERLAY_FADE } from '../vendor/features/anim-layers/index.js';
 
 const POISON_GREEN = new THREE.Color('#2ee06a');
 const FADE = 0.18; // base-state crossfades: stance swaps read as transitions, not cuts

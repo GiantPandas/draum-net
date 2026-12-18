@@ -1,4 +1,6 @@
-// Animation layering for rigged avatars (REQ-011, in-game pass — the lift path is REQ-012).
+// Animation layering for rigged avatars — the base/overlay channel split, lifted from rounds3d
+// (REQ-012; the proven in-game pass was REQ-011 `8afd8e4`). Pure math, no three import: the unit
+// lane gates it browser-free (tests/anim-layers.test.mjs), the same discipline as clip_normalize.
 //
 // The old rigged_avatar state machine was one channel: a one-shot (shoot/reload/hit) replaced
 // `_state` and `_holdUntil` blocked the base resolver, so any one-shot that interrupted
@@ -22,8 +24,8 @@
 // envelope peaks at w = a/(1−a) (OVERLAY_PEAK_WEIGHT ≈ 5.67 at a = 0.85: the one-shot reads as
 // the pose with a whisper of locomotion underneath — a full cut-out looks stiff, 50/50 weak).
 //
-// Deliberately pure (no three import) so the unit lane can gate it — the clip_normalize.js
-// discipline; rigged_avatar.js is the browser adapter.
+// Not an attach function (like coords/sounds/interp): this is a pure capability library the game's
+// rig adapter wires into its mixer — games import only what they use.
 
 /** Bones whose tracks must not ride the overlay channel: everything at or below the waist.
  *  Track names are `<bone>.<property>` (verified against spacechad.clips.js); bone names in this

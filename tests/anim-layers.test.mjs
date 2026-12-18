@@ -16,7 +16,7 @@ import { dirname, join } from 'node:path';
 import {
   isLowerBodyTrack, upperBodyTrackList, overlayWeight, blendWeight,
   OVERLAY_BLEND, OVERLAY_PEAK_WEIGHT, OVERLAY_FADE, OverlayChannel, resolveBaseState,
-} from '../games/rounds3d/scripts/anim_layers.js';
+} from '../packages/features/anim-layers/index.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const src = readFileSync(join(here, '../games/rounds3d/assets/spacechad.clips.js'), 'utf8');
