@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { computeStats, CARD_POOL } from '../games/rounds3d/scripts/cards.js';
-import { angleDelta, WEAPON, HP, PLAYER_R, GUN_Y, BULLET_GRAV, padAimDistance, PAD_AIM_MIN, PAD_AIM_MAX } from '../games/rounds3d/scripts/level.js';
+import { angleDelta, WEAPON, HP, PLAYER_R, GUN_Y, BULLET_GRAV, padAimDistance, PAD_AIM_MIN, PAD_AIM_MAX, moveBasis } from '../games/rounds3d/scripts/level.js';
 import { solveLaunch } from '../games/rounds3d/scripts/ballistics.js';
 import { LEVELS } from '../games/rounds3d/scripts/levels.js';
 
@@ -488,4 +488,33 @@ test('REQ-015: padAimDistance maps stick magnitude onto [PAD_AIM_MIN, PAD_AIM_MA
   }
   // the old fixed 8u must remain reachable mid-deflection (the change widens range, not replaces feel)
   assert.ok(PAD_AIM_MIN < 8 && 8 < PAD_AIM_MAX, 'the old fixed 8u range must stay reachable mid-deflection');
+});
+
+// REQ-014 follow-up (author playtest: "left is right, back is forward in third person"): OTS
+// movement rides otsYaw + PI — the OTS rig looks along +[sin,cos] while iso looks along -[sin,cos].
+// This gate pins screen-up W onto the OTS camera's FORWARD (not its negation), so "back is
+// forward" can never regress.
+test('REQ-014: moveBasis maps W onto the OTS camera forward (otsYaw + PI basis)', () => {
+  for (const yaw of [0, 0.7, -2.1, Math.PI]) {
+    const az = yaw + Math.PI; // the basis _screenToWorld passes in OTS
+    const W = moveBasis(0, 1, az);  // screen-up = forward
+    const S = moveBasis(0, -1, az); // screen-down = back
+    const fx = Math.sin(yaw), fz = Math.cos(yaw); // the OTS camera's forward
+    assert.ok(Math.abs(W[0] - fx) < 1e-9 && Math.abs(W[1] - fz) < 1e-9,
+      `W must move along the camera forward [${fx.toFixed(3)}, ${fz.toFixed(3)}] at yaw=${yaw}, got [${W[0].toFixed(3)}, ${W[1].toFixed(3)}]`);
+    assert.ok(Math.abs(S[0] + fx) < 1e-9 && Math.abs(S[1] + fz) < 1e-9, `S must move back at yaw=${yaw}`);
+    // the regression itself: W must NOT be the negated forward ("back is forward")
+    assert.ok(!(Math.abs(W[0] + fx) < 1e-9 && Math.abs(W[1] + fz) < 1e-9), `W must not be backward at yaw=${yaw}`);
+  }
+});
+
+// Sanity: iso (camAz verbatim) and OTS (otsYaw + PI) look along OPPOSITE horizontals — the sign
+// flip that forces the +PI offset. If someone "simplifies" the OTS basis to bare otsYaw, this and
+// the in-game controls invert together.
+test('REQ-014: iso (camAz verbatim) and OTS (otsYaw + PI) look along opposite horizontals', () => {
+  const yaw = 0.9;
+  const isoW = moveBasis(0, 1, yaw);           // iso passes camAz verbatim
+  const otsW = moveBasis(0, 1, yaw + Math.PI); // OTS passes otsYaw + PI
+  assert.ok(Math.abs(isoW[0] + Math.sin(yaw)) < 1e-9 && Math.abs(isoW[1] + Math.cos(yaw)) < 1e-9, 'iso W = -[sin,cos]');
+  assert.ok(Math.abs(otsW[0] - Math.sin(yaw)) < 1e-9 && Math.abs(otsW[1] - Math.cos(yaw)) < 1e-9, 'OTS W = +[sin,cos]');
 });

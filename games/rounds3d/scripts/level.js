@@ -261,3 +261,16 @@ export function padAimDistance(mag) {
   const m = Math.max(0, Math.min(1, Number.isFinite(mag) ? mag : 0));
   return PAD_AIM_MIN + (PAD_AIM_MAX - PAD_AIM_MIN) * m;
 }
+
+/**
+ * REQ-014: screen-space move (sx right, sy up-screen) rotated into world [x, z] by a camera
+ * azimuth. `az` is an azimuth whose NEGATIVE [sin, cos] points where the camera LOOKS. The iso rig
+ * looks along -[sin(camAz), cos(camAz)], so it passes camAz verbatim. The over-the-shoulder rig
+ * looks along +[sin(otsYaw), cos(otsYaw)] — the OPPOSITE sign — so it passes otsYaw + PI. Pass the
+ * wrong azimuth and the controls run backwards ("back is forward"). Pure — unit-gated.
+ */
+export function moveBasis(sx, sy, az) {
+  const c = Math.cos(az);
+  const s = Math.sin(az);
+  return [sx * c - sy * s, -sx * s - sy * c];
+}

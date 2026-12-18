@@ -8,7 +8,7 @@ import {
   ROUND_TIME, WINS_NEEDED, OFFERS_DEFAULT, INTRO_TIME, END_TIME, DRAFT_TIME, MATCH_RESET, SUDDEN_DPS, SOLO_WAIT,
   POISON_DPS, POISON_TIME, EXPLODE_R, BLOCK,
   SNAP_HZ, INPUT_HZ, MAX_BULLETS, CAM_DIST, CAM_HEIGHT, CAM_SPEED, SPAWNS, slotColor, onIsland, resolveSolids, pillarNormal, setActiveLevel, padAimDistance,
-  snapGround, padAt, PAD_V, PAD_CD, DECKS, PILLARS,
+  snapGround, padAt, PAD_V, PAD_CD, DECKS, PILLARS, moveBasis,
 } from './level.js';
 import { solveLaunch, samplePath } from './ballistics.js'; // REQ-013: mortar-round launch solve (pure module)
 import { TrajHint, DOTS as HINT_DOTS } from './traj_hint.js'; // REQ-013: the dotted trajectory hint
@@ -471,11 +471,13 @@ export class RoundsGame extends Node3D {
     try { this.canvas?.requestPointerLock?.(); } catch { /* browser refused — the hint guides a click */ }
   }
 
-  /** Screen-space move (x right, y up-screen) rotated into world space by my camera azimuth. */
+  /** Screen-space move (x right, y up-screen) rotated into world space by my camera azimuth.
+   *  REQ-014: the OTS rig looks along the OPPOSITE-sign azimuth to iso — it rides otsYaw + PI so
+   *  screen-up W maps to the OTS camera's forward (the old camAz basis ran the controls backwards
+   *  in third person); iso passes camAz verbatim. */
   _screenToWorld(sx, sy) {
-    const c = Math.cos(this.camAz);
-    const s = Math.sin(this.camAz);
-    return [sx * c - sy * s, -sx * s - sy * c];
+    const az = this.viewMode === 'ots' ? this.otsYaw + Math.PI : this.camAz;
+    return moveBasis(sx, sy, az);
   }
 
   /** Draw every live block bubble. The shell is the visibility layer the split-second window always
@@ -549,10 +551,42 @@ export class RoundsGame extends Node3D {
     if (!this.canvas || !this.tree.camera || !me) return last;
     const r = this.canvas.getBoundingClientRect();
     if (r.width < 1 || r.height < 1) return last;
-    // REQ-014: in OTS the crosshair is pinned to screen centre — the aim ray goes through NDC(0,0)
-    // (where the camera looks) instead of the (hidden) cursor.
-    if (this.viewMode === 'ots') this._ndc.set(0, 0);
-    else this._ndc.set(((this.ptr.x - r.left) / r.width) * 2 - 1, -(((this.ptr.y - r.top) / r.height) * 2 - 1));
+    // REQ-014: OTS aim is Fortnite-style. The 2D direction is the camera's FORWARD horizontal — so
+    // the character's yaw (authority: atan2(aim)) always tracks otsYaw regardless of pitch or what
+    // the ray hits (the old ray-hit aim FROZE at the horizon: "sometimes the character doesn't
+    // rotate"). The 3D aim point is where the centre ray lands: a ground/deck hit when the ray
+    // reaches one, else a far point along the ray so shooting at the sky lobs the round toward the
+    // crosshair instead of freezing the last aim.
+    if (this.viewMode === 'ots') {
+      this._ndc.set(0, 0);
+      this._ray.setFromCamera(this._ndc, this.tree.camera);
+      const o = this._ray.ray.origin;
+      const d = this._ray.ray.direction;
+      let deckT = Infinity;
+      let deckY = 0;
+      if (d.y < -0.02) { // the ray reaches the aim plane below the camera
+        const t = (AIM_PLANE_Y - o.y) / d.y;
+        if (Number.isFinite(t) && t >= 0) {
+          for (const dk of DECKS) {
+            const td = (dk.h - o.y) / d.y;
+            if (!Number.isFinite(td) || td < 0 || td >= deckT || td > t) continue;
+            const px = o.x + d.x * td;
+            const pz = o.z + d.z * td;
+            if (Math.abs(px - dk.x) <= dk.hw && Math.abs(pz - dk.z) <= dk.hd) { deckT = td; deckY = dk.h; }
+          }
+          this._aimP = (deckT < t)
+            ? [o.x + d.x * deckT, deckY, o.z + d.z * deckT]
+            : [o.x + d.x * t, AIM_PLANE_Y, o.z + d.z * t];
+        }
+      }
+      if (!this._aimP) {
+        // above the horizon: a far point along the ray (the shot lobs toward the crosshair)
+        this._aimP = [o.x + d.x * 40, Math.max(o.y + d.y * 40, AIM_PLANE_Y + 0.5), o.z + d.z * 40];
+      }
+      return [Math.sin(this.otsYaw), Math.cos(this.otsYaw)];
+    }
+    // iso: cursor aim — the ray goes through the pointer
+    this._ndc.set(((this.ptr.x - r.left) / r.width) * 2 - 1, -(((this.ptr.y - r.top) / r.height) * 2 - 1));
     this._ray.setFromCamera(this._ndc, this.tree.camera);
     const o = this._ray.ray.origin;
     const d = this._ray.ray.direction;
