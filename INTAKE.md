@@ -594,7 +594,9 @@ red gate; `declined` entries are answers, not silences — the filing session re
   look, crosshair + camera-center aim ray, camera pull-in), `game.js` (KeyC + pad bindings),
   `ui.html` (crosshair element), e2e assertions (toggle flag, crosshair renders, camera-center aim
   resolves, an over-the-shoulder shot lands on its crosshair target) + a probe screenshot.
-- STATUS: open
+- STATUS: landed — `9eebdc0` (over-the-shoulder camera rig + pointer-lock mouse-look + static centre
+  crosshair replacing the cursor reticle + pillar/deck camera pull-in; right-stick steering on pad.
+  Isometric stays the DEFAULT; zero wire change, bots/pads untouched. E2e gate 55/55.)
 
 ### REQ-015 | Pad aim distance — right-stick magnitude controls range (mortar arcs exposed a fixed 8u)
 - date: 2026-12-17
@@ -622,6 +624,20 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-17 — **REQ-014 over-the-shoulder view toggle landed `9eebdc0` (Hermes game session, RaverRounds3D clone).**
+  Author approved the design in-thread ("Those sound good" + "Don't forget a controller binding"). C /
+  pad Y now flips the isometric rig for an over-the-shoulder camera: pointer-lock mouse-look (X yaw,
+  Y clamped pitch), a static centre crosshair replacing the hidden cursor reticle, smooth follow with
+  pillar/deck pull-in, and right-stick steering on pad. Aim rides the centre ray (NDC 0,0) through the
+  existing `_aimDir`/deck-hover machinery into the same additive aimP field — zero wire change
+  (invariant 5); isometric stays the DEFAULT, bots/pads untouched. New e2e gate for the toggle
+  (viewMode flips, crosshair replaces reticle, camera drops to the shoulder rig); 55/55. Also
+  hardened the fight-leg arena-rotation gate: rotation is pinned via a URL param (which beats the
+  saved cfg), so a stale browser-profile cfg with rotation unchecked in an earlier manual session can
+  no longer silently disable it — that stale state was failing the rotation check through no fault of
+  the game. Probe screenshots confirm the rig (character from behind, centred crosshair, no clipping).
+  Unit 136/136, check clean, e2e:rounds 55/55.
 
 - 2026-12-17 — **Playtest fix batch + REQ-015 landed (Hermes game session, RaverRounds3D clone).**
   Author playtested a remote 2-player match (friend hosting from another city) and filed three items.
