@@ -347,6 +347,34 @@ try {
   // no bot-death flake, and the reseat could otherwise push the stale cursor point out of range.
   const hintPitch = await pad.page.evaluate(() => window.__rounds3d?.hintDots ?? 0);
   await pad.page.evaluate(([x, z]) => window.__testPlace(x, z, 0), ringLv.spawns[0]); // reseat for the gamepad leg's rim math
+  // REQ-013 playtest regression (author, 2026-12-17): explosive rounds must detonate on GROUND
+  // impact — they used to chip silently on the island floor while pillars and players always
+  // exploded. Quiet range (shooter still off), player seated at spawns[0]: grant Explosive through
+  // its data-card handle, fire at a pillar-clear ground point 4u inward, and the arc MUST land and
+  // boom there. The clearance guard fails loudly on level-data drift instead of proving the wrong
+  // surface exploded.
+  await pad.page.evaluate(() => document.querySelector('#scards [data-card="explosive"]')?.click());
+  const sp0 = ringLv.spawns[0];
+  const d0 = Math.hypot(sp0[0], sp0[1]);
+  const bk = (d0 - 4) / d0; // 4u inward from the spawn, toward the island centre
+  const apBoom = [sp0[0] * bk, 0.05, sp0[1] * bk];
+  for (let s = 0.25; s < 4; s += 0.25) {
+    const sx = sp0[0] + ((apBoom[0] - sp0[0]) * s) / 4;
+    const sz = sp0[1] + ((apBoom[2] - sp0[1]) * s) / 4;
+    for (const q of ringLv.pillars) {
+      if (Math.abs(sx - q.x) <= q.hw + 0.3 && Math.abs(sz - q.z) <= q.hd + 0.3) {
+        throw new Error('ground-boom aim point is pillar-blocked — re-derive it (ringLv data changed?)');
+      }
+    }
+  }
+  const apPx = await pad.page.evaluate(([x, z]) => window.__screenOf(x, 0.05, z), [apBoom[0], apBoom[2]]);
+  await pad.page.mouse.move(apPx[0], apPx[1]);
+  await pad.page.waitForTimeout(120); // let the cursor ray resolve the aim point first
+  await pad.page.mouse.down();
+  await pad.page.waitForTimeout(80);
+  await pad.page.mouse.up();
+  await pad.page.waitForFunction(() => (window.__rounds3d?.boomsGround ?? 0) >= 1, { timeout: 8000 });
+  const boomGround = await pad.page.evaluate(() => window.__rounds3d?.boomsGround ?? 0);
   await pad.page.evaluate(() => { // shooter defaults OFF now (author call) — the parry proof opts in
     const el = document.getElementById('sShooter');
     if (el) { el.checked = true; el.dispatchEvent(new Event('change')); }
@@ -458,6 +486,8 @@ try {
     [`mortar arcs visibly rise (arcRise=${(a.arcRise ?? 0).toFixed(2)}u)`, a.arcRise > 0.2],
     // REQ-013: the trajectory hint renders on the aiming tab (read right after the pitch leg's hit)
     [`trajectory hint dots render while aiming (hintDots=${hintPitch})`, hintPitch > 0],
+    // REQ-013 playtest fix: explosive rounds detonate on ground impact (author caught the silent chip)
+    [`explosive rounds detonate on ground impact (boomsGround=${boomGround})`, boomGround >= 1],
     [`card picks applied to builds (${JSON.stringify(a.builds)})`, Object.values(a.builds).some((x) => x.length > 0)],
     [`loop closed: round ${closed.roundN} is running after the draft`, closed.phase === 'round' && closed.roundN >= 2],
     [`third peer got a welcome baseline (${c.seesBaseline} players before him)`, c.seesBaseline >= 2],

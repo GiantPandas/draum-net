@@ -121,6 +121,8 @@ export class RoundsGame extends Node3D {
       arcShots: 0, arcRise: 0, // REQ-013 gate hooks: ballistic rounds fired + the highest arc rise
       // above a muzzle (authority-only facts; e2e asserts both after a fight leg)
       hintDots: 0, // REQ-013 gate hook: trajectory-hint dots currently rendered on THIS tab (e2e)
+      boomsGround: 0, // gate hook: explosive rounds that detonated on a GROUND surface (deck/floor)
+      // — the author playtest caught them chipping silently there while pillars/players exploded
       spect: null, pickAckOk: 0, pickAckNo: 0, rigsBuilt: 0, rigsFailed: 0, rigsLastError: null, talkers: {}, cos: {}, chars: {}, bucks: 0, warpMax: 0, interpMax: 0, roundStartResets: 0, movedPath: {}, sandbox: false, dummies: 0, errors: this.errors,
       // REQ-007/008 gates: the draft timer actually started at the configured time (authority),
       // the mirrored draft time (every tab) and the countdown ticks/GO flashes (every tab)
@@ -1257,12 +1259,16 @@ export class RoundsGame extends Node3D {
         if ((b.vy ?? 0) < 0) {
           for (const dk of DECKS) {
             if (py >= dk.h && b.y <= dk.h && Math.abs(b.x - dk.x) <= dk.hw + b.r && Math.abs(b.z - dk.z) <= dk.hd + b.r) {
+              // author playtest 2026-12-17: explosive rounds detonate on ANY surface — deck tops
+              // used to only chip (pillars and players always exploded; the ground never did)
+              if (b.ex) { this._explode(b); this.diag.boomsGround += 1; }
               this._bulletChips(b, true);
               b.dead = true;
               break;
             }
           }
           if (!b.dead && onIsland(b.x, b.z) && py >= 0 && b.y <= 0) {
+            if (b.ex) { this._explode(b); this.diag.boomsGround += 1; } // island/satellite floor — same rule
             this._bulletChips(b, true);
             b.dead = true;
           }
