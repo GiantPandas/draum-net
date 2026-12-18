@@ -407,10 +407,20 @@ red gate; `declined` entries are answers, not silences — the filing session re
   if the author wants block/jump drop-proof on slow hosts: authority-side edge latch ("any
   block/jump=true since the last processed tick counts as a rising edge") — a semantics change, so it
   gets its own gate, not a piggyback on prediction.
-- STATUS: triaged 2026-12-17 — accepted; this is the structural fix and the biggest item on the
-  board. Queued AFTER the animation pass (REQ-011/012) so the author gets the feel fixes first;
-  the design sketch, the input-fold caveat and the edge-latch follow-up in the note above are the
-  working scope. No wire bump for the additive `is` field (invariant 6).
+- STATUS: landed `489cdfa` — the structural fix, per the design sketch above. `movement.js`
+  extracts the authority's integration verbatim (`stepMovement` — unit-gated against a copy of the
+  pre-extraction code over 360 randomized steps, identical state every step); the acting client
+  integrates its own body every frame from its own inputs and renders the predicted pose;
+  reconciliation per snapshot: blend small errors over ~100 ms, snap > 1.5 u, and DEFER while the
+  authority's applied-input seq lags — the new additive `is` snapshot field (last applied input
+  seq; no wire bump, invariant 6) is what makes the defer possible. Remote bodies interpolate
+  untouched; invariant 1 intact (the client still never sends positions). Sketch item (4) —
+  own-shot bullets rendering locally at fire time — is deliberately NOT in this commit (the
+  scope line covers movement; local bullets need a dedupe story against the authority's shot
+  event); it stays a candidate follow-up. The edge-latch follow-up also stays separate per the
+  note above. Gates: unit 147/147, check clean, e2e:rounds 56/56 — prediction live on the client
+  tab (steps=726, errMax=1.99 from unpredicted knockback, snap/blend/defer 4/877/2:
+  blend-dominant, the staleness guard fired twice).
 
 ### BUG-008 | Rigged avatars stay frozen in their death pose at round start on client tabs — "spawns in a death pose and slides around"
 - date: 2026-12-17
@@ -651,6 +661,22 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-18 — **REQ-010 landed `489cdfa` — client-side prediction, the board's biggest item
+  (Hermes draum-net session).** The author's ask ("YOUR body renders instantly, corrected by the
+  authority") is in: the acting client integrates its own movement from its own inputs at render
+  cadence using the authority's exact step (extracted verbatim into `movement.js`, unit-gated
+  against a copy of the pre-extraction code — 360 randomized steps, identical state every step),
+  and reconciles per snapshot: small errors blend over ~100 ms, big ones snap, corrections defer
+  while the authority is behind (new additive `is` snapshot field = last applied input seq; no
+  wire bump). The e2e's client tab ran 726 predicted steps, worst error 1.99 u (unpredicted
+  knockback — the biggest legitimate source), blend-dominant decisions (4 snaps / 877 blends /
+  2 defers — the staleness guard fired). The authority and remote bodies are untouched
+  behavior-wise: all 55 prior checks green. Unit 147/147, check clean, e2e 56/56. Deliberately
+  deferred: sketch item (4), own-shot bullets rendering locally at fire time (needs a dedupe
+  story against the authority's shot event — candidate follow-up). The board's open queue is now
+  just REQ-001's consumer adoption (coords into rounds3d, games/* lane) plus the unfiled
+  "can't walk after alt-tab" report the game session is root-causing.
 
 - 2026-12-18 — **maintenance pass: REQ-012 lifted, REQ-001 board status repaired (Hermes draum-net
   session).** The anim-layers plugin landed `1159f74`: the proven REQ-011 channel split moved
