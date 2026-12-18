@@ -7,7 +7,7 @@ import {
   SPEED, GRAV, BULLET_GRAV, JUMP_V, PLAYER_R, PLAYER_H, GUN_Y, AIM_PLANE_Y, KILL_Y, HP, WEAPON,
   ROUND_TIME, WINS_NEEDED, OFFERS_DEFAULT, INTRO_TIME, END_TIME, DRAFT_TIME, MATCH_RESET, SUDDEN_DPS, SOLO_WAIT,
   POISON_DPS, POISON_TIME, EXPLODE_R, BLOCK,
-  SNAP_HZ, INPUT_HZ, MAX_BULLETS, CAM_DIST, CAM_HEIGHT, CAM_SPEED, SPAWNS, slotColor, onIsland, resolveSolids, pillarNormal, setActiveLevel,
+  SNAP_HZ, INPUT_HZ, MAX_BULLETS, CAM_DIST, CAM_HEIGHT, CAM_SPEED, SPAWNS, slotColor, onIsland, resolveSolids, pillarNormal, setActiveLevel, padAimDistance,
   snapGround, padAt, PAD_V, PAD_CD, DECKS,
 } from './level.js';
 import { solveLaunch, samplePath } from './ballistics.js'; // REQ-013: mortar-round launch solve (pure module)
@@ -87,6 +87,7 @@ export class RoundsGame extends Node3D {
   _ray = new THREE.Raycaster();
   _ndc = new THREE.Vector2();
   _respawnSnap = false; // client: snap actors on the first snapshot after round_start
+  _padAimMag = 0; // REQ-015: right-stick deflection magnitude (0..1) from the last _padAim() call
 
   locker = null;     // this tab's cosmetic locker (bucks, owned, equipped) — load in ready()
   cosSeq = 0;        // request ids for {t:'cos'} action requests (dedup by rid, invariant 4)
@@ -398,11 +399,16 @@ export class RoundsGame extends Node3D {
 
   /** Right-stick aim when the stick is off deadzone, else null: absolute twin-stick mapping — the
    *  stick vector rides the same camera basis as movement (up = up-screen), so what you see is
-   *  where you shoot even after orbiting. Aim is angle-only; analog magnitude is discarded. */
+   *  where you shoot even after orbiting. The analog magnitude (0..1) is kept in `this._padAimMag`
+   *  so the synthesized aim point's DISTANCE scales with the deflection (REQ-015); direction is unit. */
   _padAim() {
     const v = Input.getVector('aimleft', 'aimright', 'aimup', 'aimdown');
-    if (v.x === 0 && v.y === 0) return null; // stick centred: cursor aim rules
+    if (v.x === 0 && v.y === 0) { this._padAimMag = 0; return null; } // stick centred: cursor aim rules
     // getVector's y is positive DOWN (stick down); _screenToWorld wants positive UP-screen
+    // REQ-015: keep the analog magnitude (how far the stick is deflected, 0..1) so the aim point the
+    // stick synthesizes scales its distance — light push aims close, full push aims far. Direction is
+    // unchanged (same camera basis); only the synthesized RANGE rides the magnitude now.
+    this._padAimMag = Math.min(1, Math.hypot(v.x, v.y));
     return norm2(this._screenToWorld(v.x, -v.y));
   }
 
@@ -835,10 +841,14 @@ export class RoundsGame extends Node3D {
         } else {
           const v = Input.getVector('left', 'right', 'back', 'forward');
           move = this._screenToWorld(v.x, v.y);
-          aim = this._padAim() ?? this._aimDir(m); // right stick takes over when deflected
-          // cursor carries its own 3D point; a stick's 2D vector synthesizes one 8u ahead at chest
-          // height — from a deck that pitches the shot down instead of sailing flat over everyone
-          aimPt = this._aimP ?? (aim ? [m.x + aim[0] * 8, AIM_PLANE_Y, m.z + aim[1] * 8] : null);
+          const padAim = this._padAim(); // deflected: returns the direction, sets this._padAimMag
+          aim = padAim ?? this._aimDir(m); // right stick takes over when deflected
+          // cursor carries its own 3D point; a stick's 2D vector synthesizes one ahead at chest
+          // height — from a deck that pitches the shot down instead of sailing flat over everyone.
+          // REQ-015: the synthesized distance rides how far the stick is pushed (light = close,
+          // full = far) instead of a fixed 8u — pad players can now aim near AND far under the arcs.
+          const padDist = padAim ? padAimDistance(this._padAimMag) : 8;
+          aimPt = this._aimP ?? (aim ? [m.x + aim[0] * padDist, AIM_PLANE_Y, m.z + aim[1] * padDist] : null);
           jump = Input.isActionPressed('jump');
           fire = Input.isActionPressed('fire');
           block = Input.isActionPressed('block');
@@ -2095,9 +2105,12 @@ export class RoundsGame extends Node3D {
         const v = Input.getVector('left', 'right', 'back', 'forward');
         move = this._screenToWorld(v.x, v.y);
         this._aimP = null; // refilled by every valid cursor ray
-        aim = this._padAim() ?? (this._aimDir(me) ?? aim); // right stick takes over when deflected
-        // same synthesis as the authority side: stick aim gets a chest-height point 8u ahead
-        aimP = this._aimP ?? (aim ? [me.x + aim[0] * 8, AIM_PLANE_Y, me.z + aim[1] * 8] : null);
+        const padAim = this._padAim(); // deflected: returns the direction, sets this._padAimMag
+        aim = padAim ?? (this._aimDir(me) ?? aim); // right stick takes over when deflected
+        // same synthesis as the authority side: stick aim gets a chest-height point ahead, its
+        // distance riding the stick's magnitude (REQ-015) instead of a fixed 8u
+        const padDist = padAim ? padAimDistance(this._padAimMag) : 8;
+        aimP = this._aimP ?? (aim ? [me.x + aim[0] * padDist, AIM_PLANE_Y, me.z + aim[1] * padDist] : null);
         jump = Input.isActionPressed('jump');
         fire = Input.isActionPressed('fire');
         block = Input.isActionPressed('block');

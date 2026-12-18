@@ -16,6 +16,11 @@ export const PLAYER_R = 0.4;   // player collision radius
 export const PLAYER_H = 1.6;   // player capsule height (feet to head)
 export const GUN_Y = 1.05;     // muzzle height above a player's feet
 export const AIM_PLANE_Y = 1.0; // the plane the cursor raycasts onto for aiming
+// REQ-015: pad aim distance — the right stick's analog magnitude maps onto this range (light push =
+// PAD_AIM_MIN close, full push = PAD_AIM_MAX far) so a controller player can aim near AND far under
+// the mortar arcs instead of being locked to one fixed range. Tuning knobs; playtest decides the feel.
+export const PAD_AIM_MIN = 4;
+export const PAD_AIM_MAX = 20;
 export const KILL_Y = -9;      // below this: ring-out death
 
 export const HP = 100;         // base health per round (bigger pool = cards scale in visible ways)
@@ -244,4 +249,15 @@ export function pillarNormal(x, z, r, y = 0) {
 /** Shortest signed angle from a to b, wrapped into [-π, π] — homing steering needs it every substep. */
 export function angleDelta(a, b) {
   return ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+}
+
+/**
+ * REQ-015: the aim distance a right-stick deflection maps to. `mag` is the stick's analog push
+ * (0..1, past deadzone): a light push aims at PAD_AIM_MIN, a full push at PAD_AIM_MAX, linear
+ * between. Pure + clamped so the two synthesis sites (authority id-0 + client) share one truth and
+ * it is unit-gated without a gamepad. Out-of-range mags clamp to the endpoints.
+ */
+export function padAimDistance(mag) {
+  const m = Math.max(0, Math.min(1, Number.isFinite(mag) ? mag : 0));
+  return PAD_AIM_MIN + (PAD_AIM_MAX - PAD_AIM_MIN) * m;
 }

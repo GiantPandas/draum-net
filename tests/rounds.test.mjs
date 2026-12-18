@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { computeStats, CARD_POOL } from '../games/rounds3d/scripts/cards.js';
-import { angleDelta, WEAPON, HP, PLAYER_R, GUN_Y, BULLET_GRAV } from '../games/rounds3d/scripts/level.js';
+import { angleDelta, WEAPON, HP, PLAYER_R, GUN_Y, BULLET_GRAV, padAimDistance, PAD_AIM_MIN, PAD_AIM_MAX } from '../games/rounds3d/scripts/level.js';
 import { solveLaunch } from '../games/rounds3d/scripts/ballistics.js';
 import { LEVELS } from '../games/rounds3d/scripts/levels.js';
 
@@ -466,4 +466,26 @@ test('height normalisation lands every character at PLAYER_H', () => {
     const top = raw * s; // head after scaling, feet at 0
     assert.ok(Math.abs(top - PLAYER_H) < 1e-9, `raw ${raw} must top out at ${PLAYER_H}`);
   }
+});
+
+test('REQ-015: padAimDistance maps stick magnitude onto [PAD_AIM_MIN, PAD_AIM_MAX]', () => {
+  // endpoints: a light push aims close, a full push aims far
+  assert.equal(padAimDistance(0), PAD_AIM_MIN);
+  assert.equal(padAimDistance(1), PAD_AIM_MAX);
+  // linear midpoint
+  assert.equal(padAimDistance(0.5), (PAD_AIM_MIN + PAD_AIM_MAX) / 2);
+  // monotonic: more deflection never aims closer
+  let prev = -Infinity;
+  for (let m = 0; m <= 1.0001; m += 0.1) {
+    const d = padAimDistance(m);
+    assert.ok(d >= prev, `distance must not decrease as magnitude grows (m=${m})`);
+    prev = d;
+  }
+  // clamped + garbage-safe: out-of-range and non-finite mags stay inside the band
+  for (const bad of [-5, 3, NaN, Infinity, undefined, null]) {
+    const d = padAimDistance(bad);
+    assert.ok(d >= PAD_AIM_MIN && d <= PAD_AIM_MAX, `padAimDistance(${bad}) = ${d} must stay in [${PAD_AIM_MIN}, ${PAD_AIM_MAX}]`);
+  }
+  // the old fixed 8u must remain reachable mid-deflection (the change widens range, not replaces feel)
+  assert.ok(PAD_AIM_MIN < 8 && 8 < PAD_AIM_MAX, 'the old fixed 8u range must stay reachable mid-deflection');
 });
