@@ -625,6 +625,24 @@ red gate; `declined` entries are answers, not silences — the filing session re
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
 
+- 2026-12-18 — **OTS controls fix batch `c34d818` (Hermes game session, RaverRounds3D clone).**
+  Author playtested the new over-the-shoulder toggle: "all of the controls are backwards left is
+  right back as forward when in third-person ... I turn left and the character doesn't rotate and
+  sometimes it does ... depends on where I'm aiming, the ground or the horizon ... should behave
+  like a first-person shooter controller, kind of like Fortnite." Two root causes, both local-only
+  (zero wire). (1) **Movement basis** — `_screenToWorld` rode the ISO camera azimuth (`camAz`) while
+  the OTS rig looks along the opposite-sign horizontal, so W/A/S/D ran inverted in third person; it
+  now rides `otsYaw + PI` in OTS through a new pure `moveBasis` (level.js) — iso passes `camAz`
+  verbatim — gated by two new unit tests so back-is-forward can't regress. (2) **Yaw freeze at the
+  horizon** — the OTS aim was the centre ray's ground hit, and a ray aimed at/above the horizon never
+  reaches the aim plane, so the aim (and the authority's `yaw` from it) froze — the character only
+  turned when looking DOWN. OTS aim is now the camera-forward horizontal at all times (Fortnite-style:
+  the character faces where the camera looks), and the 3D aim point is the ray's ground/deck hit or a
+  far point along the ray when looking up (shots lob toward the crosshair instead of freezing).
+  Gates: unit 138/138 (+2 moveBasis), e2e:rounds 55/55, check clean. Probe confirmed the character
+  yaw matches the camera yaw at every pitch (including the horizon case that froze) and W maps to the
+  camera forward. Iso paths byte-identical — no iso regression.
+
 - 2026-12-17 — **REQ-014 over-the-shoulder view toggle landed `9eebdc0` (Hermes game session, RaverRounds3D clone).**
   Author approved the design in-thread ("Those sound good" + "Don't forget a controller binding"). C /
   pad Y now flips the isometric rig for an over-the-shoulder camera: pointer-lock mouse-look (X yaw,
