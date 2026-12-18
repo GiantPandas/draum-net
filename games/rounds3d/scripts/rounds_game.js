@@ -1732,6 +1732,10 @@ export class RoundsGame extends Node3D {
     const w = this.client.welcome;
     for (const p of w.players ?? []) this._applySnapPlayer(p, true);
     this.phase = w.ph ?? 'menu';
+    // REQ-008 fix: arm the GO flash from the phase MIRROR, not just the one-shot `intro` event —
+    // a client that joins mid-intro misses that event but still sees phase 'intro' in the welcome
+    // baseline. Without this, round_start skips _flashGo and the last countdown number sticks.
+    if (this.phase === 'intro') this._sawIntro = true;
     this.roundN = w.n ?? 0;
     this.diag.youId = this.youId;
     this.diag.seesBaseline = (w.players ?? []).length;
@@ -1778,6 +1782,10 @@ export class RoundsGame extends Node3D {
     }
     if (msg.t === 'snap') {
       this.phase = msg.ph;
+      // REQ-008 fix: the continuous phase mirror arms the GO flash — a client that missed the
+      // one-shot `intro` event (joined mid-intro) still sees 'intro' here, so round_start fires
+      // GO + pad pulse + sudden-reset instead of leaving the last number stuck on screen.
+      if (this.phase === 'intro') this._sawIntro = true;
       this.roundN = msg.n;
       this.sudden = msg.sd;
       this.diag.phase = msg.ph;
@@ -2621,9 +2629,19 @@ export class RoundsGame extends Node3D {
    *  clock (the authority's phaseT / the client's mirrored snapshot tm), so there is no wire
    *  change. A number change = one tick sound + one pop animation; the GO flash is _flashGo's. */
   _updateCountdown(introT) {
-    if (!Number.isFinite(introT)) return; // not in the intro: GO + hiding are owned by _flashGo
     const el = document.getElementById('count');
     if (!el) return;
+    if (!Number.isFinite(introT)) {
+      // Not in the intro. The GO flash + its hide timer are owned by _flashGo — but enforce the
+      // invariant that the countdown never PERSISTS outside the intro: if a number is stuck (any
+      // path that missed arming the GO flash, e.g. a client that joined mid-intro), clear it here.
+      // Never touch an in-flight GO ('go').
+      if (this._countShown !== null && this._countShown !== undefined && this._countShown !== 'go') {
+        el.hidden = true;
+        this._countShown = null;
+      }
+      return;
+    }
     const n = Math.max(1, Math.ceil(introT));
     if (n === this._countShown) return;
     this._countShown = n;
