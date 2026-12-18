@@ -632,8 +632,12 @@ red gate; `declined` entries are answers, not silences — the filing session re
 - scope: games/rounds3d — `ui.html` (options panel + slider), `game.js`/`rounds_game.js` (read the cfg
   sens, apply to OTS look), `rounds3d_cfg` persistence; an e2e assertion that a changed sens persists
   and applies.
-- STATUS: open — design proposed in-thread 2026-12-18; the stopgap default-sens drop already landed in
-  f2ac775. Awaiting the author's go-ahead on the panel before building.
+- STATUS: landed 2026-12-18 (7d525d8) — author greenlit by voice ("continue working through requests
+  please"). The menu gains a Look-sensitivity slider (0.4x-2.5x, step 0.1) that writes `cfg.sens` into
+  the `rounds3d_cfg` bag and applies live to OTS mouse + stick look (one multiplier across all four
+  look-rate sites). Local-only, never broadcast. Probe-verified: slider init, persist, reload re-init,
+  and linear look-rate scaling (0.5x/1x/2x -> ratios 0.5/2.0). Gates: unit 138/138, e2e 55/55, check
+  clean. v1 is lobby-only (menu slider); an in-game HUD entry for mid-match tuning is the natural follow-up.
 
 ---
 
@@ -641,6 +645,19 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-18 — **REQ-016 settings menu landed `7d525d8` (Hermes game session, RaverRounds3D clone).**
+  Author greenlit by voice message ("continue working through requests please"). The main menu gains a
+  **Look-sensitivity slider** (0.4x–2.5x, step 0.1) that writes `cfg.sens` into the `rounds3d_cfg` bag
+  (same persistence as wins/offers/level/ch) and applies LIVE to the OTS mouse and right-stick look —
+  one multiplier across all four look-rate sites (mouse yaw/pitch, stick yaw/pitch). Local-only setting,
+  never broadcast (each tab owns its own; `?sens=` URL override for tests). This closes the batch #2
+  "sens is a little spicy" note: the stopgap default drop (0.0024→0.0016, `f2ac775`) stays as the
+  baseline and players can now tune to taste. Throwaway probe (deleted) verified: slider inits from the
+  saved cfg, input persists to localStorage + diag + the output readout, a reload re-inits it, and the
+  look rate scales linearly with the multiplier (yaw deltas 0.08/0.16/0.32 at 0.5x/1x/2x → ratios
+  0.5/2.0), zero page errors. Gates green: unit 138/138, e2e 55/55, `npm run check` clean. v1 is
+  lobby-only; an in-game HUD entry for mid-match tuning is the natural follow-up if the author wants it.
 
 - 2026-12-18 — **OTS playtest batch #2 `f2ac775` (Hermes game session, RaverRounds3D clone).**
   Author re-playtested the over-the-shoulder view: "mouse sens is a little spicy, wouldn't mind a
