@@ -572,6 +572,16 @@ red gate; `declined` entries are answers, not silences — the filing session re
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
 
+- 2026-12-17 — **REQ-013 playtest fix `c614acf`: explosive rounds now detonate on ground impacts
+  (Hermes game session, RaverRounds3D clone).** Author playtest caught explosive rounds chipping
+  silently on the island floor/deck tops while pillars and players always exploded. Root cause: the
+  surface-collision path predated mortar gravity — flat rounds rarely reached the ground, so the
+  missing `_explode` call hid; every mortar round lands there now, so the gap was glaring. Both
+  surface impact sites route explosive rounds through `_explode` (splash + FX + boom broadcast,
+  matching the pillar/player paths). New `diag.boomsGround` gate hook + e2e regression leg: grant
+  Explosive in the quiet-range sandbox, fire at a pillar-clear ground point (clearance guard fails
+  loudly on level-data drift), assert the detonation. Gates: unit 135/135, e2e 54/54, check clean.
+
 - 2026-12-17 — **REQ-013 ballistic mortar rounds landed `22f3179`+`3684ff5`+`caa882b`
   (Hermes game session, RaverRounds3D clone).** Author design discussion in-thread → three-piece
   landing, gates green per commit: (1) core — aimed shots solve a low-arc launch through the
