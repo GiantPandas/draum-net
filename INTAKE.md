@@ -62,11 +62,12 @@ red gate; `declined` entries are answers, not silences — the filing session re
   (note #5: bullet over heads → e2e drives the genuine cursor path, dummy HP drops). One engine
   helper covering view↔canvas AND world→screen through the live camera retires the math in UI and
   gate code alike.
-- STATUS: triaged — accepted; re-triaged 2026-12-16 under **D9** (OG draum frozen, draum-net owns
-  the stack): no longer "queued as a draum-engine ask". Coordinate helper is **plugin-eligible** —
-  camera projection + canvas rect is pure three math, so it ships as `packages/features/<name>` when
-  scheduled, no engine fork needed. Workarounds stay documented in docs/new-game.md + AGENTS.md so
-  no game re-derives them meanwhile.
+- STATUS: plugin landed `3693042` (`packages/features/coords` — `canvasToView`/`viewToCanvas`/
+  `ndcToCanvas`, unit-tested ×4, README row shipped); **consumer adoption still open**: rounds3d's
+  pointermove reticle and the e2e `__screenOf` hook still hand-roll the math, so the ticket's
+  "retires the math in UI and gate code alike" goal needs the migration — that is games/* work,
+  left to the game session (no lane change). Board status was stale until this maintenance pass;
+  the README catalog had it right all along.
 
 ### BUG-002 | Stale engine/dist after a pull boots a dead page — no doc, no gate catches it
 - date: 2026-12-16
@@ -524,10 +525,15 @@ red gate; `declined` entries are answers, not silences — the filing session re
   reasoning as REQ-001's re-triage). First consumer is REQ-011 (rigged_avatar.js: un-gate
   playShot/playReload, kill the leg freeze + _holdUntil stranding); whether the plugin lands first
   or the in-game version lands first and gets lifted later is the dev's call.
-- STATUS: triaged 2026-12-17 — accepted, plugin-eligible per D9 (pure three + clip math, same
-  reasoning as REQ-001). Sequence settled with REQ-011: the in-game pass lands first, this plugin
-  is the lift of that proven code (the ticket's weight math against PropertyMixer stays the design
-  contract). Queued behind REQ-011.
+- STATUS: landed `1159f74` — the lift, per the settled sequence (REQ-011 in-game first, done
+  `8afd8e4`). `packages/features/anim-layers/` owns the proven channel split verbatim: waist-line
+  track filter (`isLowerBodyTrack`/`upperBodyTrackList`), `overlayWeight` envelope, cancel-on-
+  trigger `OverlayChannel`, pure locomotion base resolver, and the w = a/(1−a) blend math the
+  ticket specified against PropertyMixer (peak ≈ 5.67 at a = 0.85). The game module is gone —
+  rounds3d's rig imports `../vendor/features/anim-layers/index.js`, `npm run sync` shipped it to
+  both games, and tests/anim-layers.test.mjs follows the package (still gated against the real
+  clip library). README row added. Gates: 138/138 unit, check clean, e2e:rounds 55/55 — the
+  no-leg-freeze gate now rides the vendor import.
 
 ### REQ-013 | Ballistic mortar rounds — gravity arcs that land on the reticle, bounce-retarget homing, trajectory hint
 - date: 2026-12-17
@@ -645,6 +651,19 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-18 — **maintenance pass: REQ-012 lifted, REQ-001 board status repaired (Hermes draum-net
+  session).** The anim-layers plugin landed `1159f74`: the proven REQ-011 channel split moved
+  verbatim into `packages/features/anim-layers/` (waist-line track filter, `overlayWeight`
+  envelope, cancel-on-trigger `OverlayChannel`, pure base resolver, w = a/(1−a) blend math), the
+  game module deleted, rounds3d's rig imports the vendor copy, synced to both games, unit test
+  follows the package, README row added. Gates: 138/138 unit, check clean, e2e:rounds 55/55 — the
+  no-leg-freeze gate rides the vendor import. Board repair: REQ-001's status said "triaged" but the
+  coords plugin landed `3693042` (README catalog was right; the board lagged) — status updated;
+  the open half is consumer adoption (rounds3d reticle + e2e `__screenOf` still hand-roll the
+  letterbox math), which stays games/* work for the game session. Remaining queue: REQ-010
+  (prediction — the animation pass it waited on is done, so it is now schedulable) and the
+  unfiled "can't walk after alt-tab" report the game session is root-causing (watchdog `b2c5db1`).
 
 - 2026-12-18 — **REQ-016 settings menu landed `7d525d8` (Hermes game session, RaverRounds3D clone).**
   Author greenlit by voice message ("continue working through requests please"). The main menu gains a
