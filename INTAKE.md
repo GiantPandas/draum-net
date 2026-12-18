@@ -567,6 +567,54 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 ---
 
+### REQ-014 | Third-person over-the-shoulder view toggle — mouse look + static crosshair
+- date: 2026-12-17
+- from: author (PedanticRaver) via Discord #raver-rounds-3d, recorded by the RaverRounds3D game session
+- type: feature
+- detail: Author ask: "Can we add a third person mode toggle? Shift camera to over the shoulder and
+  enable mouse aim with a static crosshair." Approved ("Those sound good") with one add: "Don't
+  forget a controller binding to switch views." Design agreed in-thread before filing:
+  1. **Toggle** (KeyC + a free pad face button) flips between the existing angled-overhead rig and an
+     over-the-shoulder camera: behind/above the player with a slight right-shoulder offset, smooth
+     follow; player yaw follows camera yaw; WASD stays camera-relative (it already rides the camera
+     azimuth). Isometric stays the DEFAULT — the toggle is opt-in.
+  2. **Mouse look** via pointer lock: X = yaw, Y = pitch (clamped) — true 3D aim, finally giving the
+     "aim up" the angled view couldn't express, and pairing with REQ-013's mortar arcs (lob straight
+     up at decks/high ground, crosshair on target). ESC unlocks; click re-engages.
+  3. **Static crosshair** dead-center; the cursor reticle + OS cursor hide while engaged. Aim = a ray
+     from the camera through the crosshair → world hit = the aim point — reuses the existing
+     `_aimDir`/deck-hover machinery with NDC (0,0), and the mortar solver already takes any 3D aim
+     point, so nothing downstream changes.
+  4. **Camera collision**: basic pull-in off pillars/decks (reuse the level solids) so the rig doesn't
+     clip into cover — very noticeable up close.
+  Zero wire change: the camera is already local-only (the binding table says so explicitly) and aim
+  still flows as the same aim-vector + aim-point input — invariant 5 clean. Bots and pad movement are
+  untouched (the pad binding only switches views; v1 mouse-look is mouse+keyboard).
+- scope: games/rounds3d — `rounds_game.js` (camera-mode branch in `_orbitCamera`, pointer-lock mouse
+  look, crosshair + camera-center aim ray, camera pull-in), `game.js` (KeyC + pad bindings),
+  `ui.html` (crosshair element), e2e assertions (toggle flag, crosshair renders, camera-center aim
+  resolves, an over-the-shoulder shot lands on its crosshair target) + a probe screenshot.
+- STATUS: open
+
+### REQ-015 | Pad aim distance — right-stick magnitude controls range (mortar arcs exposed a fixed 8u)
+- date: 2026-12-17
+- from: author (PedanticRaver) via Discord #raver-rounds-3d, recorded by the RaverRounds3D game session
+- type: feature
+- detail: Author ask: "Please figure out a way for a controller player to aim closer and further away,
+  atm they have a set range due to the arch." Root cause: stick aim synthesizes its aim point a FIXED
+  8u ahead at chest height (`rounds_game.js` id-0 branch + `_tickClient`), and `_padAim` discards the
+  stick's analog magnitude (direction only). Pre-REQ-013 flat shots forgave this; now every round
+  solves a mortar arc to that 8u point, so a pad player is locked to ~8u — close targets get overshot,
+  far ones fall short. Fix: keep the stick ANGLE as the aim direction, map its MAGNITUDE to aim
+  distance (light push = close, full push = far, tunable min/max range constants), synthesized at the
+  same chest-height plane. Mouse/cursor aim is untouched (it already carries its own world point).
+- scope: games/rounds3d — `rounds_game.js` (`_padAim` returns magnitude; the two aimPt synthesis sites
+  scale distance by it), range constants in `level.js`, e2e assertion (a deflected stick yields an aim
+  point whose distance tracks the deflection).
+- STATUS: open
+
+---
+
 ## Session log (progress handoff)
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
