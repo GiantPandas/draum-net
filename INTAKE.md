@@ -611,7 +611,10 @@ red gate; `declined` entries are answers, not silences — the filing session re
 - scope: games/rounds3d — `rounds_game.js` (`_padAim` returns magnitude; the two aimPt synthesis sites
   scale distance by it), range constants in `level.js`, e2e assertion (a deflected stick yields an aim
   point whose distance tracks the deflection).
-- STATUS: open
+- STATUS: landed eb5e792 — `_padAim` keeps the stick magnitude; pure `padAimDistance(mag)` maps it
+  onto [PAD_AIM_MIN=4, PAD_AIM_MAX=20] (level.js), shared by both synthesis sites; cursor aim
+  untouched. Gates: unit 136/136 (new endpoints/midpoint/monotonic/clamp test), check clean,
+  e2e:rounds 54/54. Tuning knobs: `PAD_AIM_MIN`/`PAD_AIM_MAX` — playtest decides the feel.
 
 ---
 
@@ -619,6 +622,26 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-17 — **Playtest fix batch + REQ-015 landed (Hermes game session, RaverRounds3D clone).**
+  Author playtested a remote 2-player match (friend hosting from another city) and filed three items.
+  (1) **Countdown "1" stuck on client tabs `cb10147`**: the GO flash was armed only by the one-shot
+  `intro` event — a client that joins mid-intro misses it, renders the numbers, then `round_start`
+  skips `_flashGo` and the last number sticks forever (and that tab also misses the GO sting / pad
+  pulse / sudden-reset). Fixed by arming `_sawIntro` from the continuous phase mirror (welcome
+  baseline + snapshot handler), plus a defense-in-depth self-clean in `_updateCountdown` (the
+  countdown element can never persist outside the intro; an in-flight GO is never touched).
+  (2) **REQ-015 pad aim distance landed `eb5e792`**: stick aim synthesized a FIXED 8u aim point and
+  `_padAim` discarded the analog magnitude; under REQ-013's mortar arcs that locked controller players
+  to ~8u (close targets overshot, far ones fell short). `_padAim` now keeps the deflection magnitude;
+  pure `padAimDistance(mag)` maps it onto [PAD_AIM_MIN=4, PAD_AIM_MAX=20] (level.js), shared by both
+  synthesis sites; cursor/mouse aim untouched. Gates: unit 136/136 (new mapping test), check clean,
+  e2e:rounds 54/54. (3) **REQ-014 filed** (over-the-shoulder view toggle — KeyC + a pad binding,
+  pointer-lock mouse-look, static crosshair, camera collision) — build queued. A third playtest report
+  (client "could fire/look but not walk" after an alt-tab + draft pick, remote match) is under
+  investigation: the static input/draft/respawn/phase-mirror paths all check out, so it awaits one
+  runtime detail — whether other players see the character moving — to split local-render vs
+  input/authority before a fix is pinned.
 
 - 2026-12-17 — **REQ-013 playtest fix `c614acf`: explosive rounds now detonate on ground impacts
   (Hermes game session, RaverRounds3D clone).** Author playtest caught explosive rounds chipping
