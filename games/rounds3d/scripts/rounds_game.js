@@ -8,7 +8,7 @@ import {
   ROUND_TIME, WINS_NEEDED, OFFERS_DEFAULT, INTRO_TIME, END_TIME, DRAFT_TIME, MATCH_RESET, SUDDEN_DPS, SOLO_WAIT,
   POISON_DPS, POISON_TIME, EXPLODE_R, BLOCK,
   SNAP_HZ, INPUT_HZ, MAX_BULLETS, CAM_DIST, CAM_HEIGHT, CAM_SPEED, SPAWNS, slotColor, onIsland, resolveSolids, pillarNormal, setActiveLevel, padAimDistance,
-  snapGround, padAt, PAD_V, PAD_CD, DECKS,
+  snapGround, padAt, PAD_V, PAD_CD, DECKS, PILLARS,
 } from './level.js';
 import { solveLaunch, samplePath } from './ballistics.js'; // REQ-013: mortar-round launch solve (pure module)
 import { TrajHint, DOTS as HINT_DOTS } from './traj_hint.js'; // REQ-013: the dotted trajectory hint
@@ -28,6 +28,18 @@ const BUBBLE_MAT = new THREE.MeshBasicMaterial({ color: '#9fd8ff', transparent: 
 // HUD coordinate space = the view size in px; the engine letterboxes + scales the stage to fit
 // any window (see pointermove below — client pixels are not hud units).
 const [VIEW_W, VIEW_H] = game.view;
+
+// REQ-014 over-the-shoulder rig tuning. The OTS camera is a local cosmetic branch (per-tab, never
+// networked): aim keeps flowing through the same additive aimP/aim fields, so invariant 5 holds.
+const OTS_DIST = 4.6;         // camera sits this far BEHIND the player (u)
+const OTS_HEIGHT = 2.05;      // and this far above their feet (u)
+const OTS_RIGHT = 0.62;       // right-shoulder offset (u) — puts the player left of centre
+const OTS_SENS = 0.0024;      // yaw/pitch radians per px of locked mouse movement
+const OTS_PITCH_MIN = -1.05;  // look-down clamp (rad)
+const OTS_PITCH_MAX = 1.25;   // look-up clamp (rad) — upper decks need headroom
+const OTS_STEER = 2.6;        // right-stick steering rate in OTS (rad/s)
+const OTS_FOLLOW = 14;        // camera position smoothing rate (1/s)
+const OTS_CAM_R = 0.34;       // camera collision radius (pull-in off pillars/decks)
 
 const R2 = (v) => Math.round(v * 100) / 100;
 const norm2 = (v) => {
@@ -82,6 +94,12 @@ export class RoundsGame extends Node3D {
 
   camAz = 0; // local cosmetic camera azimuth — never networked
   camZoom = 1; // local cosmetic wheel zoom (0.55–2.4× of the base rig); never networked
+  // REQ-014 view state — all local cosmetic (the camera is per-tab), never networked.
+  viewMode = 'iso'; // 'iso' (default) | 'ots' over-the-shoulder
+  otsYaw = 0;   // OTS camera yaw (rad); the character's facing follows via the aim→yaw authority path
+  otsPitch = 0; // OTS camera pitch (rad), clamped to [OTS_PITCH_MIN, OTS_PITCH_MAX]
+  otsLocked = false; // pointer lock engaged (OTS only)
+  _otsCam = null;    // smoothed OTS camera position {x,y,z}; null = snap on the next frame
   ptr = { x: 0, y: 0 };
   canvas = null;
   _ray = new THREE.Raycaster();
@@ -124,6 +142,7 @@ export class RoundsGame extends Node3D {
       hintDots: 0, // REQ-013 gate hook: trajectory-hint dots currently rendered on THIS tab (e2e)
       boomsGround: 0, // gate hook: explosive rounds that detonated on a GROUND surface (deck/floor)
       // — the author playtest caught them chipping silently there while pillars/players exploded
+      viewMode: 'iso', otsLocked: false, // REQ-014 gate hooks: the active camera mode + pointer-lock state
       spect: null, pickAckOk: 0, pickAckNo: 0, rigsBuilt: 0, rigsFailed: 0, rigsLastError: null, talkers: {}, cos: {}, chars: {}, bucks: 0, warpMax: 0, interpMax: 0, roundStartResets: 0, movedPath: {}, sandbox: false, dummies: 0, errors: this.errors,
       // REQ-007/008 gates: the draft timer actually started at the configured time (authority),
       // the mirrored draft time (every tab) and the countdown ticks/GO flashes (every tab)
@@ -197,6 +216,25 @@ export class RoundsGame extends Node3D {
       }
     });
 
+    // REQ-014 pointer-lock mouse-look. Lock is requested on toggle (or by a click while disengaged —
+    // ESC always releases); while locked, movementX/Y drives the OTS yaw/pitch. The .unlocked class
+    // on #hud shows the "click to engage" hint so a dropped lock is never a dead input.
+    document.addEventListener('pointerlockchange', () => {
+      this.otsLocked = document.pointerLockElement === this.canvas;
+      const hud = document.getElementById('hud');
+      hud?.classList.toggle('unlocked', this.viewMode === 'ots' && !this.otsLocked);
+      this.diag.otsLocked = this.otsLocked;
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (this.viewMode !== 'ots' || !this.otsLocked) return;
+      this.otsYaw += e.movementX * OTS_SENS;
+      this.otsPitch = Math.max(OTS_PITCH_MIN, Math.min(OTS_PITCH_MAX, this.otsPitch - e.movementY * OTS_SENS));
+    });
+    this.canvas?.addEventListener('click', () => {
+      // re-engage after ESC (the click that re-engages also fires one round — harmless)
+      if (this.viewMode === 'ots' && !this.otsLocked) this._requestLock();
+    });
+
     // the locker lives in every tab (host/join included) — wire it once, before anything else
     this._wireLocker();
     this._wireSandbox();
@@ -250,6 +288,7 @@ export class RoundsGame extends Node3D {
         this.diag.rigsBuilt = built;
         this.diag.rigsFailed = failed;
       }
+      if (Input.isActionJustPressed('view')) this._toggleView(); // REQ-014: C / pad Y flips iso <-> over-the-shoulder
       this._orbitCamera(dt);
       this._padVoice(); // edge-driven pad talk/mute rides the same tick as everything else
       this._updateBubbles();
@@ -338,6 +377,7 @@ export class RoundsGame extends Node3D {
 
   _orbitCamera(dt) {
     if (!this.camNode) return;
+    if (this.viewMode === 'ots') { this._otsCamera(dt); return; } // REQ-014: over-the-shoulder branch
     let d = 0;
     if (Input.isActionPressed('camleft')) d += 1;
     if (Input.isActionPressed('camright')) d -= 1;
@@ -345,6 +385,90 @@ export class RoundsGame extends Node3D {
     const z = this.camZoom; // scale the whole rig: distance AND height, so the isometric angle survives zoom
     this.camNode.position.set(Math.sin(this.camAz) * CAM_DIST * z, CAM_HEIGHT * z, Math.cos(this.camAz) * CAM_DIST * z);
     this.camNode.lookAt(0, 1, 0);
+  }
+
+  /** REQ-014: over-the-shoulder rig. The camera sits behind/above/right of the local player facing
+   *  otsYaw/otsPitch, follows smoothly, and pulls in off pillars/decks so geometry never fills the
+   *  screen. Local only — the character's facing follows through the aim→yaw authority path (in OTS
+   *  the aim is the centre ray, which points where the camera looks). */
+  _otsCamera(dt) {
+    const me = this.pstate.get(this.youId ?? 0);
+    if (!me) return;
+    // right-stick steering (pad) — the same job mouse-look does for KB/mouse; getVector y is +down
+    const sv = Input.getVector('aimleft', 'aimright', 'aimup', 'aimdown');
+    if (sv.x !== 0 || sv.y !== 0) {
+      this.otsYaw += sv.x * OTS_STEER * dt;
+      this.otsPitch = Math.max(OTS_PITCH_MIN, Math.min(OTS_PITCH_MAX, this.otsPitch - sv.y * OTS_STEER * dt));
+    }
+    const sy = Math.sin(this.otsYaw), cy = Math.cos(this.otsYaw);
+    // desired shoulder point: behind (-forward), above, offset right
+    const tx = me.x - sy * OTS_DIST + cy * OTS_RIGHT;
+    const ty = me.y + OTS_HEIGHT;
+    const tz = me.z - cy * OTS_DIST - sy * OTS_RIGHT;
+    // smooth follow (exponential); _otsCam null => snap (first frame / just toggled)
+    if (!this._otsCam) this._otsCam = { x: tx, y: ty, z: tz };
+    else {
+      const k = Math.min(1, dt * OTS_FOLLOW);
+      this._otsCam.x += (tx - this._otsCam.x) * k;
+      this._otsCam.y += (ty - this._otsCam.y) * k;
+      this._otsCam.z += (tz - this._otsCam.z) * k;
+    }
+    // camera collision: march from the player's head toward the shoulder point and stop just before
+    // the first pillar/deck intrusion (last safe sample wins) so the camera never clips through
+    const hx = me.x, hy = me.y + PLAYER_H * 0.85, hz = me.z;
+    let cx = this._otsCam.x, cyy = this._otsCam.y, cz = this._otsCam.z;
+    const STEPS = 10;
+    for (let i = 1; i <= STEPS; i++) {
+      const t = i / STEPS;
+      const px = hx + (this._otsCam.x - hx) * t;
+      const py = hy + (this._otsCam.y - hy) * t;
+      const pz = hz + (this._otsCam.z - hz) * t;
+      if (this._otsBlocked(px, py, pz)) break;
+      cx = px; cyy = py; cz = pz;
+    }
+    this.camNode.position.set(cx, cyy, cz);
+    // look along yaw/pitch: forward = [sin(yaw)cos(pitch), sin(pitch), cos(yaw)cos(pitch)]
+    const cp = Math.cos(this.otsPitch), sp = Math.sin(this.otsPitch);
+    this.camNode.lookAt(cx + sy * cp * 10, cyy + sp * 10, cz + cy * cp * 10);
+    this.diag.otsYaw = this.otsYaw;
+    this.diag.otsPitch = this.otsPitch;
+  }
+
+  /** Camera-collision probe: is a point inside a pillar (below its top) or a deck slab? */
+  _otsBlocked(x, y, z) {
+    const R = OTS_CAM_R;
+    for (const b of PILLARS) {
+      if (y < b.h && Math.abs(x - b.x) < b.hw + R && Math.abs(z - b.z) < b.hd + R) return true;
+    }
+    for (const b of DECKS) {
+      if (y < b.h && Math.abs(x - b.x) < b.hw + R && Math.abs(z - b.z) < b.hd + R) return true;
+    }
+    return false;
+  }
+
+  /** REQ-014: flip iso <-> over-the-shoulder. OTS grabs pointer lock for mouse-look and swaps the
+   *  cursor reticle for the static crosshair; iso releases it. Purely local (zero wire). */
+  _toggleView() {
+    const hud = document.getElementById('hud');
+    if (this.viewMode === 'iso') {
+      const me = this.pstate.get(this.youId ?? 0);
+      this.otsYaw = me?.yaw ?? this.camAz; // start behind the player, facing their way
+      this.otsPitch = 0;
+      this._otsCam = null; // snap the camera to the shoulder on the first frame
+      this.viewMode = 'ots';
+      hud?.classList.add('ots');
+      this._requestLock();
+    } else {
+      this.viewMode = 'iso';
+      hud?.classList.remove('ots');
+      hud?.classList.remove('unlocked');
+      if (document.pointerLockElement) document.exitPointerLock();
+    }
+    this.diag.viewMode = this.viewMode;
+  }
+
+  _requestLock() {
+    try { this.canvas?.requestPointerLock?.(); } catch { /* browser refused — the hint guides a click */ }
   }
 
   /** Screen-space move (x right, y up-screen) rotated into world space by my camera azimuth. */
@@ -402,6 +526,9 @@ export class RoundsGame extends Node3D {
    *  where you shoot even after orbiting. The analog magnitude (0..1) is kept in `this._padAimMag`
    *  so the synthesized aim point's DISTANCE scales with the deflection (REQ-015); direction is unit. */
   _padAim() {
+    // REQ-014: in OTS the right stick steers the camera (see _otsCamera) instead of synthesizing an
+    // absolute aim — the centre ray owns aiming while over-the-shoulder.
+    if (this.viewMode === 'ots') { this._padAimMag = 0; return null; }
     const v = Input.getVector('aimleft', 'aimright', 'aimup', 'aimdown');
     if (v.x === 0 && v.y === 0) { this._padAimMag = 0; return null; } // stick centred: cursor aim rules
     // getVector's y is positive DOWN (stick down); _screenToWorld wants positive UP-screen
@@ -422,7 +549,10 @@ export class RoundsGame extends Node3D {
     if (!this.canvas || !this.tree.camera || !me) return last;
     const r = this.canvas.getBoundingClientRect();
     if (r.width < 1 || r.height < 1) return last;
-    this._ndc.set(((this.ptr.x - r.left) / r.width) * 2 - 1, -(((this.ptr.y - r.top) / r.height) * 2 - 1));
+    // REQ-014: in OTS the crosshair is pinned to screen centre — the aim ray goes through NDC(0,0)
+    // (where the camera looks) instead of the (hidden) cursor.
+    if (this.viewMode === 'ots') this._ndc.set(0, 0);
+    else this._ndc.set(((this.ptr.x - r.left) / r.width) * 2 - 1, -(((this.ptr.y - r.top) / r.height) * 2 - 1));
     this._ray.setFromCamera(this._ndc, this.tree.camera);
     const o = this._ray.ray.origin;
     const d = this._ray.ray.direction;

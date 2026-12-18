@@ -88,6 +88,7 @@ const readDiag = () => {
     countTicks: d.countTicks ?? 0, countGo: d.countGo ?? 0, feed: d.feed ?? 0,
     arcShots: d.arcShots ?? 0, arcRise: d.arcRise ?? 0, // REQ-013 gate hooks (authority-only)
     hintDots: d.hintDots ?? 0, // REQ-013: trajectory-hint dots rendered on THIS tab
+    viewMode: d.viewMode ?? 'iso', otsLocked: d.otsLocked ?? false, // REQ-014: camera mode + pointer-lock state
     movedFrom: d.movedFrom, positions: d.positions ?? null, spect: d.spect, talkers: d.talkers, cos: d.cos, bucks: d.bucks,
     warpMax: d.warpMax, interpMax: d.interpMax ?? 0, roundStartResets: d.roundStartResets ?? 0, movedPath: d.movedPath ?? {},
     sandbox: d.sandbox === true, dummies: d.dummies ?? 0,
@@ -118,8 +119,12 @@ let verdict = { ok: false, checks: [], tabs: {}, errors: {}, note: '' };
 
 try {
   // draftT=45 rides Ada's boot (REQ-007): the room's draft time must mirror to clients and the
-  // authority's draft phase must actually START at it (diag.draftStartT — the consumption proof)
-  const ada = await open(`host=${ROOM}&name=Ada&auto=fight&draftT=45`);
+  // authority's draft phase must actually START at it (diag.draftStartT — the consumption proof).
+  // rotate=1 pins arena rotation ON (params beat savedCfg): the rotation gate below reads the
+  // authority's cfg, and a stale rounds3d_cfg in the browser profile (rotate unchecked in some
+  // earlier manual session) would otherwise silently disable it and fail the gate through no
+  // fault of the game. The authority governs rotation; clients inherit the arena via snapshots.
+  const ada = await open(`host=${ROOM}&name=Ada&auto=fight&draftT=45&rotate=1`);
   await ada.page.waitForFunction(() => window.__rounds3d?.role === 'authority' && window.__rounds3d?.code, { timeout: 25000 });
   log(`Ada hosts room ${ROOM}`);
 
@@ -257,6 +262,30 @@ try {
   const s = await sandbox.page.evaluate(readDiag);
   const sandboxShot = path.join(here, '..', 'e2e-rounds-sandbox.png');
   await sandbox.page.screenshot({ path: sandboxShot });
+  // REQ-014 over-the-shoulder gate: flip the OTS rig on the live sandbox and assert the view-mode
+  // flag flips, the static crosshair replaces the cursor reticle, and the camera drops from the iso
+  // rig (34u out, 24u up) to the shoulder rig (a few u behind the player). Toggled back so the rest
+  // of the leg runs on the iso default. Purely local — zero wire, invariant 5 untouched.
+  await sandbox.page.evaluate(() => window.__testJuice().game._toggleView());
+  await sandbox.page.waitForFunction(() => window.__rounds3d?.viewMode === 'ots', { timeout: 5000 });
+  await sleep(700); // camera snap + settle
+  const ots = await sandbox.page.evaluate(() => {
+    const g = window.__testJuice().game;
+    const me = g.pstate.get(0);
+    const xh = document.getElementById('xh');
+    const cross = document.getElementById('otsCross');
+    const cam = g.camNode ? [g.camNode.position.x, g.camNode.position.y, g.camNode.position.z] : null;
+    let camDist = null;
+    if (cam && me) camDist = Math.hypot(cam[0] - me.x, cam[1] - (me.y + 1), cam[2] - me.z);
+    return {
+      viewMode: g.viewMode,
+      reticleHidden: xh ? getComputedStyle(xh).display === 'none' : false,
+      crossShown: cross ? getComputedStyle(cross).display === 'block' : false,
+      camDist,
+    };
+  });
+  await sandbox.page.evaluate(() => window.__testJuice().game._toggleView()); // back to iso
+  await sandbox.page.waitForFunction(() => window.__rounds3d?.viewMode === 'iso', { timeout: 5000 });
   // live arena swap through the panel select: physics bindings flip mid-session and every member is
   // re-seated onto the new spawn ring. The swap persists cfg.level — tabs opened after this one get
   // ring explicitly in their URL so no leg inherits a surprise arena (params beat savedCfg).
@@ -534,6 +563,10 @@ try {
     [`sandbox card grants apply instantly (${JSON.stringify(s.builds)})`, Object.values(s.builds ?? {}).some((x) => (x?.length ?? 0) > 0)],
     [`the expanded pool's grant path works (moonboots in build)`, (s.builds?.[0] ?? []).includes('moonboots')],
     [`?level= swapped the sandbox arena to quarry ('${s.lv}')`, s.lv === 'quarry'],
+    // REQ-014: the over-the-shoulder toggle flips the view mode, swaps the cursor reticle for the
+    // static centre crosshair, and drops the camera from the iso rig (34u out) onto the shoulder rig
+    // (a few u behind the player) — then toggles cleanly back to iso for the rest of the run
+    [`OTS toggle flips view + swaps crosshair + camera drops to the shoulder rig (view=${ots.viewMode}, cross=${ots.crossShown}, reticleHidden=${ots.reticleHidden}, camDist=${ots.camDist?.toFixed?.(1)}u)`, ots.viewMode === 'ots' && ots.crossShown && ots.reticleHidden && ots.camDist !== null && ots.camDist < 12],
     // panel arena picker: the same swap path live, mid-session — bindings flip and diag follows
     [`panel arena swap swaps the practice ground live ('${lvAfter}')`, lvAfter === 'crossfire'],
     // parry mechanics with guaranteed geometry (vs the fight leg's transport-only proof) — the pad

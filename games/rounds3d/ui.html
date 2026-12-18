@@ -107,6 +107,16 @@
   }
   #banner { position: absolute; top: 18%; left: 50%; transform: translateX(-50%); background: rgba(217,164,65,.92); color: #16181c; font-weight: 700; padding: 10px 22px; border-radius: 10px; text-align: center; }
   #xh { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border: 2px solid rgba(255,255,255,.85); border-radius: 50%; pointer-events: none; }
+  /* REQ-014 over-the-shoulder: the cursor reticle (#xh) hides and a static centre crosshair takes
+     over — #hud gets .ots while the mode is live, .unlocked while pointer lock is disengaged (ESC). */
+  #otsCross { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; display: none; pointer-events: none; }
+  #otsCross::before, #otsCross::after { content: ''; position: absolute; background: rgba(255,255,255,.9); box-shadow: 0 0 2px rgba(0,0,0,.65); }
+  #otsCross::before { left: 10px; top: 0; width: 2px; height: 22px; }
+  #otsCross::after { left: 0; top: 10px; width: 22px; height: 2px; }
+  #hud.ots #xh { display: none; }
+  #hud.ots #otsCross { display: block; }
+  #otsHint { position: absolute; left: 50%; top: 57%; transform: translateX(-50%); display: none; pointer-events: none; font-size: 13px; color: rgba(255,255,255,.85); text-shadow: 0 1px 3px rgba(0,0,0,.8); }
+  #hud.ots.unlocked #otsHint { display: block; }
   #draft { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(14,15,17,.45); }
   #draft .dbox { background: #1c1f24; border: 1px solid #333a44; border-radius: 12px; padding: 18px 22px; display: grid; gap: 10px; min-width: 380px; }
   #draft h2 { margin: 0 0 4px; font-size: 15px; color: #d9a441; }
@@ -208,6 +218,8 @@
   <div id="banner" hidden></div>
   <div id="count" hidden></div>
   <div id="xh"></div>
+  <div id="otsCross"></div>
+  <div id="otsHint">click to engage mouse-look &middot; C back to iso</div>
   <div id="draft" hidden>
     <div class="dbox">
       <h2 id="dtitle">Choose a card</h2>

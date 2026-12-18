@@ -19,6 +19,10 @@ export const input = {
   block: ['mouse:right', 'pad:lt'],
   camleft: ['KeyQ', 'pad:lb'],
   camright: ['KeyE', 'pad:rb'],
+  // REQ-014: over-the-shoulder third-person toggle. Y is the one face button no combat binding
+  // claims (A jump / RT fire / LT block / LB-RB camera / X talk / select mute) — a deliberate reach,
+  // not a thumb rest, so it never trips mid-fight. Local cosmetic view switch; nothing is networked.
+  view: ['KeyC', 'pad:y'],
   // right stick = twin-stick aim. The engine has no raw-axis read (PLUGIN-ROADMAP wish C-6), so the
   // stick's half-axes become pseudo-actions; game code composes them into a vector and maps it through
   // the camera basis — stick up aims screen-up, same frame as movement. Engine applies the 0.2 deadzone.
