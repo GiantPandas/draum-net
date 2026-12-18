@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { game } from '../game.js';
 import { hostGame, joinGame, moveVector, setNetConfig } from '../vendor/net/index.js';
 import { attachVoice } from '../vendor/features/voice/index.js';
+import { canvasToView, ndcToCanvas } from '../vendor/features/coords/index.js'; // REQ-001: the letterbox rect math, once + unit-tested (reticle + __screenOf)
 import {
   SPEED, GRAV, BULLET_GRAV, JUMP_V, PLAYER_R, PLAYER_H, GUN_Y, AIM_PLANE_Y, KILL_Y, HP, WEAPON,
   ROUND_TIME, WINS_NEEDED, OFFERS_DEFAULT, INTRO_TIME, END_TIME, DRAFT_TIME, MATCH_RESET, SUDDEN_DPS, SOLO_WAIT,
@@ -26,10 +27,6 @@ import { padDraftStep } from './draft_pad.js';
 const BUBBLE_GEO = new THREE.SphereGeometry(1, 28, 18);
 const BUBBLE_MAT = new THREE.MeshBasicMaterial({ color: '#9fd8ff', transparent: true, opacity: 0.3, depthWrite: false });
 
-// HUD coordinate space = the view size in px; the engine letterboxes + scales the stage to fit
-// any window (see pointermove below — client pixels are not hud units).
-const [VIEW_W, VIEW_H] = game.view;
-
 // REQ-014 over-the-shoulder rig tuning. The OTS camera is a local cosmetic branch (per-tab, never
 // networked): aim keeps flowing through the same additive aimP/aim fields, so invariant 5 holds.
 const OTS_DIST = 4.6;         // camera sits this far BEHIND the player (u)
@@ -38,10 +35,11 @@ const OTS_RIGHT = 0.62;       // right-shoulder offset (u) — puts the player l
 const OTS_SENS = 0.0016;      // yaw/pitch radians per px of locked mouse movement (author: 0.0024 was spicy)
 const OTS_PITCH_MIN = -1.05;  // look-down clamp (rad)
 const OTS_PITCH_MAX = 1.25;   // look-up clamp (rad) — upper decks need headroom
-// REQ-014 playtest #3 (author): OTS aim STARTS ~30° up, not straight ahead. A flat default round
-// drops ~7u short, so the entry pitch gives a natural carrying arc; the player tunes from there and
-// learns the drop (the skill is deliberate — rounds fly along the aim ray, no crosshair auto-solve).
-const OTS_DEFAULT_PITCH = 0.52; // rad (~30° up)
+// REQ-014 playtest #3 (author): OTS rounds launch ~30° ABOVE the crosshair — a constant upward
+// bias on the launch pitch (direct fire; no crosshair auto-solve). Aim at the horizon and the
+// round arcs + carries (flat shots no longer drop at your feet); aim BELOW the horizon for close
+// targets, since the barrel always rides this high. Learning the arc is the intended skill.
+const OTS_LAUNCH_OFFSET = 0.52; // rad (~30° up): launch pitch = aim pitch + this
 const OTS_STEER = 2.6;        // right-stick steering rate in OTS (rad/s)
 const OTS_FOLLOW = 14;        // camera position smoothing rate (1/s)
 const OTS_CAM_R = 0.34;       // camera collision radius (pull-in off pillars/decks)
@@ -234,8 +232,9 @@ export class RoundsGame extends Node3D {
         // that isn't exactly 16:9. (The aim ray below already maps correctly.)
         const r = this.canvas?.getBoundingClientRect();
         if (r && r.width > 0 && r.height > 0) {
-          xh.style.left = `${((e.clientX - r.left) / r.width) * VIEW_W}px`;
-          xh.style.top = `${((e.clientY - r.top) / r.height) * VIEW_H}px`;
+          const [vx, vy] = canvasToView(e.clientX, e.clientY, r, game.view); // REQ-001: plugin reticle math
+          xh.style.left = `${vx}px`;
+          xh.style.top = `${vy}px`;
         }
       }
     });
@@ -387,9 +386,12 @@ export class RoundsGame extends Node3D {
     const w = m.stats?.w ?? computeStats(m.cards ?? []).w;
     let hvx, hvy, hvz, tEnd;
     if (otsDirect) {
-      const cp = Math.cos(this.otsPitch);
+      // preview the REAL launch: aim pitch + upward bias (same as _shoot), so the hint traces
+      // the arc the round actually flies
+      const lp = this.otsPitch + OTS_LAUNCH_OFFSET;
+      const cp = Math.cos(lp);
       hvx = Math.sin(this.otsYaw) * cp * w.speed;
-      hvy = Math.sin(this.otsPitch) * w.speed;
+      hvy = Math.sin(lp) * w.speed;
       hvz = Math.cos(this.otsYaw) * cp * w.speed;
       tEnd = Math.max(0.15, Math.min(1.2, 14 / w.speed)); // ~14u of flight, clamped for slow/fast weapons
     } else {
@@ -507,7 +509,7 @@ export class RoundsGame extends Node3D {
     if (this.viewMode === 'iso') {
       const me = this.pstate.get(this.youId ?? 0);
       this.otsYaw = me?.yaw ?? this.camAz; // start behind the player, facing their way
-      this.otsPitch = OTS_DEFAULT_PITCH; // aim starts ~30° up (REQ-014 playtest #3) — a flat default drops short
+      this.otsPitch = 0; // crosshair starts on the horizon — the launch offset (+30°) gives the arc
       this._otsBase = null; // snap the smoothed base onto the actor on the first frame (REQ-014 #3)
       this.viewMode = 'ots';
       hud?.classList.add('ots');
@@ -784,8 +786,8 @@ export class RoundsGame extends Node3D {
     window.__screenOf = (x, y, z) => {
       if (!this.canvas || !this.tree.camera) return null;
       const r = this.canvas.getBoundingClientRect();
-      const v = new THREE.Vector3(x, y, z).project(this.tree.camera);
-      return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height];
+      const v = new THREE.Vector3(x, y, z).project(this.tree.camera); // 3D projection stays three's job
+      return ndcToCanvas(v.x, v.y, r); // REQ-001: the letterbox rect math now lives in the coords plugin
     };
     // body/QA hook: a slot's actor — harnesses read charId/built/measureHeight to prove roster
     // swaps, the gun socket and height normalization are real (same shape as __forceBlock)
@@ -1289,10 +1291,13 @@ export class RoundsGame extends Node3D {
       const oz = m.z + dir[1] * 0.6;
       let vx, vy, vz;
       if (direct) {
-        // velocity ALONG the aim ray: yaw=ang (spread fan), pitch=aimPitch; |v| stays w.speed
-        const cp = Math.cos(aimPitch);
+        // velocity along the LAUNCH ray: yaw=ang (spread fan), pitch = aim + upward bias
+        // (OTS_LAUNCH_OFFSET ~30° — horizon aim arcs/carries, aim below the horizon for close
+        // targets). |v| stays w.speed; BULLET_GRAV curves it down in flight like the iso arch.
+        const lp = aimPitch + OTS_LAUNCH_OFFSET;
+        const cp = Math.cos(lp);
         vx = Math.sin(ang) * cp * w.speed;
-        vy = Math.sin(aimPitch) * w.speed;
+        vy = Math.sin(lp) * w.speed;
         vz = Math.cos(ang) * cp * w.speed;
       } else if (sol) {
         const c = Math.cos(off), s = Math.sin(off);
