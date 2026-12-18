@@ -37,6 +37,12 @@
   #menu .row input { flex: 1; text-transform: uppercase; letter-spacing: 2px; }
   #menu .cfg label { flex: 1; display: grid; gap: 4px; color: #9aa4b2; font-size: 11.5px; letter-spacing: 0.4px; }
   #menu .cfg input, #menu .cfg select { text-transform: none; letter-spacing: 0; width: 100%; background: #14161a; border: 1px solid #333a44; color: inherit; padding: 7px 9px; border-radius: 8px; font-size: 13px; }
+  /* ---- REQ-016: settings — look-sensitivity slider. The .cfg input rule above would box the range
+     like a text field, so it opts out here; accent-color tints the track/thumb gold to match the deck. */
+  #menu .sensrow { display: flex; align-items: center; gap: 10px; }
+  #menu .sensrow > span { flex: 1; color: #9aa4b2; font-size: 11.5px; letter-spacing: 0.4px; }
+  #menu input[type=range] { flex: 2; width: auto; padding: 0; background: transparent; border: 0; accent-color: #d9a441; cursor: pointer; }
+  #menu .sensrow output { color: #ffd875; font-size: 13px; min-width: 40px; text-align: right; font-variant-numeric: tabular-nums; }
   /* ---- character select: one card per roster entry, gold ring on the pick ---- */
   #menu .charsel { display: grid; gap: 5px; margin: 2px 0 4px; }
   #menu .charsel .slab { color: #9aa4b2; font-size: 11.5px; letter-spacing: 0.4px; text-transform: uppercase; }
@@ -176,6 +182,13 @@
       <label>Rounds to win <input id="setWins" type="number" min="1" max="10" value="3"></label>
       <label>Cards offered <input id="setOffers" type="number" min="1" max="6" value="3"></label>
       <label title="seconds the losers get to pick a card (REQ-007)">Card pick time <input id="setDraftT" type="number" min="5" max="60" value="20"></label>
+    </div>
+    <!-- REQ-016: settings — look sensitivity (mouse + stick) for the over-the-shoulder view.
+         Local to this browser (rounds3d_cfg); applies live, no room restart needed. -->
+    <div class="row cfg sensrow" title="mouse & stick look speed in third-person view — saved to this browser">
+      <span>Look sensitivity</span>
+      <input id="setSens" type="range" min="0.4" max="2.5" step="0.1" value="1">
+      <output id="setSensVal">1.0&times;</output>
     </div>
     <button id="create" class="primary">Create room</button>
     <div class="row">

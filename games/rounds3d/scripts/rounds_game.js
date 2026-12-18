@@ -165,6 +165,12 @@ export class RoundsGame extends Node3D {
       const n = Math.round(Number(raw));
       return raw == null || !Number.isFinite(n) ? dflt : Math.min(hi, Math.max(lo, n));
     };
+    // REQ-016: look sensitivity is a fractional multiplier — cfgNum rounds, which would snap the
+    // slider to integers. Same URL-param-then-savedCfg-then-default precedence as the rest of cfg.
+    const cfgFloat = (raw, dflt, lo, hi) => {
+      const n = Number(raw);
+      return raw == null || !Number.isFinite(n) ? dflt : Math.min(hi, Math.max(lo, n));
+    };
     let savedCfg = null;
     try { savedCfg = JSON.parse(localStorage.getItem('rounds3d_cfg') ?? 'null'); } catch { /* private mode */ }
     this.cfg = {
@@ -179,10 +185,14 @@ export class RoundsGame extends Node3D {
       // REQ-005: rotate the arena every round (author: "the levels should change every round").
       // Default ON; ?rotate=0 or the menu checkbox opts out. Persisted with the rest of cfg.
       rotate: params.get('rotate') != null ? params.get('rotate') !== '0' : (savedCfg?.rotate ?? true),
+      // REQ-016: look-sensitivity multiplier (mouse + stick) applied live in OTS. Local setting —
+      // never broadcast; each tab owns its own. Slider in the menu writes it, ?sens= overrides.
+      sens: cfgFloat(params.get('sens') ?? savedCfg?.sens, 1, 0.4, 2.5),
     };
     this.diag.wn = this.cfg.wins;
     this.diag.of = this.cfg.offers;
     this.diag.dft = this.cfg.draftT;
+    this.diag.sens = this.cfg.sens;
     this.sandbox = false; // test range: solo authority, dummy targets, instant cards, no round flow
     this.shooterOn = false; // shooter dummy OFF by default (author call 2026-12-16) — the panel opts in
     window.__testDraft = null; // set in _sandboxStart: render real card faces without a live draft
@@ -227,8 +237,10 @@ export class RoundsGame extends Node3D {
     });
     window.addEventListener('mousemove', (e) => {
       if (this.viewMode !== 'ots' || !this.otsLocked) return;
-      this.otsYaw -= e.movementX * OTS_SENS; // author playtest: mouse right must turn right (was reversed L-R)
-      this.otsPitch = Math.max(OTS_PITCH_MIN, Math.min(OTS_PITCH_MAX, this.otsPitch - e.movementY * OTS_SENS));
+      // REQ-016: cfg.sens scales both axes live (author: default felt spicy; menu slider adjusts it)
+      const sens = OTS_SENS * (this.cfg?.sens ?? 1);
+      this.otsYaw -= e.movementX * sens; // author playtest: mouse right must turn right (was reversed L-R)
+      this.otsPitch = Math.max(OTS_PITCH_MIN, Math.min(OTS_PITCH_MAX, this.otsPitch - e.movementY * sens));
     });
     this.canvas?.addEventListener('click', () => {
       // re-engage after ESC (the click that re-engages also fires one round — harmless)
@@ -409,8 +421,10 @@ export class RoundsGame extends Node3D {
     // right-stick steering (pad) — the same job mouse-look does for KB/mouse; getVector y is +down
     const sv = Input.getVector('aimleft', 'aimright', 'aimup', 'aimdown');
     if (sv.x !== 0 || sv.y !== 0) {
-      this.otsYaw -= sv.x * OTS_STEER * dt; // author playtest: stick right must turn right (was flipped, same as mouse)
-      this.otsPitch = Math.max(OTS_PITCH_MIN, Math.min(OTS_PITCH_MAX, this.otsPitch - sv.y * OTS_STEER * dt));
+      // REQ-016: same sens multiplier as the mouse — stick and mouse share one "look speed" setting
+      const sens = OTS_STEER * (this.cfg?.sens ?? 1);
+      this.otsYaw -= sv.x * sens * dt; // author playtest: stick right must turn right (was flipped, same as mouse)
+      this.otsPitch = Math.max(OTS_PITCH_MIN, Math.min(OTS_PITCH_MAX, this.otsPitch - sv.y * sens * dt));
     }
     // The camera tracks the actor's RENDERED position — on client tabs that is the ibuf-interpolated
     // pose the mesh is actually drawn at (INTERP_DELAY behind the newest snapshot), not the raw pstate
@@ -2495,6 +2509,23 @@ export class RoundsGame extends Node3D {
     if (setOffers) setOffers.value = this.cfg.offers;
     if (setDraftT) setDraftT.value = this.cfg.draftT;
     if (setRotate) setRotate.checked = this.cfg.rotate !== false; // default on (REQ-005)
+    // REQ-016: look-sensitivity slider — a LOCAL setting (never broadcast). Persists to the
+    // rounds3d_cfg bag and applies live to OTS mouse+stick look; no room restart needed.
+    const setSens = $('setSens');
+    const setSensVal = $('setSensVal');
+    if (setSens) {
+      setSens.value = String(this.cfg.sens ?? 1);
+      if (setSensVal) setSensVal.textContent = `${(this.cfg.sens ?? 1).toFixed(1)}\u00d7`;
+      setSens.addEventListener('input', () => {
+        const v = Math.min(2.5, Math.max(0.4, Number(setSens.value) || 1));
+        this.cfg = { ...this.cfg, sens: v };
+        this.diag.sens = v;
+        if (setSensVal) setSensVal.textContent = `${v.toFixed(1)}\u00d7`;
+        try { localStorage.setItem('rounds3d_cfg', JSON.stringify(this.cfg)); } catch { /* private mode */ }
+      });
+      // arrows on a focused range adjust the slider — keep them off the movement bindings
+      setSens.addEventListener('keydown', (e) => e.stopPropagation());
+    }
     // arena picker: every level in the data, named and described; the host's choice rules the room
     const arenaSel = $('setArena');
     if (arenaSel) {
