@@ -34,7 +34,7 @@ const [VIEW_W, VIEW_H] = game.view;
 const OTS_DIST = 4.6;         // camera sits this far BEHIND the player (u)
 const OTS_HEIGHT = 2.05;      // and this far above their feet (u)
 const OTS_RIGHT = 0.62;       // right-shoulder offset (u) — puts the player left of centre
-const OTS_SENS = 0.0024;      // yaw/pitch radians per px of locked mouse movement
+const OTS_SENS = 0.0016;      // yaw/pitch radians per px of locked mouse movement (author: 0.0024 was spicy)
 const OTS_PITCH_MIN = -1.05;  // look-down clamp (rad)
 const OTS_PITCH_MAX = 1.25;   // look-up clamp (rad) — upper decks need headroom
 const OTS_STEER = 2.6;        // right-stick steering rate in OTS (rad/s)
@@ -227,7 +227,7 @@ export class RoundsGame extends Node3D {
     });
     window.addEventListener('mousemove', (e) => {
       if (this.viewMode !== 'ots' || !this.otsLocked) return;
-      this.otsYaw += e.movementX * OTS_SENS;
+      this.otsYaw -= e.movementX * OTS_SENS; // author playtest: mouse right must turn right (was reversed L-R)
       this.otsPitch = Math.max(OTS_PITCH_MIN, Math.min(OTS_PITCH_MAX, this.otsPitch - e.movementY * OTS_SENS));
     });
     this.canvas?.addEventListener('click', () => {
@@ -349,17 +349,29 @@ export class RoundsGame extends Node3D {
     const id = this.youId ?? 0; // the authority is member 0 and has no youId
     const m = this.pstate.get(id);
     const ap = this._localAim ?? null;
+    // OTS previews the DIRECT-FIRE arc (aim ray × speed under gravity) — no ground point needed;
+    // iso still solves the mortar arc to the cursor's aim point.
+    const otsDirect = this.viewMode === 'ots' && Number.isFinite(this.otsPitch);
     if (!m || !m.alive || m.spect || this.phase !== 'round'
-      || !Array.isArray(ap) || ap.length !== 3) {
+      || (!otsDirect && (!Array.isArray(ap) || ap.length !== 3))) {
       hint.hide();
       this.diag.hintDots = 0;
       return;
     }
     const w = m.stats?.w ?? computeStats(m.cards ?? []).w;
-    const sol = solveLaunch(m.x, m.y + GUN_Y, m.z, ap[0], ap[1], ap[2], w.speed, BULLET_GRAV);
-    if (!sol) { hint.hide(); this.diag.hintDots = 0; return; }
-    hint.setPath(samplePath(m.x, m.y + GUN_Y, m.z, sol.vx, sol.vy, sol.vz,
-      BULLET_GRAV, sol.t / 3, HINT_DOTS));
+    let hvx, hvy, hvz, tEnd;
+    if (otsDirect) {
+      const cp = Math.cos(this.otsPitch);
+      hvx = Math.sin(this.otsYaw) * cp * w.speed;
+      hvy = Math.sin(this.otsPitch) * w.speed;
+      hvz = Math.cos(this.otsYaw) * cp * w.speed;
+      tEnd = Math.max(0.15, Math.min(1.2, 14 / w.speed)); // ~14u of flight, clamped for slow/fast weapons
+    } else {
+      const sol = solveLaunch(m.x, m.y + GUN_Y, m.z, ap[0], ap[1], ap[2], w.speed, BULLET_GRAV);
+      if (!sol) { hint.hide(); this.diag.hintDots = 0; return; }
+      hvx = sol.vx; hvy = sol.vy; hvz = sol.vz; tEnd = sol.t / 3;
+    }
+    hint.setPath(samplePath(m.x, m.y + GUN_Y, m.z, hvx, hvy, hvz, BULLET_GRAV, tEnd, HINT_DOTS));
     this.diag.hintDots = HINT_DOTS;
   }
 
@@ -397,14 +409,23 @@ export class RoundsGame extends Node3D {
     // right-stick steering (pad) — the same job mouse-look does for KB/mouse; getVector y is +down
     const sv = Input.getVector('aimleft', 'aimright', 'aimup', 'aimdown');
     if (sv.x !== 0 || sv.y !== 0) {
-      this.otsYaw += sv.x * OTS_STEER * dt;
+      this.otsYaw -= sv.x * OTS_STEER * dt; // author playtest: stick right must turn right (was flipped, same as mouse)
       this.otsPitch = Math.max(OTS_PITCH_MIN, Math.min(OTS_PITCH_MAX, this.otsPitch - sv.y * OTS_STEER * dt));
     }
+    // The camera tracks the actor's RENDERED position — on client tabs that is the ibuf-interpolated
+    // pose the mesh is actually drawn at (INTERP_DELAY behind the newest snapshot), not the raw pstate
+    // row. Following pstate made the character slide and jitter against this close camera whenever
+    // speed or direction changed (author playtest: "animations look jittery when moving"). On the
+    // authority tab actor.position IS the sim position (set each tick), so this is a no-op there.
+    const actor = this._actorFor(this.youId ?? 0);
+    const ax = actor?.position ? actor.position.x : me.x;
+    const ay = actor?.position ? actor.position.y : me.y;
+    const az = actor?.position ? actor.position.z : me.z;
     const sy = Math.sin(this.otsYaw), cy = Math.cos(this.otsYaw);
     // desired shoulder point: behind (-forward), above, offset right
-    const tx = me.x - sy * OTS_DIST + cy * OTS_RIGHT;
-    const ty = me.y + OTS_HEIGHT;
-    const tz = me.z - cy * OTS_DIST - sy * OTS_RIGHT;
+    const tx = ax - sy * OTS_DIST + cy * OTS_RIGHT;
+    const ty = ay + OTS_HEIGHT;
+    const tz = az - cy * OTS_DIST - sy * OTS_RIGHT;
     // smooth follow (exponential); _otsCam null => snap (first frame / just toggled)
     if (!this._otsCam) this._otsCam = { x: tx, y: ty, z: tz };
     else {
@@ -415,7 +436,7 @@ export class RoundsGame extends Node3D {
     }
     // camera collision: march from the player's head toward the shoulder point and stop just before
     // the first pillar/deck intrusion (last safe sample wins) so the camera never clips through
-    const hx = me.x, hy = me.y + PLAYER_H * 0.85, hz = me.z;
+    const hx = ax, hy = ay + PLAYER_H * 0.85, hz = az;
     let cx = this._otsCam.x, cyy = this._otsCam.y, cz = this._otsCam.z;
     const STEPS = 10;
     for (let i = 1; i <= STEPS; i++) {
@@ -1015,6 +1036,7 @@ export class RoundsGame extends Node3D {
       let move = [0, 0];
       let aim = null;
       let aimPt = null; // additive: the world point my cursor points at — _shoot pitches to it (note #5)
+      let aimPitch = null; // additive OTS pitch (rad): present → _shoot fires DIRECTLY along the aim ray
       let jump = false;
       let fire = false;
       let block = false;
@@ -1034,6 +1056,7 @@ export class RoundsGame extends Node3D {
           // full = far) instead of a fixed 8u — pad players can now aim near AND far under the arcs.
           const padDist = padAim ? padAimDistance(this._padAimMag) : 8;
           aimPt = this._aimP ?? (aim ? [m.x + aim[0] * padDist, AIM_PLANE_Y, m.z + aim[1] * padDist] : null);
+          if (this.viewMode === 'ots') aimPitch = this.otsPitch; // OTS: send pitch so the authority fires DIRECTLY along the aim ray
           jump = Input.isActionPressed('jump');
           fire = Input.isActionPressed('fire');
           block = Input.isActionPressed('block');
@@ -1057,6 +1080,8 @@ export class RoundsGame extends Node3D {
         const ap = li?.aimP;
         if (Array.isArray(ap) && ap.length === 3 && ap.every((v) => Number.isFinite(v))
           && Math.abs(ap[0]) <= 45 && Math.abs(ap[2]) <= 45 && ap[1] >= -12 && ap[1] <= 40) aimPt = [ap[0], ap[1], ap[2]];
+        const apitch = li?.aimPitch; // additive OTS pitch: finite + inside the pitch clamps, else the shot stays a solved arc
+        if (Number.isFinite(apitch) && apitch >= OTS_PITCH_MIN - 0.1 && apitch <= OTS_PITCH_MAX + 0.1) aimPitch = apitch;
         jump = li?.jump === true;
         fire = li?.fire === true;
         block = li?.block === true; // additive input field: unknown to old clients, harmless here
@@ -1192,7 +1217,7 @@ export class RoundsGame extends Node3D {
       // fire: magazine gates the trigger — reloads are dead time, parries belong to the bubble alone
       m.fireCd -= dt;
       if (fire && m.reloadUntil <= 0 && this.phase === 'round' && m.fireCd <= 0) {
-        this._shoot(id, m.aim ?? [Math.sin(m.yaw), Math.cos(m.yaw)], aimPt);
+        this._shoot(id, m.aim ?? [Math.sin(m.yaw), Math.cos(m.yaw)], aimPt, aimPitch);
       }
 
       // Beetle: slow regeneration while hurt (never above the pool)
@@ -1224,7 +1249,7 @@ export class RoundsGame extends Node3D {
     this._simBullets(dt);
   }
 
-  _shoot(id, aim, aimPt) {
+  _shoot(id, aim, aimPt, aimPitch) {
     const m = this.pstate.get(id);
     const w = m.stats.w;
     m.fireCd = w.interval;
@@ -1240,8 +1265,12 @@ export class RoundsGame extends Node3D {
     // spread (rotation preserves |v| = w.speed, so the fan survives and arcs don't cheat speed).
     // Out of solve range (or hip fire, no aim point): the old straight pitch takes over; hip fire
     // flies flat and simply drops under BULLET_GRAV in flight.
+    // OTS direct fire (author): when pitch arrives on the wire the volley flies ALONG the aim ray
+    // (yaw from `aim`, pitch from aimPitch) at weapon speed — the player sets the arc by aiming
+    // themselves; BULLET_GRAV curves it down in flight exactly like the iso arch. No ground sampling.
+    const direct = Number.isFinite(aimPitch);
     let sol = null;
-    if (aimPt) {
+    if (aimPt && !direct) {
       sol = solveLaunch(m.x, m.y + GUN_Y, m.z, aimPt[0], aimPt[1], aimPt[2], w.speed, BULLET_GRAV);
       if (sol) this.diag.arcShots += 1; // gate hook: the ballistic path is live
     }
@@ -1253,7 +1282,13 @@ export class RoundsGame extends Node3D {
       const oy = m.y + GUN_Y;
       const oz = m.z + dir[1] * 0.6;
       let vx, vy, vz;
-      if (sol) {
+      if (direct) {
+        // velocity ALONG the aim ray: yaw=ang (spread fan), pitch=aimPitch; |v| stays w.speed
+        const cp = Math.cos(aimPitch);
+        vx = Math.sin(ang) * cp * w.speed;
+        vy = Math.sin(aimPitch) * w.speed;
+        vz = Math.cos(ang) * cp * w.speed;
+      } else if (sol) {
         const c = Math.cos(off), s = Math.sin(off);
         vx = sol.vx * c - sol.vz * s;
         vz = sol.vx * s + sol.vz * c;
@@ -2323,6 +2358,8 @@ export class RoundsGame extends Node3D {
       // additive aim point: only sent when the cursor (or bot) is actually aiming at a height —
       // flat shots keep the exact wire shape old peers validated
       ...(aimP ? { aimP: [R2(aimP[0]), R2(aimP[1]), R2(aimP[2])] } : {}),
+      // additive OTS pitch: third-person only, so the authority fires DIRECTLY along the aim ray
+      ...(this.viewMode === 'ots' && Number.isFinite(this.otsPitch) ? { aimPitch: R2(this.otsPitch) } : {}),
     });
   }
 
