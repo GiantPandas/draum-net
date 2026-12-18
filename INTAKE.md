@@ -618,12 +618,49 @@ red gate; `declined` entries are answers, not silences — the filing session re
   untouched. Gates: unit 136/136 (new endpoints/midpoint/monotonic/clamp test), check clean,
   e2e:rounds 54/54. Tuning knobs: `PAD_AIM_MIN`/`PAD_AIM_MAX` — playtest decides the feel.
 
+### REQ-016 | Settings menu — adjustable mouse sensitivity (+ persistence), room for future options
+- date: 2026-12-18
+- from: author (PedanticRaver) via Discord #raver-rounds-3d, recorded by the RaverRounds3D game session
+- type: feature
+- detail: Author playtest (OTS batch #2): "mouse sens is a little spicy, wouldn't mind a settings menu
+  or something to adjust it." OTS mouse-look sensitivity is a hardcoded constant (`OTS_SENS`, now
+  0.0016 rad/px — dropped from 0.0024 as a stopgap in f2ac775). A settings menu lets the author and
+  friends tune look feel to taste. Proposed design: a small options panel (a key + a lobby/pause entry)
+  with a mouse-sensitivity slider that writes into the existing `rounds3d_cfg` localStorage bag (same
+  persistence as wins/offers/level/ch) and applies live to OTS look; structured so future options
+  (camera distance, FOV) can join. Game UI only — no wire, no engine.
+- scope: games/rounds3d — `ui.html` (options panel + slider), `game.js`/`rounds_game.js` (read the cfg
+  sens, apply to OTS look), `rounds3d_cfg` persistence; an e2e assertion that a changed sens persists
+  and applies.
+- STATUS: open — design proposed in-thread 2026-12-18; the stopgap default-sens drop already landed in
+  f2ac775. Awaiting the author's go-ahead on the panel before building.
+
 ---
 
 ## Session log (progress handoff)
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-18 — **OTS playtest batch #2 `f2ac775` (Hermes game session, RaverRounds3D clone).**
+  Author re-playtested the over-the-shoulder view: "mouse sens is a little spicy, wouldn't mind a
+  settings menu ... mouse look is reversed left to right. Rotating cam on controller is flipped too.
+  3rd pers view should have a trajectory that isn't solved for by sampling where the crosshair touches
+  the ground, just shoot based on where I'm aiming, bullets should still respect same gravity as iso
+  arch ... 3rd pers view animations look jittery when moving around the map." Four fixes, all local
+  except one additive wire field. (1) **Look reversed** — mouse-look AND right-stick yaw were both
+  inverted (right input turned left); flipped both so right = right, and dropped the default `OTS_SENS`
+  0.0024 → 0.0016 as a stopgap (a real settings menu is filed as **REQ-016**, open). (2) **OTS
+  trajectory** — shots no longer solve a mortar arc to the crosshair's ground point: a new additive
+  `aimPitch` input field carries camera pitch and `_shoot` fires the volley ALONG the aim ray (yaw +
+  pitch) at weapon speed under the same gravity as the iso arch, so the player sets the trajectory by
+  aiming; iso keeps its solved arc and the trajectory hint previews the direct-fire arc in OTS.
+  (3) **Camera jitter** — the OTS camera followed the raw `pstate` row while the character mesh renders
+  from the interpolation buffer (INTERP_DELAY behind), so the close camera and the character disagreed
+  whenever speed/direction changed; the camera now tracks the actor's rendered position (a no-op on the
+  authority tab, where `actor.position` IS the sim position). Gates: unit 138/138, e2e:rounds 55/55,
+  check clean; probe confirms OTS direct-fire velocity = aim ray × speed (vy negative when aiming down,
+  |v| unchanged) with the iso mortar untouched.
 
 - 2026-12-18 — **OTS controls fix batch `c34d818` (Hermes game session, RaverRounds3D clone).**
   Author playtested the new over-the-shoulder toggle: "all of the controls are backwards left is
