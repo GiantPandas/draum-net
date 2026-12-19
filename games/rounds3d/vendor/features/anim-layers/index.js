@@ -114,19 +114,50 @@ export class OverlayChannel {
   }
 }
 
+/** Directional locomotion gaits. The resolver picks the cycle FAMILY from `gait` — derived by the
+ *  avatar from its smoothed world move direction against the facing yaw (the character faces the
+ *  aim, so strafing / backpedalling is the norm, not the exception). The game-side alias table maps
+ *  each state onto its rig's bank clip; 'fwd' is the default and the fallback for any unknown gait,
+ *  so a bank without the directional clips degrades to the forward jog exactly as before. */
+export const LOCOMOTION_GAIT = {
+  fwd: 'jog_fwd_loop_fit',
+  back: 'jog_back_loop_fit',
+  strafe_l: 'jog_strafe_l_loop_fit',
+  strafe_r: 'jog_strafe_r_loop_fit',
+};
+
 /** The base resolver, extracted pure: locomotion flags ONLY — the overlay channel is
  *  structurally invisible to it, and that separation is the no-leg-freeze property. Order
- *  matters: dance/block own the body, then air (jump_start window → jump_loop), then jog,
- *  then talking, then the armed idle. */
+ *  matters: dance/block own the body, then air (jump_start window → jump_loop), then jog
+ *  (directional via `gait`), then talking, then the armed idle. */
 export function resolveBaseState({
-  dance, block, air, airEntryT, takeoffWin, walking, mouth, talking = 0.08,
+  dance, block, air, airEntryT, takeoffWin, walking, gait = 'fwd', mouth, talking = 0.08,
 }) {
   if (dance) return 'dance_loop_fit';
   if (block) return 'idle_shield_loop_fit';
   if (air) return airEntryT < takeoffWin ? 'jump_start_fit' : 'jump_loop_fit';
-  if (walking) return 'jog_fwd_loop_fit';
+  if (walking) return LOCOMOTION_GAIT[gait] ?? LOCOMOTION_GAIT.fwd;
   if (mouth > talking) return 'idle_talking_loop_fit';
   return 'pistol_idle_loop_fit'; // armed idle — this arena always holds a weapon
+}
+
+/** Gait from a smoothed world move direction against the facing yaw — pure + unit-gated, because
+ *  the sign convention is the easy thing to get wrong (a flipped right vector = moonwalking).
+ *  Convention (three.js right-handed, Y-up): facing = [sin yaw, cos yaw], right = [cos yaw, -sin
+ *  yaw]. `mdirX/Z` is the avatar's smoothed horizontal move direction; `walking` gates it (idle
+ *  resets to forward); a direction below the deadband (`ml <= 0.2`) holds `prev` so a decel never
+ *  flickers the cycle. Bands: |rel| < 50° forward, > 130° back, else strafe (sign of right).
+ *  @returns {'fwd'|'back'|'strafe_l'|'strafe_r'} */
+export function gaitFromMoveDir(mdirX, mdirZ, yaw, walking, prev = 'fwd') {
+  if (!walking) return 'fwd';
+  const ml = Math.hypot(mdirX, mdirZ);
+  if (!(ml > 0.2)) return prev; // weak direction: hold the last gait
+  const sy = Math.sin(yaw), cy = Math.cos(yaw);
+  const fwd = (mdirX / ml) * sy + (mdirZ / ml) * cy; // dot(move, facing)
+  const rgt = (mdirX / ml) * cy - (mdirZ / ml) * sy; // dot(move, right)
+  const deg = Math.atan2(rgt, fwd) * (180 / Math.PI); // 0 fwd · +90 right · 180 back · -90 left
+  const a = Math.abs(deg);
+  return a < 50 ? 'fwd' : a > 130 ? 'back' : rgt > 0 ? 'strafe_r' : 'strafe_l';
 }
 
 /** Should a held BASE one-shot hand back to the resolver instead of holding?

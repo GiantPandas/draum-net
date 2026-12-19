@@ -39,10 +39,10 @@ import { loadSafe } from 'skap/runtime';
 import { charById } from './characters.js';
 import { PLAYER_H } from './level.js';
 import { isRootPositionTrack, flattenToFirstKey, jogTimeScale, isPositionTrack, scaleValues, rescaleFactor, SC_LIB_HEIGHT, AF_LIB_HEIGHT } from './clip_normalize.js';
-import { OverlayChannel, resolveBaseState, landHandoff, upperBodyTrackList, OVERLAY_FADE } from '../vendor/features/anim-layers/index.js';
+import { OverlayChannel, resolveBaseState, landHandoff, upperBodyTrackList, OVERLAY_FADE, LOCOMOTION_GAIT, gaitFromMoveDir } from '../vendor/features/anim-layers/index.js';
 
 const POISON_GREEN = new THREE.Color('#2ee06a');
-const FADE = 0.18; // base-state crossfades: stance swaps read as transitions, not cuts
+const FADE = 0.12; // base-state crossfades: quick blends, not cuts — a stop reads settled inside the decel window
 const AIR_IN = 0.15; // airborne entry delta (noodle's knobs, now ground-relative)
 const AIR_OUT = 0.04; // airborne exit delta
 const AIR_HOLD = 0.12; // minimum airtime before the exit commits (interp y never strobes)
@@ -87,7 +87,17 @@ const AF_JUMP_CLIP = 'pistol jump_fit_2'; // 0.80s baked takeoff->air->landing a
 const AF_ALIAS = [
   ['pistol_idle_loop_fit', AF_IDLE_CLIP, true],
   ['jog_fwd_loop_fit', AF_JOG_CLIP, true],
+  // Directional locomotion (BUG-018): the ActionForge pack ships back/strafe cycles the resolver
+  // never reached — the character faces the AIM, so moving sideways/backward used to play the
+  // forward run. strafe_r/strafe_l map to the pack's two strafe takes; if a playtest shows one
+  // side moonwalking, swap the two clip names below (the mapping is the only guess here).
+  ['jog_back_loop_fit', 'pistol run backward_fit', true],
+  ['jog_strafe_r_loop_fit', 'pistol strafe_fit', true],
+  ['jog_strafe_l_loop_fit', 'pistol strafe_fit_2', true],
 ];
+// Base states that cycle the legs with ground speed — the stride-matched timeScale ramp (below)
+// applies to all of them, not just the forward jog, or a strafe/back cycle skates at speed.
+const LOCOMOTION_STATES = new Set(Object.values(LOCOMOTION_GAIT));
 let libPromise = null;
 function clipLib() {
   libPromise ??= Promise.all([
@@ -181,6 +191,10 @@ export class RiggedAvatar {
     this._airEntryT = 0; // time since airborne entry (drives the jump_start window)
     this._walking = false;
     this._rate = 1;
+    this._mdirX = 0; // smoothed world move direction — the gait input (fwd/back/strafe vs facing)
+    this._mdirZ = 0;
+    this._gait = 'fwd'; // 'fwd' | 'back' | 'strafe_l' | 'strafe_r'
+    this._facingYaw = 0; // last facing yaw handed to update() (the actor's rotation.y)
     this.mouth = 0;
     this.mouthTarget = 0;
     this._t = 0;
@@ -503,6 +517,7 @@ export class RiggedAvatar {
       airEntryT: this._airEntryT,
       takeoffWin: this._takeoffWin,
       walking: this._walking,
+      gait: this._gait,
       mouth: this.mouth,
     });
     if (this._afJump && (s === 'jump_start_fit' || s === 'jump_loop_fit')) return this._afJump;
@@ -514,15 +529,28 @@ export class RiggedAvatar {
    * surface underfoot (sim floorY, -999 while airborne — the delta is the honest air signal on
    * islands AND decks); `mouthTarget` is the smoothed voice level.
    */
-  update(dt, worldPos, mouthTarget = this.mouthTarget, groundY = 0) {
+  update(dt, worldPos, mouthTarget = this.mouthTarget, groundY = 0, yaw = this._facingYaw) {
     if (!this.built) return;
     this._t += dt;
     this.mouthTarget = mouthTarget;
+    this._facingYaw = yaw;
     // horizontal speed from our own movement — works identically on authority and client sides
-    const moved = Math.hypot(worldPos.x - this._prev.x, worldPos.z - this._prev.z);
+    const dx = worldPos.x - this._prev.x;
+    const dz = worldPos.z - this._prev.z;
+    const moved = Math.hypot(dx, dz);
     this._prev.copy(worldPos);
     const inst = dt > 0 ? moved / dt : 0;
-    this._speed += (inst - this._speed) * Math.min(1, dt * 10); // smooth snapshot steps
+    // stride smoothing, asymmetric: normal rate while moving, but when the instantaneous speed
+    // collapses below walking pace (keys up / snapshot frozen) decay ~2x faster so the run hands
+    // back to idle INSIDE the decel window instead of trailing it (the "stop plays too long" fix)
+    const smooth = inst < 0.5 ? 22 : 10;
+    this._speed += (inst - this._speed) * Math.min(1, dt * smooth);
+    // smoothed world move direction for the gait; held when nearly stopped so a decel never flickers
+    if (moved > 1e-5 && dt > 0) {
+      const k = Math.min(1, dt * 10);
+      this._mdirX += (dx / moved - this._mdirX) * k;
+      this._mdirZ += (dz / moved - this._mdirZ) * k;
+    }
 
     // airborne hysteresis, relative to the surface (the deck fix): enter above AIR_IN, exit
     // below AIR_OUT with a minimum airtime — floorY -999 makes the delta huge mid-flight
@@ -538,6 +566,10 @@ export class RiggedAvatar {
     }
     // walk hysteresis: commit above 0.6 u/s, release below 0.3 — micro-movement can't chatter
     this._walking = this._walking ? this._speed > 0.3 : this._speed > 0.6;
+    // gait: which directional cycle to play — smoothed move direction vs facing yaw. The character
+    // faces the AIM, so this is what makes strafing / backpedalling read instead of always forward.
+    // The sign convention lives pure + unit-gated in anim_layers.js (gaitFromMoveDir).
+    this._gait = gaitFromMoveDir(this._mdirX, this._mdirZ, this._facingYaw, this._walking, this._gait);
     // the voice: smooth the level like the GLB jaw did; the talking idle reads it
     this.mouth += (this.mouthTarget - this.mouth) * Math.min(1, dt * 24);
 
@@ -586,7 +618,7 @@ export class RiggedAvatar {
     // with root motion flattened (BUG-005) the legs must cycle at the actor's real ground speed
     // or the feet skate; jogTimeScale divides SPEED by the clip's native 5.449 u/s stride.
     const act = this.actions.get(this._state);
-    if (act && this._state === 'jog_fwd_loop_fit') {
+    if (act && LOCOMOTION_STATES.has(this._state)) {
       const rateTarget = jogTimeScale(this._speed);
       this._rate += (rateTarget - this._rate) * Math.min(1, dt * 8);
       act.timeScale = this._rate;

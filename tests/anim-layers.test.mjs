@@ -16,6 +16,7 @@ import { dirname, join } from 'node:path';
 import {
   isLowerBodyTrack, upperBodyTrackList, overlayWeight, blendWeight,
   OVERLAY_BLEND, OVERLAY_PEAK_WEIGHT, OVERLAY_FADE, OverlayChannel, resolveBaseState, landHandoff,
+  gaitFromMoveDir,
 } from '../packages/features/anim-layers/index.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -198,6 +199,44 @@ test('resolveBaseState: locomotion flags only — dance/block/air/jog/talking/id
   assert.equal(resolveBaseState({ ...FLAGS, dance: true }), 'dance_loop_fit');
   assert.equal(resolveBaseState({ ...FLAGS, dance: true, block: true, walking: true }),
     'dance_loop_fit', 'dance is the top precedence (end/draft phase owns everyone)');
+});
+
+test('resolveBaseState: gait picks the directional locomotion cycle (BUG-018)', () => {
+  assert.equal(resolveBaseState({ ...FLAGS, walking: true }), 'jog_fwd_loop_fit',
+    'gait defaults to the forward jog');
+  assert.equal(resolveBaseState({ ...FLAGS, walking: true, gait: 'back' }), 'jog_back_loop_fit');
+  assert.equal(resolveBaseState({ ...FLAGS, walking: true, gait: 'strafe_l' }), 'jog_strafe_l_loop_fit');
+  assert.equal(resolveBaseState({ ...FLAGS, walking: true, gait: 'strafe_r' }), 'jog_strafe_r_loop_fit');
+  assert.equal(resolveBaseState({ ...FLAGS, walking: true, gait: 'diagonal' }), 'jog_fwd_loop_fit',
+    'an unknown gait falls back to forward — a bank without the clips degrades cleanly');
+  assert.equal(resolveBaseState({ ...FLAGS, gait: 'back' }), 'pistol_idle_loop_fit',
+    'gait is ignored when not walking');
+  assert.equal(resolveBaseState({ ...FLAGS, air: true, airEntryT: 0.3, gait: 'back' }), 'jump_loop_fit',
+    'air outranks gait');
+  assert.equal(resolveBaseState({ ...FLAGS, block: true, walking: true, gait: 'strafe_r' }),
+    'idle_shield_loop_fit', 'the shield owns the body regardless of gait');
+});
+
+test('gaitFromMoveDir: the sign convention maps move direction vs facing to the right cycle (BUG-018)', () => {
+  const G = gaitFromMoveDir;
+  // yaw 0 => facing +Z, right +X (three.js right-handed, Y-up)
+  assert.equal(G(0, 1, 0, true), 'fwd', 'along +Z while facing +Z is forward');
+  assert.equal(G(0, -1, 0, true), 'back', 'along -Z is backpedalling');
+  assert.equal(G(1, 0, 0, true), 'strafe_r', 'along +X (right of facing) strafes right');
+  assert.equal(G(-1, 0, 0, true), 'strafe_l', 'along -X (left of facing) strafes left');
+  // the facing frame rotates with yaw: yaw=PI/2 => facing +X, right -Z
+  assert.equal(G(1, 0, Math.PI / 2, true), 'fwd', 'facing +X, moving +X is forward');
+  assert.equal(G(0, -1, Math.PI / 2, true), 'strafe_r', 'facing +X, moving -Z strafes right');
+  assert.equal(G(0, 1, Math.PI / 2, true), 'strafe_l', 'facing +X, moving +Z (its left) strafes left');
+  assert.equal(G(-1, 0, Math.PI / 2, true), 'back', 'facing +X, moving -X backpedals');
+  // diagonals land in the bands (45° is still forward; ~63° is a strafe; ~153° is back)
+  assert.equal(G(1, 1, 0, true), 'fwd', 'a 45° diagonal reads as forward');
+  assert.equal(G(1, 0.5, 0, true), 'strafe_r', 'a shallow forward-right diagonal strafes right');
+  assert.equal(G(0.5, -1, 0, true), 'back', 'a mostly-backward diagonal backpedals');
+  assert.equal(G(-1, -0.5, 0, true), 'strafe_l', 'a backward-left diagonal strafes left');
+  // gates: idle resets to forward; a weak direction holds the previous gait (no decel flicker)
+  assert.equal(G(0, -1, 0, false), 'fwd', 'not walking resets to forward');
+  assert.equal(G(0.1, 0.05, 0, true, 'back'), 'back', 'a below-deadband direction holds the last gait');
 });
 
 test('the no-leg-freeze property: an active overlay cannot change the resolved base state', () => {

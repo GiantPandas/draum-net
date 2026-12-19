@@ -149,7 +149,8 @@ export class PlayerActor extends Node3D {
       }
     }
     if (!av || !av.built) return; // invisible until the template lands
-    av.update(dt, this.position, this.mouthTarget, this.groundY);
+    // facing rides along so the avatar can pick the directional gait (fwd/back/strafe vs the aim)
+    av.update(dt, this.position, this.mouthTarget, this.groundY, this.rotation.y);
   }
 
   /** Cosmetic recoil twitch on the gun arm (shots call it per tab). */

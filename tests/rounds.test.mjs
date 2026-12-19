@@ -588,6 +588,18 @@ test('the combat state machine only references clips the library has', () => {
   for (const name of used) assert.ok(lib.has(name), `state machine references missing clip: ${name}`);
 });
 
+test('the ActionForge bank carries the directional locomotion clips the rig aliases (BUG-018)', () => {
+  // the merged bank aliases these state names onto ActionForge clips (rigged_avatar.js AF_ALIAS);
+  // a clip name missing from the pack is a silent no-op state, so pin the contract at the data level
+  const src = readFileSync(new URL('../games/rounds3d/assets/import/austrim0.clips.js', import.meta.url), 'utf8');
+  const af = new Set([...src.matchAll(/\{"name":"([^"]+)","d":/g)].map((m) => m[1]));
+  const aliased = [
+    'pistol idle_fit', 'pistol run_fit', 'pistol jump_fit_2',
+    'pistol run backward_fit', 'pistol strafe_fit', 'pistol strafe_fit_2',
+  ];
+  for (const name of aliased) assert.ok(af.has(name), `AF bank missing aliased clip: ${name}`);
+});
+
 test('height normalisation lands every character at PLAYER_H', () => {
   // the build measures the rest-pose box and scales an inner group: s = PLAYER_H / h, feet pinned
   // to y=0. Pure math here — the probe screenshot proves the meshes; this pins the contract.

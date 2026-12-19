@@ -606,7 +606,8 @@ try {
     // name ever becoming the base state, the old leg-freeze bug — never tripped. Unit-gated
     // contract lives in tests/anim-layers.test.mjs; this is the live-game proof.
     [`moving avatar stays in locomotion while one-shots play (base mid-hold=${animMid?.base}, moving-fire overlays=${anim?.shotMoving}, freeze tripwire=${anim?.freeze})`,
-      animMid?.base === 'jog_fwd_loop_fit' && (anim?.shotMoving ?? 0) >= 1 && anim?.freeze === 0],
+      ['jog_fwd_loop_fit', 'jog_back_loop_fit', 'jog_strafe_l_loop_fit', 'jog_strafe_r_loop_fit'].includes(animMid?.base)
+        && (anim?.shotMoving ?? 0) >= 1 && anim?.freeze === 0],
     // faces: every pool card renders a chip in the sandbox panel; clients render full card faces on offers
     [`every pool card renders a face chip (${chips})`, chips >= 27],
     [`draft overlays render full card faces (${bobFaces} svg on the drafted tab's page, drafted=[${JSON.stringify(drafted)}])`, bobFaces >= 1],
