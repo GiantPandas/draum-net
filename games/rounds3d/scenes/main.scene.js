@@ -25,13 +25,19 @@ const ROCK = { map: 'textures/rock.png', repeat: [3, 2], roughness: 1, flatShadi
 
 export default node(Node3D, { name: 'Main' }, [
   // fog gives the cloud ring depth and softens the horizon; near=70 keeps the whole arena crisp
-  node(WorldEnvironment, { background: ['#8ec5f0', '#e8f2fa'], ambientEnergy: 0.6, fog: { color: '#d9e9f8', near: 70, far: 220 } }),
+  // DUSK PASS (author playtest 2026-12-19 — "the day sky is kinda flashbangy"): the day gradient
+  // ['#8ec5f0','#e8f2fa'] + pale fog washed the whole frame near-white. Deep indigo → dusky violet
+  // now, fog pulled to match the horizon so the cloud ring still reads, ambient down a notch.
+  // Interim art direction until the outer-space sky lands (render-only; nothing touches the wire).
+  node(WorldEnvironment, { background: ['#1b2547', '#6e4f79'], ambientEnergy: 0.45, fog: { color: '#3d3157', near: 70, far: 220 } }),
   // One sun. shadowAutoRange measures the scene's own bounds and sizes + centers the shadow box on them, so the
   // whole arena stays shadowed from every camera angle. The old camera-focus box (cameraPos + forward×12, ±20)
   // drifted off the island as the camera orbited and the far half (pillars, south satellite) lost all shadows;
   // the hand-guessed shadowRange 50 covered it but wasted the map. Fitting the bounds (~31u, all six levels are
   // concentric) is tighter, so these stylized shapes get sharper shadows on the engine's fixed 2048 map.
-  node(DirectionalLight3D, { name: 'Sun', energy: 2.6, shadowAutoRange: true }),
+  // Energy 2.6 → 2.0 with the dusk pass: low sun reads as evening without dimming the amber pads /
+  // light-stone caps (the functional "launch" / "landable" signals must stay legible).
+  node(DirectionalLight3D, { name: 'Sun', energy: 2.0, shadowAutoRange: true }),
 
   // Arena variants: EVERY level exists in the scene once, hidden except the active one. The game
   // swaps visibility off the snapshot's `lv` scalar and calls setActiveLevel — same data in every
