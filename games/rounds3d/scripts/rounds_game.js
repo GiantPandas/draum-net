@@ -35,11 +35,12 @@ const OTS_RIGHT = 0.62;       // right-shoulder offset (u) — puts the player l
 const OTS_SENS = 0.0016;      // yaw/pitch radians per px of locked mouse movement (author: 0.0024 was spicy)
 const OTS_PITCH_MIN = -1.05;  // look-down clamp (rad)
 const OTS_PITCH_MAX = 1.25;   // look-up clamp (rad) — upper decks need headroom
-// REQ-014 playtest #3 (author): OTS rounds launch ~30° ABOVE the crosshair — a constant upward
+// REQ-014 playtest #3 (author): OTS rounds launch ABOVE the crosshair — a constant upward
 // bias on the launch pitch (direct fire; no crosshair auto-solve). Aim at the horizon and the
 // round arcs + carries (flat shots no longer drop at your feet); aim BELOW the horizon for close
 // targets, since the barrel always rides this high. Learning the arc is the intended skill.
-const OTS_LAUNCH_OFFSET = 0.52; // rad (~30° up): launch pitch = aim pitch + this
+// Playtest #4 (author): #3's ~30° carried too far — tuned down to ~20°.
+const OTS_LAUNCH_OFFSET = 0.35; // rad (~20° up): launch pitch = aim pitch + this
 const OTS_STEER = 2.6;        // right-stick steering rate in OTS (rad/s)
 const OTS_FOLLOW = 14;        // camera position smoothing rate (1/s)
 const OTS_CAM_R = 0.34;       // camera collision radius (pull-in off pillars/decks)
@@ -1295,7 +1296,7 @@ export class RoundsGame extends Node3D {
       let vx, vy, vz;
       if (direct) {
         // velocity along the LAUNCH ray: yaw=ang (spread fan), pitch = aim + upward bias
-        // (OTS_LAUNCH_OFFSET ~30° — horizon aim arcs/carries, aim below the horizon for close
+        // (OTS_LAUNCH_OFFSET ~20° — horizon aim arcs/carries, aim below the horizon for close
         // targets). |v| stays w.speed; BULLET_GRAV curves it down in flight like the iso arch.
         const lp = aimPitch + OTS_LAUNCH_OFFSET;
         const cp = Math.cos(lp);
