@@ -390,13 +390,18 @@ export class RoundsGame extends Node3D {
     const w = m.stats?.w ?? computeStats(m.cards ?? []).w;
     let hvx, hvy, hvz, tEnd;
     if (otsDirect) {
-      // preview the REAL launch: aim pitch + upward bias (same as _shoot), so the hint traces
-      // the arc the round actually flies
+      // preview the REAL launch — same convergence as _shoot (playtest #5): horizontal yaw rides
+      // from the body toward the crosshair's landing point (ap), so the dots trace the arc the
+      // round actually flies; vertical stays manual (aim pitch + upward bias). No aim point:
+      // parallel as before.
+      const yaw = (Array.isArray(ap) && ap.length === 3 && Number.isFinite(ap[0]) && Number.isFinite(ap[2]))
+        ? Math.atan2(ap[0] - m.x, ap[2] - m.z)
+        : this.otsYaw;
       const lp = this.otsPitch + OTS_LAUNCH_OFFSET;
       const cp = Math.cos(lp);
-      hvx = Math.sin(this.otsYaw) * cp * w.speed;
+      hvx = Math.sin(yaw) * cp * w.speed;
       hvy = Math.sin(lp) * w.speed;
-      hvz = Math.cos(this.otsYaw) * cp * w.speed;
+      hvz = Math.cos(yaw) * cp * w.speed;
       tEnd = Math.max(0.15, Math.min(1.2, 14 / w.speed)); // ~14u of flight, clamped for slow/fast weapons
     } else {
       const sol = solveLaunch(m.x, m.y + GUN_Y, m.z, ap[0], ap[1], ap[2], w.speed, BULLET_GRAV);
@@ -469,10 +474,14 @@ export class RoundsGame extends Node3D {
       this._otsBase.y += (ay - this._otsBase.y) * k;
       this._otsBase.z += (az - this._otsBase.z) * k;
     }
-    // desired shoulder point: behind (-forward), above, offset right — offset applied INSTANTLY
-    const tx = this._otsBase.x - sy * OTS_DIST + cy * OTS_RIGHT;
+    // desired shoulder point: behind (-forward), above, offset right — offset applied INSTANTLY.
+    // Sign: (−cy, +sy) is the player's RIGHT (verified against the three.js lookAt basis at four
+    // yaws); the old (cy, −sy) rode the LEFT shoulder, putting the player right of centre — the
+    // opposite of this constant's documented intent — and flipping every parallax offset to the
+    // right side of the crosshair (author playtest #5).
+    const tx = this._otsBase.x - sy * OTS_DIST - cy * OTS_RIGHT;
     const ty = this._otsBase.y + OTS_HEIGHT;
-    const tz = this._otsBase.z - cy * OTS_DIST - sy * OTS_RIGHT;
+    const tz = this._otsBase.z - cy * OTS_DIST + sy * OTS_RIGHT;
     // camera collision: march from the player's head toward the shoulder point and stop just before
     // the first pillar/deck intrusion (last safe sample wins) so the camera never clips through
     const hx = ax, hy = ay + PLAYER_H * 0.85, hz = az;
@@ -1281,6 +1290,16 @@ export class RoundsGame extends Node3D {
     // (yaw from `aim`, pitch from aimPitch) at weapon speed — the player sets the arc by aiming
     // themselves; BULLET_GRAV curves it down in flight exactly like the iso arch. No ground sampling.
     const direct = Number.isFinite(aimPitch);
+    // OTS convergence (author playtest #5): the shoulder rig keeps the camera 0.62u off the muzzle
+    // line, and rounds flying PARALLEL to the view axis missed the crosshair they were aimed with
+    // at close/mid range ("bullet is flying to the right of the crosshair"). The crosshair's
+    // landing point already rides the wire as aimPt — converge the horizontal yaw onto it so the
+    // round visibly flies where the crosshair points. Vertical stays manual (launch pitch = aim
+    // pitch + bias — the learned arc of playtest #3/#4): convergence makes the horizontal direction
+    // honest, it never guarantees a hit. No aim point (bot / old client): parallel as before.
+    const baseD = direct && Array.isArray(aimPt) && Number.isFinite(aimPt[0]) && Number.isFinite(aimPt[2])
+      ? Math.atan2(aimPt[0] - m.x, aimPt[2] - m.z)
+      : base;
     let sol = null;
     if (aimPt && !direct) {
       sol = solveLaunch(m.x, m.y + GUN_Y, m.z, aimPt[0], aimPt[1], aimPt[2], w.speed, BULLET_GRAV);
@@ -1288,7 +1307,7 @@ export class RoundsGame extends Node3D {
     }
     for (let i = 0; i < w.count; i++) {
       const off = w.count > 1 ? w.spread * (i / (w.count - 1) - 0.5) * 2 : 0;
-      const ang = base + off;
+      const ang = (direct ? baseD : base) + off; // direct fire converges on the crosshair point
       const dir = [Math.sin(ang), Math.cos(ang)];
       const ox = m.x + dir[0] * 0.6;
       const oy = m.y + GUN_Y;
