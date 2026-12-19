@@ -34,8 +34,15 @@ export function moveVector(m) {
 /** Six-character room code from an unambiguous alphabet (no O/0/I/1). */
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export function roomCode(len = 6) {
+  // crypto.getRandomValues, NOT Math.random: the engine swaps Math.random for a seeded,
+  // deterministic generator (lockstep/replay), so a Math.random room code is reproducible —
+  // every room hands out the same code (this shipped as "always MMAGZQ"). Room codes must be
+  // UNPREDICTABLE, not reproducible; Web Crypto is untouched by the engine (same reason ticket()
+  // uses it). The 32-symbol alphabet divides 256 evenly, so byte % 32 is uniform (no bias).
+  const bytes = new Uint8Array(len);
+  crypto.getRandomValues(bytes);
   let out = '';
-  for (let i = 0; i < len; i++) out += ALPHABET[Math.floor(Math.random() * ALPHABET.length)];
+  for (let i = 0; i < len; i++) out += ALPHABET[bytes[i] % ALPHABET.length];
   return out;
 }
 

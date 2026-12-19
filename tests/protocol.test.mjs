@@ -30,6 +30,23 @@ test('room codes use the unambiguous alphabet', () => {
   }
 });
 
+test('room codes ignore a seeded Math.random (the engine overrides it in-browser)', () => {
+  // Regression (the "always MMAGZQ" bug): roomCode() used to call Math.random(), but in the browser
+  // the engine swaps Math.random for a seeded, deterministic generator (lockstep/replay) — so every
+  // room was handed the SAME code. Pin Math.random to a fixed value (simulating the engine) and
+  // roomCode must STILL vary: it has to draw from crypto.getRandomValues, not Math.random. With the
+  // bug, every draw collapses to one code and this gate goes red.
+  const real = Math.random;
+  Math.random = () => 0.5;
+  try {
+    const codes = new Set();
+    for (let i = 0; i < 12; i++) codes.add(roomCode());
+    assert.ok(codes.size > 1, 'roomCode drew from Math.random (which the engine seeds) — room codes are reproducible');
+  } finally {
+    Math.random = real;
+  }
+});
+
 test('tickets are 32 hex chars and not repeated', () => {
   const a = ticket();
   assert.match(a, /^[0-9a-f]{32}$/);
