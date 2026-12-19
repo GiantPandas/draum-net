@@ -136,6 +136,7 @@ export class RoundsGame extends Node3D {
     this.vfx = this.tree.getNodesInGroup('vfx')[0] ?? null; // pooled combat FX — cosmetic, local per tab
     this.juice = this.tree.getNodesInGroup('juice')[0] ?? null; // round-start pulses + sudden-death rim (§E) — cosmetic, local per tab
     this.hint = this.tree.getNodesInGroup('hint')[0] ?? null; // REQ-013 trajectory hint — cosmetic, local per tab
+    this.sky = this.tree.getNodesInGroup('sky')[0] ?? null; // procedural space dome — render-only, cycles per round (REQ-024/029)
     this.camNode = this.tree.getNodesInGroup('camera')[0] ?? null;
     // shield bubbles: one translucent shell per member, shown whenever that member's block is live.
     // Purely display — authority truth (blockUntil) and the client mirror (snapshot bl bit) both feed
@@ -845,6 +846,7 @@ export class RoundsGame extends Node3D {
     // body/QA hook: a slot's actor — harnesses read charId/built/measureHeight to prove roster
     // swaps, the gun socket and height normalization are real (same shape as __forceBlock)
     window.__actorOf = (id) => this._actorFor(id);
+    window.__testSky = (i) => this.sky?.instant(i ?? 0); // art/QA hook — hard-cut the space dome for screenshots
     this.diag.memberCount = this.pstate.size; // dummies count as members for HUD/scoreboard
     this._showHud();
     this._renderSandbox();
@@ -3119,6 +3121,7 @@ export class RoundsGame extends Node3D {
     this.sudden = false;
     this.juice?.setSudden(false);
     this.juice?.padPulse();
+    this.sky?.next(); // space-sky cycle: every round start advances the dome one scene, on every tab
     const el = document.getElementById('count');
     if (!el) return;
     this._countShown = 'go';

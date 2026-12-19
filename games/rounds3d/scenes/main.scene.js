@@ -6,6 +6,7 @@ import { RoundsGame } from '../scripts/rounds_game.js';
 import { Decor } from '../scripts/decor.js';
 import { RoundJuice } from '../scripts/round_juice.js';
 import { TrajHint } from '../scripts/traj_hint.js';
+import { SpaceSky } from '../scripts/space_sky.js';
 import { Vfx } from '../vendor/features/vfx/index.js'; // upstream plugin — lifted from this game's rig
 import { LEVELS } from '../scripts/levels.js';
 // SPAWNS is a live binding now (the arena can swap mid-session) — the rig pool pre-places on the
@@ -25,11 +26,13 @@ const ROCK = { map: 'textures/rock.png', repeat: [3, 2], roughness: 1, flatShadi
 
 export default node(Node3D, { name: 'Main' }, [
   // fog gives the cloud ring depth and softens the horizon; near=70 keeps the whole arena crisp
-  // DUSK PASS (author playtest 2026-12-19 — "the day sky is kinda flashbangy"): the day gradient
-  // ['#8ec5f0','#e8f2fa'] + pale fog washed the whole frame near-white. Deep indigo → dusky violet
-  // now, fog pulled to match the horizon so the cloud ring still reads, ambient down a notch.
-  // Interim art direction until the outer-space sky lands (render-only; nothing touches the wire).
-  node(WorldEnvironment, { background: ['#1b2547', '#6e4f79'], ambientEnergy: 0.45, fog: { color: '#3d3157', near: 70, far: 220 } }),
+  // SPACE-SKY pass (REQ-024, landed under REQ-029): the view is painted by the procedural Sky dome
+  // (scripts/space_sky.js — nebula / black hole / ringed planet / solar forge, cycling per round).
+  // The gradient background is now a deep-space SAFETY NET behind the dome (only visible if the dome
+  // fails to draw), and the fog colour is darkened so fogged arena edges blend into the dome base —
+  // the violet dusk fog read as a haze over a starfield. Lighting is untouched: the amber pads /
+  // light-stone caps stay the functional signals (legibility first).
+  node(WorldEnvironment, { background: ['#05070f', '#0c1020'], ambientEnergy: 0.45, fog: { color: '#181c2e', near: 70, far: 220 } }),
   // One sun. shadowAutoRange measures the scene's own bounds and sizes + centers the shadow box on them, so the
   // whole arena stays shadowed from every camera angle. The old camera-focus box (cameraPos + forward×12, ±20)
   // drifted off the island as the camera orbited and the far half (pillars, south satellite) lost all shadows;
@@ -95,6 +98,7 @@ export default node(Node3D, { name: 'Main' }, [
 
   // Ambient drift below the island + pooled combat VFX + round-start/sudden-death juice
   // (all three purely local cosmetics — never synced)
+  node(SpaceSky, { name: 'Sky', groups: ['sky'] }), // procedural space background — cycles per round (REQ-024/029)
   node(Decor, { name: 'Decor' }),
   node(Vfx, { name: 'Vfx', groups: ['vfx'] }),
   node(RoundJuice, { name: 'Juice', groups: ['juice'] }),

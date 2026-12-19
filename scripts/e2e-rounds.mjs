@@ -110,7 +110,9 @@ async function open(query, inits = []) {
   await page.addInitScript(SYNTH_MIC);
   for (const init of inits) await page.addInitScript(init);
   const errors = watch(page);
-  await page.goto(`${origin}/play.html?${query}`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  // nosky=1 keeps the SpaceSky dome inert in the software-rendered harness (see the gate comment in
+  // games/rounds3d/scripts/space_sky.js). Players and the sky spikes never pass it — the dome renders.
+  await page.goto(`${origin}/play.html?${query ? query + '&' : ''}nosky=1`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForFunction(() => window.draumReady !== undefined, { timeout: 30000 });
   const boot = await page.evaluate(() => window.draumReady);
   if (!boot?.ok) throw new Error(`tab did not boot (${query}): ${JSON.stringify(boot?.error ?? boot).slice(0, 400)}`);
