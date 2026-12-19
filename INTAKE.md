@@ -1087,10 +1087,28 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 ---
 
+### REQ-027 | Fastball fire-rate sign flip fixed — interval ×0.5 → ×2
+- date: 2026-12-19
+- from: RaverRounds3D game session (author call on the REQ-026 flag)
+- type: feature
+- detail: REQ-026's balance audit flagged that Fastball's `interval: 0.5` DOUBLED the fire rate
+  (`fireCd = w.interval` seconds-between-shots), while the card's own description ("half fire rate")
+  and vanilla ROUNDS (attack speed −50%, Rounds2d.md §3B) both say slower. Author confirmed the
+  fix: `interval: 2` — fire rate halved, +250% bullet speed kept. Net effect: same damage per
+  shot at half the rate, faster rounds — the vanilla trade. Inline comment added at the card.
+- STATUS: landed a2f6e6e — unit 175/175, check clean.
+
+---
+
 ## Session log (progress handoff)
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-19 — **REQ-027 landed `a2f6e6e`: Fastball fire-rate sign flip fixed (RaverRounds3D game
+  session, Hermes).** Author call on the REQ-026 flag: Fastball now fires SLOWER (interval ×2,
+  vanilla attack-speed −50%) instead of the old ×0.5 double-rate; desc +150% speed unchanged. Closes
+  the REQ-026 open question. Gates: unit 175/175, check clean.
 
 - 2026-12-19 — **REQ-026 landed `05bc380`: default magazine 3 + card balance pass — feature cards
   stop gutting damage (RaverRounds3D game session, Hermes).** Author playtest: feature cards traded
