@@ -112,6 +112,18 @@ when `engine/src` is newer than `engine/dist` — a pull landed engine changes, 
 stays LF — a byte-compare gate false-positives across clones. Fresh clones without `engine/dist`
 skip with a warning.
 
+## Context efficiency (agent sessions)
+
+Work turns here are tool-heavy; unbatched tool output once filled a 236K-token session window in an
+afternoon (2026-12-18 forensics: ~133K tokens of individual read/search/terminal results vs ~9K of
+batched equivalents). Two rules:
+
+- **Batch 3+ related tool operations into one code-execution call** — Hermes `execute_code` (or
+  OpenCode Code Mode): filter/aggregate inside the script so only the final result enters context,
+  never every intermediate dump.
+- **Never whole-file-read a file over ~500 lines** — `search_files` first, then `read_file` with
+  `offset`/`limit` around the hits.
+
 ## Sharp edges
 
 - **PeerJS raw channels carry strings.** Anything object-shaped must be JSON-encoded by us (W1).
