@@ -63,3 +63,32 @@ export function apexHeight(oy, vy, grav) {
   if (vy <= 0) return oy;
   return oy + (vy * vy) / (2 * grav);
 }
+
+/**
+ * Focus-depth convergence for over-the-shoulder aim (REQ-014 playtest #6) — the horizontal
+ * firing direction from the player toward a point `focusDepth` units ALONG the centre view ray.
+ *
+ * Why: the OTS shoulder rig keeps the camera ~OTS_RIGHT off the muzzle line, so a round fired
+ * PARALLEL to the view axis misses the crosshair it was aimed with by that whole offset at close/
+ * mid range. Converging the yaw onto a far point ON the ray bends the round toward where the
+ * crosshair points. Converging onto the ground-HIT point instead is unstable: below the horizon
+ * that hit lands close to or BEHIND the player (the camera is only ~2u up, ~4.6u back), swinging
+ * the yaw up to ~165° ("dots rotate to the right, can't shoot below the horizon"). A fixed focus
+ * depth on the ray is stable at every pitch — the correction stays a few degrees — and the round
+ * still flies FORWARD under its own manual launch pitch.
+ *
+ * @param {number} ox,oz   centre-ray origin, horizontal (the camera position)
+ * @param {number} dx,dz   centre-ray direction's horizontal components (NOT normalized — the raw
+ *                         ray's x/z, so the focus point lands `focusDepth` along the real ray)
+ * @param {number} px,pz   the player's horizontal position
+ * @param {number} focusDepth  how far along the ray to converge (u)
+ * @returns {[number,number]|null} the unit [x, z] aim direction, or null when the focus point is
+ *   degenerate (at/behind the player) so the caller falls back to the raw view yaw.
+ */
+export function focusConvergedAim(ox, oz, dx, dz, px, pz, focusDepth) {
+  const fx = ox + dx * focusDepth - px;
+  const fz = oz + dz * focusDepth - pz;
+  if (fx * fx + fz * fz < 0.25) return null; // focus point at/behind the player: degenerate
+  const L = Math.hypot(fx, fz);
+  return L > 1e-6 ? [fx / L, fz / L] : null;
+}

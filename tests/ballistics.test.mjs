@@ -12,7 +12,7 @@
 //      reachable AND visibly arced (apex above the muzzle) — the mortar feel is pinned, not hoped.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { solveLaunch, samplePath, apexHeight } from '../games/rounds3d/scripts/ballistics.js';
+import { solveLaunch, samplePath, apexHeight, focusConvergedAim } from '../games/rounds3d/scripts/ballistics.js';
 import { WEAPON, BULLET_GRAV, GUN_Y } from '../games/rounds3d/scripts/level.js';
 
 const EPS = 1e-6;
@@ -95,4 +95,84 @@ test('samplePath spans [0, tEnd] and bulges above the chord', () => {
   const midY = pts[4][1];
   const chordY = GUN_Y + (0 - GUN_Y) * 0.5; // straight line midpoint height
   assert.ok(midY > chordY + 0.5, `arc midpoint (${midY.toFixed(2)}) bulges above the chord (${chordY})`);
+});
+
+/**
+ * REQ-014 playtest #6 gate: OTS focus-depth convergence. The shoulder rig puts the camera ~OTS_RIGHT
+ * off the muzzle line, so firing PARALLEL to the view axis misses the crosshair by that offset. The
+ * fix converges the yaw onto a point OTS_FOCUS_DEPTH along the centre ray. These pin the two facts
+ * that matter: (1) the correction is a gentle few degrees at EVERY pitch — the old ground-hit-point
+ * convergence swung the yaw up to ~165° below the horizon ("dots rotate to the right, can't shoot
+ * below the horizon"); (2) the converged direction genuinely aims at the focus point (the round's
+ * horizontal line passes through it), so the bullet flies where the crosshair points.
+ * Rig mirrors rounds_game.js: camera OTS_DIST behind, OTS_HEIGHT up, OTS_RIGHT to the shoulder.
+ */
+const OTS_DIST = 4.6, OTS_HEIGHT = 2.05, OTS_RIGHT = 0.62, OTS_FOCUS = 20;
+const OTS_PITCH_MIN = -1.05, OTS_PITCH_MAX = 1.25; // mirrors rounds_game.js clamps (rad)
+
+// Build the centre ray for a player at the origin facing +z (yaw=0), at a given pitch.
+function otsRay(pitch) {
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  // post-flip right-shoulder: camera x = -cy*R = -R (yaw 0), z = -cy*D = -D
+  return { ox: -OTS_RIGHT, oz: -OTS_DIST, dx: 0, dy: sp, dz: cp };
+}
+
+test('OTS convergence stays a gentle few degrees below the horizon — no swing (playtest #6)', () => {
+  // THE bug region: aiming BELOW the horizon, where the old ground-hit-point convergence landed
+  // the aim point behind the player and swung the yaw up to ~165°. The focus-depth fix must keep
+  // the correction a few degrees here at every down-pitch.
+  for (let p = OTS_PITCH_MIN; p <= 0 + 1e-9; p += 0.02) {
+    const r = otsRay(p);
+    const aim = focusConvergedAim(r.ox, r.oz, r.dx, r.dz, 0, 0, OTS_FOCUS);
+    assert.ok(aim, `pitch ${p.toFixed(2)} rad produces an aim`);
+    const swingDeg = Math.abs(Math.atan2(aim[0], aim[1])) * 180 / Math.PI; // raw view yaw is 0
+    assert.ok(swingDeg < 10, `pitch ${(p * 180 / Math.PI).toFixed(0)}°: converged yaw swings ${swingDeg.toFixed(1)}° (must stay gentle below the horizon)`);
+    assert.ok(Math.abs(Math.hypot(aim[0], aim[1]) - 1) < EPS, 'aim is a unit direction');
+  }
+});
+
+test('OTS convergence never approaches the old ~165° blowup anywhere in the pitch clamp', () => {
+  // Full clamp sweep. Up-pitch bends grow (the focus point's horizontal reach shrinks) but the
+  // shot is near-vertical there so the bend is inert; the bound just proves no swing ever nears
+  // the old hit-point bug. Down-pitch is separately pinned < 10° above.
+  for (let p = OTS_PITCH_MIN; p <= OTS_PITCH_MAX + 1e-9; p += 0.02) {
+    const r = otsRay(p);
+    const aim = focusConvergedAim(r.ox, r.oz, r.dx, r.dz, 0, 0, OTS_FOCUS);
+    assert.ok(aim, `pitch ${p.toFixed(2)} rad produces an aim`);
+    const swingDeg = Math.abs(Math.atan2(aim[0], aim[1])) * 180 / Math.PI;
+    assert.ok(swingDeg < 25, `pitch ${(p * 180 / Math.PI).toFixed(0)}°: swing ${swingDeg.toFixed(1)}° must stay far from the old ~165° blowup`);
+  }
+});
+
+test('OTS convergence bends toward the crosshair line, not away (parallax fix)', () => {
+  // At yaw=0 the crosshair's vertical line sits at x = -OTS_RIGHT (the camera's x). The player is
+  // at x=0, so a correct convergence bends the aim toward NEGATIVE x (toward the crosshair line).
+  const r = otsRay(0);
+  const aim = focusConvergedAim(r.ox, r.oz, r.dx, r.dz, 0, 0, OTS_FOCUS);
+  assert.ok(aim[0] < 0, `aim bends toward the crosshair line (x=${aim[0].toFixed(3)} < 0)`);
+  // and the bend is small (the parallax angle), not a hard turn
+  assert.ok(aim[0] > -0.2, `bend is the gentle parallax angle (x=${aim[0].toFixed(3)})`);
+});
+
+test('OTS converged direction actually aims at the focus point on the ray', () => {
+  // the round's horizontal line from the player along `aim` must pass through the focus point
+  // F = camera + rayDir*FOCUS (that is the definition of convergence — pin it as math).
+  for (const p of [0, -0.4, -0.8, 0.6]) {
+    const r = otsRay(p);
+    const fx = r.ox + r.dx * OTS_FOCUS, fz = r.oz + r.dz * OTS_FOCUS;
+    const aim = focusConvergedAim(r.ox, r.oz, r.dx, r.dz, 0, 0, OTS_FOCUS);
+    // player(0,0) + t*aim passes through F at t = |F|: cross product of aim and F must be ~0
+    const cross = aim[0] * fz - aim[1] * fx;
+    assert.ok(Math.abs(cross) < 1e-9, `pitch ${p}: aim line passes through the focus point (cross=${cross})`);
+    // and F is forward of the player (t > 0), i.e. the round flies forward, not backward
+    const t = aim[0] * fx + aim[1] * fz;
+    assert.ok(t > 0, `focus point is forward (t=${t.toFixed(2)})`);
+  }
+});
+
+test('OTS convergence returns null on a degenerate focus point (safety net)', () => {
+  // focus point landing at/behind the player (within 0.5u) => null, caller falls back to raw yaw
+  assert.equal(focusConvergedAim(0, 0, 0, 1, 0, 0, 0), null, 'focus at the player is degenerate');
+  assert.equal(focusConvergedAim(0.1, 0, 0, 0, 0, 0, 5), null, 'focus within 0.5u of the player');
+  assert.ok(focusConvergedAim(0, 0, 0, 1, 0, 0, 5), 'a clear forward focus point converges');
 });

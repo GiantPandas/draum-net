@@ -11,7 +11,7 @@ import {
   SNAP_HZ, INPUT_HZ, MAX_BULLETS, CAM_DIST, CAM_HEIGHT, CAM_SPEED, SPAWNS, slotColor, onIsland, resolveSolids, pillarNormal, setActiveLevel, padAimDistance,
   snapGround, padAt, PAD_V, PAD_CD, DECKS, PILLARS, moveBasis,
 } from './level.js';
-import { solveLaunch, samplePath } from './ballistics.js'; // REQ-013: mortar-round launch solve (pure module)
+import { solveLaunch, samplePath, focusConvergedAim } from './ballistics.js'; // REQ-013 mortar solve + REQ-014 OTS focus convergence (pure module)
 import { stepMovement, reconcileAction, predErrBucket, PRED_RECON_T } from './movement.js'; // REQ-010: the shared movement step + reconciliation (pure module)
 import { TrajHint, DOTS as HINT_DOTS } from './traj_hint.js'; // REQ-013: the dotted trajectory hint
 import { LEVELS, levelById } from './levels.js';
@@ -32,6 +32,7 @@ const BUBBLE_MAT = new THREE.MeshBasicMaterial({ color: '#9fd8ff', transparent: 
 const OTS_DIST = 4.6;         // camera sits this far BEHIND the player (u)
 const OTS_HEIGHT = 2.05;      // and this far above their feet (u)
 const OTS_RIGHT = 0.62;       // right-shoulder offset (u) — puts the player left of centre
+const OTS_FOCUS_DEPTH = 20;   // u along the centre ray the OTS yaw converges onto (playtest #6 parallax fix)
 const OTS_SENS = 0.0016;      // yaw/pitch radians per px of locked mouse movement (author: 0.0024 was spicy)
 const OTS_PITCH_MIN = -1.05;  // look-down clamp (rad)
 const OTS_PITCH_MAX = 1.25;   // look-up clamp (rad) — upper decks need headroom
@@ -390,12 +391,14 @@ export class RoundsGame extends Node3D {
     const w = m.stats?.w ?? computeStats(m.cards ?? []).w;
     let hvx, hvy, hvz, tEnd;
     if (otsDirect) {
-      // preview the REAL launch — same convergence as _shoot (playtest #5): horizontal yaw rides
-      // from the body toward the crosshair's landing point (ap), so the dots trace the arc the
-      // round actually flies; vertical stays manual (aim pitch + upward bias). No aim point:
-      // parallel as before.
-      const yaw = (Array.isArray(ap) && ap.length === 3 && Number.isFinite(ap[0]) && Number.isFinite(ap[2]))
-        ? Math.atan2(ap[0] - m.x, ap[2] - m.z)
+      // Preview the REAL launch — the horizontal yaw rides the SAME resolved aim the shot sends
+      // (this._otsAim2D: the focus-depth-converged yaw from _aimDir, or the pad's direction), so
+      // the dots trace the arc the round actually flies at EVERY pitch (playtest #6: converging
+      // onto the ground-hit point made the preview swing sideways below the horizon). Vertical
+      // stays manual (aim pitch + upward bias). Falls back to otsYaw before the first input tick.
+      const conv = this._otsAim2D;
+      const yaw = (Array.isArray(conv) && conv.length === 2 && Number.isFinite(conv[0]) && Number.isFinite(conv[1]))
+        ? Math.atan2(conv[0], conv[1])
         : this.otsYaw;
       const lp = this.otsPitch + OTS_LAUNCH_OFFSET;
       const cp = Math.cos(lp);
@@ -620,8 +623,9 @@ export class RoundsGame extends Node3D {
     if (!this.canvas || !this.tree.camera || !me) return last;
     const r = this.canvas.getBoundingClientRect();
     if (r.width < 1 || r.height < 1) return last;
-    // REQ-014: OTS aim is Fortnite-style. The 2D direction is the camera's FORWARD horizontal — so
-    // the character's yaw (authority: atan2(aim)) always tracks otsYaw regardless of pitch or what
+    // REQ-014: OTS aim is Fortnite-style. The 2D direction is the camera's FORWARD horizontal bent
+    // a few degrees onto a focus point on the centre ray (playtest #6 convergence — OTS branch below),
+    // so the character's yaw (authority: atan2(aim)) always tracks otsYaw regardless of pitch or what
     // the ray hits (the old ray-hit aim FROZE at the horizon: "sometimes the character doesn't
     // rotate"). The 3D aim point is where the centre ray lands: a ground/deck hit when the ray
     // reaches one, else a far point along the ray so shooting at the sky lobs the round toward the
@@ -652,7 +656,14 @@ export class RoundsGame extends Node3D {
         // above the horizon: a far point along the ray (the shot lobs toward the crosshair)
         this._aimP = [o.x + d.x * 40, Math.max(o.y + d.y * 40, AIM_PLANE_Y + 0.5), o.z + d.z * 40];
       }
-      return [Math.sin(this.otsYaw), Math.cos(this.otsYaw)];
+      // Focus-depth convergence (author playtest #6): bend the horizontal yaw onto a point
+      // OTS_FOCUS_DEPTH u ALONG the centre ray, so the round flies toward the crosshair instead of
+      // parallel to the view axis (which missed it by the whole shoulder offset). Converging onto
+      // the ground-hit point instead swung the yaw ~165° below the horizon (that hit lands behind
+      // the player); the fixed focus depth is stable at every pitch. Pure math + rationale live in
+      // ballistics.js `focusConvergedAim` (unit-gated); null (degenerate focus) falls back to raw yaw.
+      return focusConvergedAim(o.x, o.z, d.x, d.z, me.x, me.z, OTS_FOCUS_DEPTH)
+        ?? [Math.sin(this.otsYaw), Math.cos(this.otsYaw)];
     }
     // iso: cursor aim — the ray goes through the pointer
     this._ndc.set(((this.ptr.x - r.left) / r.width) * 2 - 1, -(((this.ptr.y - r.top) / r.height) * 2 - 1));
@@ -1115,6 +1126,9 @@ export class RoundsGame extends Node3D {
         // REQ-013: the hint reads the shot's OWN aim point (bot or human, cursor or stick) —
         // stashed here so _updateHint (per frame) always solves the arc the next shot would fly.
         this._localAim = aimPt;
+        // the per-frame OTS hint previews THIS resolved aim (the focus-converged yaw _aimDir
+        // returns, or the pad's raw direction) so the dots trace the real launch at every pitch.
+        this._otsAim2D = aim;
       } else {
         const li = this.host.room.members.get(id)?.lastInput;
         move = moveVector(li?.move);
@@ -1290,16 +1304,11 @@ export class RoundsGame extends Node3D {
     // (yaw from `aim`, pitch from aimPitch) at weapon speed — the player sets the arc by aiming
     // themselves; BULLET_GRAV curves it down in flight exactly like the iso arch. No ground sampling.
     const direct = Number.isFinite(aimPitch);
-    // OTS convergence (author playtest #5): the shoulder rig keeps the camera 0.62u off the muzzle
-    // line, and rounds flying PARALLEL to the view axis missed the crosshair they were aimed with
-    // at close/mid range ("bullet is flying to the right of the crosshair"). The crosshair's
-    // landing point already rides the wire as aimPt — converge the horizontal yaw onto it so the
-    // round visibly flies where the crosshair points. Vertical stays manual (launch pitch = aim
-    // pitch + bias — the learned arc of playtest #3/#4): convergence makes the horizontal direction
-    // honest, it never guarantees a hit. No aim point (bot / old client): parallel as before.
-    const baseD = direct && Array.isArray(aimPt) && Number.isFinite(aimPt[0]) && Number.isFinite(aimPt[2])
-      ? Math.atan2(aimPt[0] - m.x, aimPt[2] - m.z)
-      : base;
+    // OTS direct fire rides the aim the client RESOLVED: _aimDir converges the horizontal yaw onto
+    // a focus point on the crosshair ray (playtest #6), so `base` is already the converged yaw —
+    // no authority-side re-convergence. The old baseD chased the ground-hit point (aimPt), which
+    // lands behind the player below the horizon and swung the shot sideways; bots / old clients
+    // send a plain aim and fly parallel exactly as before.
     let sol = null;
     if (aimPt && !direct) {
       sol = solveLaunch(m.x, m.y + GUN_Y, m.z, aimPt[0], aimPt[1], aimPt[2], w.speed, BULLET_GRAV);
@@ -1307,7 +1316,7 @@ export class RoundsGame extends Node3D {
     }
     for (let i = 0; i < w.count; i++) {
       const off = w.count > 1 ? w.spread * (i / (w.count - 1) - 0.5) * 2 : 0;
-      const ang = (direct ? baseD : base) + off; // direct fire converges on the crosshair point
+      const ang = base + off; // OTS direct fire: `base` is the client's focus-converged yaw
       const dir = [Math.sin(ang), Math.cos(ang)];
       const ox = m.x + dir[0] * 0.6;
       const oy = m.y + GUN_Y;
@@ -2394,6 +2403,9 @@ export class RoundsGame extends Node3D {
     // REQ-013: stash the resolved aim point for the per-frame hint (null outside the round phase —
     // dead/spectating/no-cursor all hide the hint through _updateHint's own guards)
     this._localAim = aimP;
+    // the per-frame OTS hint previews THIS resolved aim (the focus-converged yaw _aimDir returns,
+    // or the pad's raw direction) so the dots trace the real launch at every pitch (playtest #6)
+    this._otsAim2D = aim;
     // the bot drafts like everyone else: first offered card, deduplicated by a fresh request id
     if (this._auto && this.myOffers.length > 0 && !this._botPicked) {
       this._botPicked = true;
