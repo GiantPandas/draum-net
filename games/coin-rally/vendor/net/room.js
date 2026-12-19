@@ -10,27 +10,39 @@ const MSG_RATE_WINDOW = 1000;
 const INPUT_LOOKAHEAD = 240;
 const SEND_GATE_BYTES = 128 * 1024; // skip sends to a channel falling behind
 const RESERVE_MS = 30_000;          // a disconnected seat stays reclaimable for 30 s (friendslop)
+const LIVENESS_TIMEOUT_MS = 5_000;  // ≈5 missed 1 Hz pings — generous for lag hitches (BUG-010)
+const LIVENESS_SWEEP_MS = 1_000;
 
 /**
  * The authority's view of the room: one member per connection, names from the first `hello`,
  * inputs routed by member id, leaves announced. Disconnected seats are reserved briefly so a
  * rejoining player can reclaim their old id with the token issued in their welcome.
+ * Liveness (BUG-010): a tab that closes/sleeps/crashes never fires conn `close`, so every
+ * decoded message stamps `lastHeardAt` and a sweep removes members silent past the window —
+ * through the same departure path conn-close uses.
  */
 export class AuthorityRoom {
-  constructor(peer, { onMessage, onPeerJoin, onPeerLeave } = {}) {
+  constructor(peer, {
+    onMessage, onPeerJoin, onPeerLeave,
+    livenessTimeoutMs = LIVENESS_TIMEOUT_MS, livenessSweepMs = LIVENESS_SWEEP_MS,
+  } = {}) {
     this.onMessage = onMessage;
     this.onPeerJoin = onPeerJoin;
     this.onPeerLeave = onPeerLeave;
-    this.members = new Map(); // member id -> { id, name, peerId, conn, token, lastInput, lastSeq, lastInputAt, rateN, rateT }
+    this.livenessTimeoutMs = livenessTimeoutMs;
+    this.members = new Map(); // member id -> { id, name, peerId, conn, token, lastInput, lastSeq, lastInputAt, lastHeardAt, rateN, rateT }
     this.reserved = new Map(); // member id -> { token, expires } — reclaimed seats
     this.nextId = 1;
+    this._livenessTimer = setInterval(() => this._sweepLiveness(), livenessSweepMs);
+    // node-side safety: an unref'd sweep never holds a test process open (browser timers lack unref)
+    if (typeof this._livenessTimer?.unref === 'function') this._livenessTimer.unref();
     peer.on('connection', (conn) => this._accept(conn));
   }
 
   _accept(conn) {
     const entry = {
       id: this.nextId++, name: null, peerId: conn.peer, conn, token: null,
-      lastInput: null, lastSeq: -1, lastInputAt: 0, rateN: 0, rateT: Date.now(),
+      lastInput: null, lastSeq: -1, lastInputAt: 0, lastHeardAt: Date.now(), rateN: 0, rateT: Date.now(),
     };
     const attach = () => {
       this.members.set(entry.id, entry);
@@ -44,6 +56,7 @@ export class AuthorityRoom {
         if (++entry.rateN > MSG_RATE_CAP) return;
         const msg = decode(raw);
         if (!msg) return;
+        entry.lastHeardAt = now; // any valid message proves the tab is alive (BUG-010)
         if (msg.t === 'ping') {
           // RTT telemetry: echo the client's timestamp; the session measures the round trip
           this._send(entry, encode({ t: 'pong', time: msg.time }));
@@ -79,19 +92,37 @@ export class AuthorityRoom {
         }
         this.onMessage?.(entry.id, msg);
       });
-      conn.on('close', () => {
-        if (this.members.get(entry.id) !== entry) return;
-        this.members.delete(entry.id);
-        // reserve the seat briefly so a refresh/rejoin reclaims it (token issued in welcome)
-        if (entry.name && entry.token) {
-          this.reserved.set(entry.id, { token: entry.token, expires: Date.now() + RESERVE_MS });
-        }
-        this.onPeerLeave?.(entry.id);
-      });
+      conn.on('close', () => this._removeMember(entry));
       conn.on('error', () => {});
     };
     if (conn.open) attach();
     else conn.once('open', attach);
+  }
+
+  /** One departure path for every removal cause (BUG-010): drop the member, reserve the seat
+   *  briefly so a refresh/rejoin reclaims it (token issued in welcome), announce the leave.
+   *  Idempotent — a conn `close` landing after a liveness reap is a no-op, never a double leave. */
+  _removeMember(entry) {
+    if (this.members.get(entry.id) !== entry) return;
+    this.members.delete(entry.id);
+    if (entry.name && entry.token) {
+      this.reserved.set(entry.id, { token: entry.token, expires: Date.now() + RESERVE_MS });
+    }
+    this.onPeerLeave?.(entry.id);
+  }
+
+  /** Liveness sweep (BUG-010): members heard from nothing within the window are treated as
+   *  disconnected — a closed/slept/crashed tab never fires conn `close`, so without this the
+   *  roster lingers forever. Removal rides `_removeMember`, the same path conn-close uses. */
+  _sweepLiveness(now = Date.now()) {
+    for (const entry of [...this.members.values()]) {
+      if (now - entry.lastHeardAt > this.livenessTimeoutMs) {
+        this._removeMember(entry);
+        // best effort: kill the half-open channel so the zombie cannot keep routing messages
+        // (its own `close` handler is then a no-op — `_removeMember` is idempotent)
+        try { entry.conn.close?.(); } catch { /* already gone */ }
+      }
+    }
   }
 
   /** Consume a reserved seat whose token matches; expires are pruned lazily. Null when no match. */

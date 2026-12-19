@@ -90,6 +90,13 @@ try {
   await bob.page.screenshot({ path: path.join(repoRoot, 'e2e-bob.png') });
   await cleo.page.screenshot({ path: path.join(repoRoot, 'e2e-cleo.png') });
 
+  // BUG-010: a hard tab close must not linger in the roster. WebRTC `close` often never fires
+  // for a closed/slept/crashed tab, so the authority's liveness timeout reaps the silent member
+  // (~5 s window + 1 s sweep) through the same leave path a clean goodbye uses.
+  await cleo.page.close();
+  await ada.page.waitForFunction(() => window.__rally?.memberCount === 2, { timeout: 20000 });
+  const aClosed = await ada.page.evaluate(readDiag);
+
   verdict.checks = [
     [`authority hosts and claims the code`, a.role === 'authority' && a.code === ROOM],
     [`second member on the authority (${a.memberCount})`, a.memberCount >= 2],
@@ -107,12 +114,13 @@ try {
     [`third peer got a welcome baseline (${c.seesBaseline} players before him)`, c.seesBaseline >= 2],
     [`authority now holds 3 members`, a.memberCount === 3],
     [`Bob reclaimed his seat after a refresh (youId ${b.youId} -> ${b2.youId})`, b2.connected === true && b2.youId === b.youId],
+    [`authority reaped the hard-closed tab within the liveness window (memberCount ${aClosed.memberCount})`, aClosed.memberCount === 2],
     [`no page errors on Ada`, realErrors(ada.errors).length === 0],
     [`no page errors on Bob`, realErrors(bob.errors).length === 0],
     [`no page errors on Cleo`, realErrors(cleo.errors).length === 0],
   ];
   verdict.ok = verdict.checks.every(([, pass]) => pass);
-  verdict.tabs = { ada: a, bob: b, bobAfterRefresh: b2, cleo: c };
+  verdict.tabs = { ada: a, bob: b, bobAfterRefresh: b2, cleo: c, adaAfterClose: aClosed };
   verdict.errors = { ada: ada.errors.slice(0, 10), bob: bob.errors.slice(0, 10), cleo: cleo.errors.slice(0, 10) };
 } catch (e) {
   verdict.note = String(e?.stack ?? e?.message ?? e);

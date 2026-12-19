@@ -11,28 +11,32 @@ function fakeConn(peerId) {
     open: true,
     dataChannel: { bufferedAmount: 0 },
     sent: [],
+    closed: false,
     on(ev, fn) { (handlers[ev] ??= []).push(fn); },
     emit(ev, arg) { for (const fn of handlers[ev] ?? []) fn(arg); },
     send(text) { this.sent.push(text); },
+    close() { if (!this.closed) { this.closed = true; this.open = false; this.emit('close'); } },
   };
 }
 
-function makeRoom() {
+function makeRoom(opts = {}) {
   let onConn = null;
   const peer = { on(ev, fn) { if (ev === 'connection') onConn = fn; } };
   const seen = [];
   const joins = [];
+  const leaves = [];
   const room = new AuthorityRoom(peer, {
     onMessage: (id, msg) => seen.push({ id, msg }),
     onPeerJoin: (member, info) => joins.push({ member, info }),
-    onPeerLeave: () => {},
+    onPeerLeave: (id) => leaves.push(id),
+    ...opts,
   });
   const connect = (peerId) => {
     const c = fakeConn(peerId);
     onConn(c);
     return c;
   };
-  return { room, seen, joins, connect };
+  return { room, seen, joins, leaves, connect };
 }
 
 const wire = (msg) => JSON.stringify({ v: 1, ...msg });
@@ -143,4 +147,71 @@ test('freshInput expires a stalled tab but keeps a live one', () => {
   room.members.get(id).lastInputAt -= 300; // simulate a tab that stopped sending
   assert.equal(room.freshInput(id), null);
   assert.ok(room.freshInput(id, 500), 'a generous window still reads it as fresh');
+});
+
+// --- BUG-010: the liveness gap — a closed/slept/crashed tab never fires conn `close`,
+// so the authority's only removal path lags forever and the player lingers in the roster.
+
+test('BUG-010 repro: a member gone silent is reaped by the liveness timeout (leave fires, seat reserved)', async () => {
+  const { room, leaves, connect } = makeRoom({ livenessTimeoutMs: 60, livenessSweepMs: 15 });
+  const c = connect('p1');
+  c.emit('data', wire({ t: 'hello', name: 'Bob' }));
+  const id = [...room.members.keys()][0];
+  const token = room.members.get(id).token;
+
+  // the tab dies without a clean goodbye: no close event, nothing more heard from Bob
+  await new Promise((r) => setTimeout(r, 300));
+
+  assert.equal(room.members.size, 0, 'the silent member left the roster');
+  assert.deepEqual(leaves, [id], 'onPeerLeave fired through the same path conn-close uses');
+  assert.ok(room.reserved.has(id), 'the seat stays reclaimable like any departure');
+
+  // a same-tab rejoin reclaims the seat with its token, exactly like a conn-close departure
+  const c2 = connect('p2');
+  c2.emit('data', wire({ t: 'hello', name: 'Bob', token }));
+  assert.equal(room.members.get(id)?.name, 'Bob', 'the reclaimed seat came back under the same id');
+});
+
+test('BUG-010 guard: a member still heard from is never reaped — pings AND inputs count (no false kicks)', async () => {
+  const { room, leaves, connect } = makeRoom({ livenessTimeoutMs: 80, livenessSweepMs: 15 });
+  const c = connect('p1');
+  c.emit('data', wire({ t: 'hello', name: 'Bob' }));
+  const id = [...room.members.keys()][0];
+
+  // stay heard-from for ~300 ms (several sweep cycles) on pings alone, then switch to inputs alone
+  const pingUntil = Date.now() + 150;
+  while (Date.now() < pingUntil) {
+    c.emit('data', wire({ t: 'ping', time: Date.now() }));
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  assert.ok(room.members.has(id), 'a pinging member survives');
+  assert.deepEqual(leaves, []);
+
+  let seq = 10;
+  const inputUntil = Date.now() + 150;
+  while (Date.now() < inputUntil) {
+    c.emit('data', wire({ t: 'input', seq: seq++, move: [1, 0] }));
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  assert.ok(room.members.has(id), 'an input-only member (no pings) survives too');
+  assert.deepEqual(leaves, [], 'no false kick on a live member');
+
+  // and the moment the inputs stop, the same window reaps it — the guard costs nothing
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(room.members.size, 0, 'silence after liveness still reaps');
+  assert.deepEqual(leaves, [id]);
+});
+
+test('BUG-010: a reaped member\'s half-open channel is closed, and a late goodbye cannot double-leave', async () => {
+  const { room, leaves, connect } = makeRoom({ livenessTimeoutMs: 60, livenessSweepMs: 15 });
+  const c = connect('p1');
+  c.emit('data', wire({ t: 'hello', name: 'Bob' }));
+  const id = [...room.members.keys()][0];
+
+  await new Promise((r) => setTimeout(r, 300)); // reaped by the sweep, no goodbye ever sent
+
+  assert.ok(c.closed, 'the half-open channel is closed so the zombie cannot keep routing');
+  // a late/queued goodbye landing after the reap must be a no-op — one leave, not two
+  c.emit('close');
+  assert.deepEqual(leaves, [id], 'exactly one leave for one departure');
 });
