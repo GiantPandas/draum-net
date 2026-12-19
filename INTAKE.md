@@ -821,12 +821,55 @@ red gate; `declined` entries are answers, not silences — the filing session re
 - detail: Author supplied an ActionForge "fit_inplace" GLB (20 clips; identical 71-joint skeleton to SpaceChad) and asked to (a) swap the rigged roster's locomotion/idle/jump set to it and (b) add the GLB's mesh as a new playable character, Austrim0. Landed as a merged runtime bank (`rigged_avatar.js` clipLib): SpaceChad's 84 clips stay the base, the AF set aliases over `pistol idle`/`run` and the jump; states the AF set lacks (death/dance/shield/talking/shoot/reload/hit) fall back to SpaceChad. Jump is one baked takeoff→air→landing arc (`pistol jump_fit_2`, 0.8s ≈ the 0.76s JUMP_V/GRAV airtime) replacing the jump_start/loop/land trio, with the separate landing crouch skipped (no double-crouch). Austrim0 is the 6th rigged body — render-only, the additive `ch` snapshot field carries the choice, no wire change. Proven play-in-place: 0.000000u root excursion on all 20 clips (new data-level gate). `animDiag` gains `air`; the e2e moving-fire hold waits grounded on that flag instead of jump-state names. Gates: unit 163/163, e2e:rounds 56/56 (0 tab errors), check clean. NOTE: the committed mesh is a 490K-tri placeholder (author workflow error) — a <20K re-export is coming; drop-in GLB swap + `draum skap import` re-run, no code change. Jog-stride tune (`jogTimeScale` still keys on SpaceChad's native stride) is a follow-up.
 - STATUS: landed 607b2c5 — unit 163/163, e2e:rounds 56/56, check clean.
 
+### REQ-018 | Jog-stride retune for the ActionForge run clip — measured mismatch, author design pick
+- date: 2026-12-18
+- from: RaverRounds3D game session (Hermes), the open follow-up of REQ-017 ("jog-stride tune —
+  jogTimeScale still keys on SpaceChad's native stride")
+- type: feature
+- detail: Measured, not guessed. FK script over the GLB skeleton + clip bank (validated two ways:
+  SpaceChad jog pelvis travels 5.075u/cycle ≈ BUG-005's 5.086, and idle sanity reads 0.004 u/s):
+  AF `pistol run_fit` is a high-cadence short-stride tactical run — 0.500s cycle (4 steps/s),
+  stance foot travels ~0.3u over a ~0.17s stance → **native ≈ 1.9 model-u/s**, vs the shipped
+  constant's 5.449 (SpaceChad's old jog). Since REQ-017 the whole rigged roster jogs on it
+  (`rigged_avatar.js:548`, rateTarget = jogTimeScale(speed)), so at SPEED=8 the legs cycle at
+  ~31% (1.8m family) to ~59% (Austrim0) of ground speed — the foot slide REQ-011 existed to kill,
+  reintroduced by the clip swap. Build-scale split (rest heights measured): 5 of 6 rigged chars
+  are 1.800m (s = PLAYER_H/h = 0.889 → AF native 1.69 game-u/s), Austrim0 is 0.950m (s = 1.684 →
+  3.20). The old system tuned the [0.45, 1.65] clamp so its ceiling matched top speed exactly
+  (1.65 × 4.84 = 8.0 u/s); the AF clip's game-unit stride is ~2.9× shorter, so a clean match at
+  SPEED=8 needs τ = 4.74 (9.5 cycles/s — strobe; the code's own comment warns against it) for the
+  1.8m family, τ = 2.50 for Austrim0. Fork, author's call: (A) per-char rate keyed to AF native ×
+  build scale, keep the 1.65 clamp → clean under 2.8–5.3 u/s, slides at 8; (B) per-char rate,
+  raise the clamp → clean at 8 but strobing cadence on 5 of 6 chars; (C) revert the jog state to
+  SpaceChad's jog clip (keep the AF idle/jump aliases) → proven clean at 8, a two-line change;
+  (D) author supplies a longer-stride run from the AF library → clean at 8 with the AF look.
+  Recommendation: D, fallback C. Bonus if the author is re-exporting anyway: Austrim0 at 1.8m
+  like the other five collapses the scale split (all s = 0.889, single-valued constant); in-game
+  size is unchanged either way (the build normalizes to PLAYER_H).
+- STATUS: open — awaiting the author's design pick (A/B/C/D)
+
 ---
 
 ## Session log (progress handoff)
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-18 — **REQ-017 follow-ups: Austrim0 re-export arrived mesh-only (blocked) + jog-stride
+  measured, REQ-018 filed (RaverRounds3D game session, Hermes).** The author's re-done
+  Austrim0.glb (`C:\Users\Raver\Documents\3dAssets\models\static\`) is 14,821 tris ✓ but a STATIC
+  mesh export: 0 skins, 0 joints, 0 animations, no JOINTS_0/WEIGHTS_0 (verified at GLB-chunk
+  level; `draum skap import` reports "0 skin(s), 0 clip(s)"; renders confirm the same character
+  at the same scale — bbox 93.9×94.9×35.1 vs the old 94.1×95.0×35.2 cm). Not a drop-in: awaiting
+  a re-export WITH the rig (skinned mesh + 71-joint skeleton + 20 clips); optional bonus — 1.8m
+  like the other five rigged chars would collapse the build-scale split. Separately the
+  jog-stride tune got measured (FK script, validated against BUG-005's 5.086u/cycle + an idle
+  sanity read of 0.004 u/s): AF `pistol run_fit` is native ≈1.9 model-u/s (0.5s cycle, ~0.3u
+  stance travel) vs the shipped constant's 5.449 — at SPEED=8 the roster's legs cycle at 31–59%
+  of ground speed (visible slide). Rest-height survey: 5 of 6 rigged chars are 1.800m (s=0.889),
+  Austrim0 0.950m (s=1.684); a clean match at 8 needs τ=4.74 (strobe territory) for the 1.8m
+  family. Design fork filed as REQ-018 (A–D; recommend: author supplies a longer-stride run,
+  fallback: revert jog to SpaceChad's clip). No code landed.
 
 - 2026-12-18 — **REQ-017 landed `607b2c5` — ActionForge 20-clip animation set + Austrim0 (RaverRounds3D
   game session, Hermes).** The rigged roster's locomotion/idle/jump now run on the author's
