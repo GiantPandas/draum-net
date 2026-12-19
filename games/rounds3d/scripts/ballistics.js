@@ -92,3 +92,20 @@ export function focusConvergedAim(ox, oz, dx, dz, px, pz, focusDepth) {
   const L = Math.hypot(fx, fz);
   return L > 1e-6 ? [fx / L, fz / L] : null;
 }
+
+/**
+ * Straight-line aim (the 2026-12-19 trajectory revert): the velocity that flies DEAD STRAIGHT from
+ * (bx,by,bz) toward (tx,ty,tz) at exactly `speed`. This is the geometry homing rounds use to
+ * re-aim at the nearest foe on a bounce now that BULLET_GRAV=0 makes the old solveLaunch arc
+ * decline, and the same "fire AT a point" shape as _shoot's straight-pitch fallback. Pure math,
+ * unit-gated (tests/rounds.test.mjs).
+ *
+ * @returns {{vx:number,vy:number,vz:number}|null} velocity whose magnitude is exactly `speed`, or
+ *   null when the target sits at the aim origin (degenerate — the caller keeps its current velocity).
+ */
+export function straightAim(bx, by, bz, tx, ty, tz, speed) {
+  const dx = tx - bx, dy = ty - by, dz = tz - bz;
+  const len = Math.hypot(dx, dy, dz);
+  if (len < 1e-6 || !(speed > 0)) return null;
+  return { vx: (dx / len) * speed, vy: (dy / len) * speed, vz: (dz / len) * speed };
+}

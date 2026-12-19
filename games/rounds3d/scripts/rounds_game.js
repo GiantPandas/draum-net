@@ -11,7 +11,7 @@ import {
   SNAP_HZ, INPUT_HZ, MAX_BULLETS, CAM_DIST, CAM_HEIGHT, CAM_SPEED, SPAWNS, slotColor, onIsland, resolveSolids, pillarNormal, setActiveLevel, padAimDistance,
   snapGround, padAt, PAD_V, PAD_CD, DECKS, PILLARS, moveBasis,
 } from './level.js';
-import { solveLaunch, samplePath, focusConvergedAim } from './ballistics.js'; // REQ-013 mortar solve + REQ-014 OTS focus convergence (pure module)
+import { solveLaunch, samplePath, focusConvergedAim, straightAim } from './ballistics.js'; // REQ-013 mortar solve + REQ-014 OTS focus convergence + straight-trajectory re-aim (pure module)
 import { stepMovement, reconcileAction, predErrBucket, hintOrigin, PRED_RECON_T } from './movement.js'; // REQ-010: the shared movement step + reconciliation (pure module); hintOrigin = BUG-015
 import { TrajHint, DOTS as HINT_DOTS } from './traj_hint.js'; // REQ-013: the dotted trajectory hint
 import { LEVELS, levelById } from './levels.js';
@@ -36,12 +36,13 @@ const OTS_FOCUS_DEPTH = 20;   // u along the centre ray the OTS yaw converges on
 const OTS_SENS = 0.0016;      // yaw/pitch radians per px of locked mouse movement (author: 0.0024 was spicy)
 const OTS_PITCH_MIN = -1.05;  // look-down clamp (rad)
 const OTS_PITCH_MAX = 1.25;   // look-up clamp (rad) — upper decks need headroom
-// REQ-014 playtest #3 (author): OTS rounds launch ABOVE the crosshair — a constant upward
-// bias on the launch pitch (direct fire; no crosshair auto-solve). Aim at the horizon and the
-// round arcs + carries (flat shots no longer drop at your feet); aim BELOW the horizon for close
-// targets, since the barrel always rides this high. Learning the arc is the intended skill.
-// Playtest #4 (author): #3's ~30° carried too far — tuned down to ~20°.
-const OTS_LAUNCH_OFFSET = 0.35; // rad (~20° up): launch pitch = aim pitch + this
+// REQ-014 playtest #3 (author) originally biased the OTS launch pitch UP so horizon shots arced
+// and carried. SUPERSEDED by the straight-trajectory revert (2026-12-19, below): the bias is 0
+// and rounds fly dead along the aim ray — there is no arc to learn any more.
+// Straight-trajectory revert (author playtest 2026-12-19): the ~20° up-bias existed ONLY to
+// compensate BULLET_GRAV's drop (horizon aim carried). With BULLET_GRAV=0 there is no drop to
+// compensate, so OTS fires dead along the aim ray — any offset would launch shots skyward.
+const OTS_LAUNCH_OFFSET = 0; // rad: launch pitch = aim pitch + this (0 = straight along the ray)
 const OTS_STEER = 2.6;        // right-stick steering rate in OTS (rad/s)
 const OTS_FOLLOW = 14;        // camera position smoothing rate (1/s)
 const OTS_CAM_R = 0.34;       // camera collision radius (pull-in off pillars/decks)
@@ -386,8 +387,8 @@ export class RoundsGame extends Node3D {
     const id = this.youId ?? 0; // the authority is member 0 and has no youId
     const m = this.pstate.get(id);
     const ap = this._localAim ?? null;
-    // OTS previews the DIRECT-FIRE arc (aim ray × speed under gravity) — no ground point needed;
-    // iso still solves the mortar arc to the cursor's aim point.
+    // Both modes preview a STRAIGHT line now (2026-12-19 trajectory revert): OTS traces the aim
+    // ray (no ground point needed), iso traces the line from the muzzle to the cursor's aim point.
     const otsDirect = this.viewMode === 'ots' && Number.isFinite(this.otsPitch);
     if (!m || !m.alive || m.spect || this.phase !== 'round'
       || (!otsDirect && (!Array.isArray(ap) || ap.length !== 3))) {
@@ -407,9 +408,10 @@ export class RoundsGame extends Node3D {
     if (otsDirect) {
       // Preview the REAL launch — the horizontal yaw rides the SAME resolved aim the shot sends
       // (this._otsAim2D: the focus-depth-converged yaw from _aimDir, or the pad's direction), so
-      // the dots trace the arc the round actually flies at EVERY pitch (playtest #6: converging
-      // onto the ground-hit point made the preview swing sideways below the horizon). Vertical
-      // stays manual (aim pitch + upward bias). Falls back to otsYaw before the first input tick.
+      // the dots trace the straight line the round actually flies at EVERY pitch (playtest #6:
+      // converging onto the ground-hit point made the preview swing sideways below the horizon).
+      // Vertical is the aim pitch itself (OTS_LAUNCH_OFFSET is 0 now — straight along the ray).
+      // Falls back to otsYaw before the first input tick.
       const conv = this._otsAim2D;
       const yaw = (Array.isArray(conv) && conv.length === 2 && Number.isFinite(conv[0]) && Number.isFinite(conv[1]))
         ? Math.atan2(conv[0], conv[1])
@@ -421,9 +423,15 @@ export class RoundsGame extends Node3D {
       hvz = Math.cos(yaw) * cp * w.speed;
       tEnd = Math.max(0.15, Math.min(1.2, 14 / w.speed)); // ~14u of flight, clamped for slow/fast weapons
     } else {
-      const sol = solveLaunch(ox, oy, oz, ap[0], ap[1], ap[2], w.speed, BULLET_GRAV);
-      if (!sol) { hint.hide(); this.diag.hintDots = 0; return; }
-      hvx = sol.vx; hvy = sol.vy; hvz = sol.vz; tEnd = sol.t / 3;
+      // Straight-trajectory era (2026-12-19 revert): there is no mortar arc to solve — preview the
+      // straight line the round actually flies, aimed AT the cursor's aim point. straightAim gives
+      // velocity toward ap at weapon speed; samplePath under BULLET_GRAV=0 draws it dead straight
+      // (same ~14u tracer window as OTS). The old code hid the hint when the solver declined; a
+      // straight aim tracer keeps the preview useful now that every round flies flat.
+      const v = straightAim(ox, oy, oz, ap[0], ap[1], ap[2], w.speed);
+      if (!v) { hint.hide(); this.diag.hintDots = 0; return; } // aim point at the muzzle: nothing to trace
+      hvx = v.vx; hvy = v.vy; hvz = v.vz;
+      tEnd = Math.max(0.15, Math.min(1.2, 14 / w.speed));
     }
     hint.setPath(samplePath(ox, oy, oz, hvx, hvy, hvz, BULLET_GRAV, tEnd, HINT_DOTS));
     this.diag.hintDots = HINT_DOTS;
@@ -1500,9 +1508,11 @@ export class RoundsGame extends Node3D {
         const py = b.y; // deck/ground crossing test needs the pre-step height
         b.x += b.vx * h;
         b.z += b.vz * h;
-        // REQ-013: mortar gravity — vy bleeds downward every substep, so aimed rounds fly arcs and
-        // hip fire simply drops. The existing surface/deck/pillar collision is already arc-aware
-        // (pillar height checks, one-way decks), so landing + bounce physics ride on it.
+        // Straight-trajectory era (2026-12-19 revert): BULLET_GRAV is 0, so vy never bleeds — every
+        // round flies dead straight along its launch vector. Downward-aimed shots still descend and
+        // land; flat/upward ones fly until the life lease or the 36u world bound culls them (below).
+        // The existing surface/deck/pillar collision is unchanged; the vy<0 landing gate simply
+        // only catches rounds that are actually moving down.
         b.vy = (b.vy ?? 0) - BULLET_GRAV * h;
         b.y += b.vy * h;
         // gate hook: track the highest point a ballistic round reaches (diag.arcRise, read by e2e)
@@ -1542,9 +1552,10 @@ export class RoundsGame extends Node3D {
         if (b.oy0 !== undefined) this.diag.arcRise = Math.max(this.diag.arcRise ?? 0, (b.ry ?? b.y) - b.oy0);
 
         // surface collision: the deck top it crosses downward, or the island/satellite floor below
-        // it — pop like any other impact. REQ-013: with mortar gravity every round eventually
-        // descends, so this is the landing mechanism for aimed shots; ascending rounds still pass
-        // through one-way decks (py >= h gate below), and flat hip-fire rounds simply drop into it.
+        // it — pop like any other impact. Straight-trajectory era: only DESCENDING rounds (vy<0,
+        // i.e. aimed at a point below the muzzle) land here; flat and upward rounds fly past the
+        // floor and are culled by the life lease / world bound instead. Ascending rounds still pass
+        // through one-way decks (py >= h gate below).
         if ((b.vy ?? 0) < 0) {
           for (const dk of DECKS) {
             if (py >= dk.h && b.y <= dk.h && Math.abs(b.x - dk.x) <= dk.hw + b.r && Math.abs(b.z - dk.z) <= dk.hd + b.r) {
@@ -1643,18 +1654,20 @@ export class RoundsGame extends Node3D {
 
   /**
    * REQ-013 homing rework (author: "homing was crazy over powered anyway" → "less heatseeking and
-   * more retarget trajectory to nearest player on bounce"): called at every bounce. Solves a fresh
-   * low arc from the bounce point at the nearest living foe's chest using the round's CURRENT total
-   * speed (bounce damping included), with NO leading — the foe can sidestep the second arc, which
-   * is the dodge window the old continuous steering never gave. No foe in range / out of solve
-   * range: the reflected velocity carries on and the round flies its remaining arc untouched.
+   * more retarget trajectory to nearest player on bounce"): called at every bounce. Straight-
+   * trajectory era (2026-12-19): re-aims DEAD STRAIGHT at the nearest living foe's chest using the
+   * round's CURRENT total speed (bounce damping included), with NO leading — the foe can sidestep
+   * the redirected round, which is the dodge window the old continuous steering never gave. No foe
+   * in sight: the reflected velocity carries on untouched. (This used to solveLaunch a fresh ARC;
+   * with BULLET_GRAV=0 the solver declines, so a straight re-aim keeps homing alive — and the
+   * "re-target reach" balance now rides the round's life lease, not a solver range limit.)
    */
   _retargetHoming(b) {
     const tgt = this._nearestFoe(b.o, b.x, b.z);
     if (!tgt) return;
     const sp = Math.hypot(b.vx, b.vy ?? 0, b.vz);
-    const sol = solveLaunch(b.x, b.y, b.z, tgt.x, tgt.y + GUN_Y * 0.8, tgt.z, sp, BULLET_GRAV);
-    if (sol) { b.vx = sol.vx; b.vy = sol.vy; b.vz = sol.vz; }
+    const v = straightAim(b.x, b.y, b.z, tgt.x, tgt.y + GUN_Y * 0.8, tgt.z, sp);
+    if (v) { b.vx = v.vx; b.vy = v.vy; b.vz = v.vz; } // no foe offset from the bounce point: keep the reflection
   }
 
   _hitPlayer(b, fid) {

@@ -4,8 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { computeStats, CARD_POOL } from '../games/rounds3d/scripts/cards.js';
-import { angleDelta, WEAPON, HP, PLAYER_R, GUN_Y, BULLET_GRAV, padAimDistance, PAD_AIM_MIN, PAD_AIM_MAX, moveBasis } from '../games/rounds3d/scripts/level.js';
-import { solveLaunch } from '../games/rounds3d/scripts/ballistics.js';
+import { angleDelta, WEAPON, HP, PLAYER_R, GUN_Y, padAimDistance, PAD_AIM_MIN, PAD_AIM_MAX, moveBasis } from '../games/rounds3d/scripts/level.js';
+import { straightAim } from '../games/rounds3d/scripts/ballistics.js';
 import { LEVELS } from '../games/rounds3d/scripts/levels.js';
 
 test('targetbounce works standalone — it grants the bounce that arms homing', () => {
@@ -79,30 +79,27 @@ test('angleDelta wraps into [-π, π] and takes the short way round', () => {
 });
 
 /**
- * REQ-013 homing rework gate: re-targeting happens at bounce moments, and its reach is pure solver
- * math — solveLaunch from the bounce point at the round's CURRENT (damped) speed. These pin the
- * balance facts the author asked for ("homing was crazy over powered anyway"): full-speed re-target
- * covers ring combat, and the default bounceKeep damping shrinks the re-target window hard. (The
- * old continuous-steering convergence tests died with HOMING_TIME/HOMING_TURN — the solver's
- * round-trip in ballistics.test.mjs now carries the "the arc lands on the target" property.)
+ * Straight-trajectory homing gate (2026-12-19 revert): homing rounds re-aim DEAD STRAIGHT at the
+ * nearest foe on a bounce. The old solveLaunch-arc reach tests died with BULLET_GRAV=0 — the
+ * solver declines, so re-target reach is no longer a solver-range limit; the dodge window is now
+ * the no-leading straight re-aim + the round's life lease. These pin the re-aim contract that
+ * replaced it: speed preserved exactly, direction at the target, degenerate-safe.
  */
-test('bounce re-target solves at ring-combat ranges from full speed', () => {
-  for (const d of [4, 8, 14, 20]) {
-    const sol = solveLaunch(0, GUN_Y, 0, d, GUN_Y, 0, WEAPON.speed, BULLET_GRAV);
-    assert.ok(sol, `${d}u re-target reachable at base speed`);
-  }
+test('homing straight re-aim preserves speed and points at the target', () => {
+  const sp = WEAPON.speed * WEAPON.bounceKeep; // 13 u/s after one bounce (the damped re-aim speed)
+  const v = straightAim(0, GUN_Y, 0, 12, GUN_Y + 1.2, -5, sp);
+  assert.ok(v, 'a clear foe re-aims');
+  const mag = Math.hypot(v.vx, v.vy, v.vz);
+  assert.ok(Math.abs(mag - sp) < 1e-9, `speed preserved exactly: |v|=${mag} vs ${sp}`);
+  const dx = 12, dy = 1.2, dz = -5, L = Math.hypot(dx, dy, dz); // the unit vector toward the target
+  assert.ok(Math.abs(v.vx / mag - dx / L) < 1e-9, 'x aims at the target');
+  assert.ok(Math.abs(v.vy / mag - dy / L) < 1e-9, 'y aims at the target');
+  assert.ok(Math.abs(v.vz / mag - dz / L) < 1e-9, 'z aims at the target');
 });
 
-test('bounce damping shrinks the re-target window — the homing nerf is real math', () => {
-  // default bounceKeep 0.5: one bounce halves speed → the max range (s²/g) collapses 27u → ~6.8u,
-  // so a bounced homing round only re-aims when a foe is close to the bounce point — the dodge
-  // window the old continuous steering never gave.
-  assert.equal(WEAPON.bounceKeep, 0.5);
-  const damped = WEAPON.speed * WEAPON.bounceKeep; // 13 u/s after one bounce
-  const maxRange = damped * damped / BULLET_GRAV;
-  assert.ok(maxRange > 5 && maxRange < 9, `damped re-target window ≈ ${maxRange.toFixed(1)}u`);
-  assert.ok(solveLaunch(0, GUN_Y, 0, 6, GUN_Y, 0, damped, BULLET_GRAV), '6u still re-targets');
-  assert.equal(solveLaunch(0, GUN_Y, 0, 12, GUN_Y, 0, damped, BULLET_GRAV), null, '12u is out of the damped window');
+test('homing straight re-aim is degenerate-safe', () => {
+  assert.equal(straightAim(0, 1, 0, 0, 1, 0, 13), null, 'foe at the bounce point keeps the reflection');
+  assert.equal(straightAim(0, 1, 0, 5, 1, 0, 0), null, 'zero speed is degenerate');
 });
 // Arena authoring lane: levels.js is data, but bad data (a spawn inside a wall, an unreachable
 // platform, two slots breathing on each other) only shows up in a live match. These guards fail in

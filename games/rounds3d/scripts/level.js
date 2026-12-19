@@ -6,11 +6,12 @@ import { LEVELS, levelById } from './levels.js';
 
 export const SPEED = 8;        // units per second ground speed; the authority integrates everyone
 export const GRAV = -25;       // m/s², negative is down (engine-style sign)
-export const BULLET_GRAV = 25; // REQ-013: mortar-round drop, DOWNWARD MAGNITUDE convention (the
-                               // solver + samplePath take magnitudes so signs never mix; player
-                               // gravity above stays signed). Same magnitude as the island's pull —
-                               // the arcs and the jumps live in one gravity. Tuning knob: raise
-                               // for higher lobs, lower for flatter rounds.
+export const BULLET_GRAV = 0; // STRAIGHT TRAJECTORY (author playtest 2026-12-19: "players hate the
+                              // arching of the shots" — reverts REQ-013's mortar arcs). 0 = rounds
+                              // fly dead straight: _shoot's solveLaunch returns null at grav<=0, so
+                              // aimed shots fall through to the straight-pitch fallback (velocity AT
+                              // the aim point) and _simBullets never bleeds vy. The ballistics solver
+                              // stays (pure math; focusConvergedAim still rides OTS aim) for reuse.
 export const JUMP_V = 9.5;     // jump launch velocity; apex ≈ 1.8u, airtime ≈ 0.76s — clears the 4u gaps
 export const PLAYER_R = 0.4;   // player collision radius
 export const PLAYER_H = 1.6;   // player capsule height (feet to head)
