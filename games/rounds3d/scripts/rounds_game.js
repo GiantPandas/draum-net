@@ -211,12 +211,18 @@ export class RoundsGame extends Node3D {
       // `=== true` keeps it off for saved cfgs predating the key. Local-only, never broadcast —
       // look input is the player's own; the authority never sees pitch sign.
       invertY: params.get('invertY') != null ? params.get('invertY') !== '0' : (savedCfg?.invertY === true),
+      // 2026-12-19: pause-menu volume sliders. sfxVol scales every playSound live (combat + stings);
+      // musicVol persists for the track when it lands. Both local-only (rounds3d_cfg), never broadcast.
+      sfxVol: cfgFloat(params.get('sfxVol') ?? savedCfg?.sfxVol, 1, 0, 1),
+      musicVol: cfgFloat(params.get('musicVol') ?? savedCfg?.musicVol, 1, 0, 1),
     };
     this.diag.wn = this.cfg.wins;
     this.diag.of = this.cfg.offers;
     this.diag.dft = this.cfg.draftT;
     this.diag.sens = this.cfg.sens;
     this.diag.invertY = this.cfg.invertY;
+    this.diag.sfxVol = this.cfg.sfxVol;
+    this.diag.musicVol = this.cfg.musicVol;
     this.sandbox = false; // test range: solo authority, dummy targets, instant cards, no round flow
     this.shooterOn = false; // shooter dummy OFF by default (author call 2026-12-16) — the panel opts in
     window.__testDraft = null; // set in _sandboxStart: render real card faces without a live draft
@@ -277,6 +283,17 @@ export class RoundsGame extends Node3D {
     // the locker lives in every tab (host/join included) — wire it once, before anything else
     this._wireLocker();
     this._wireSandbox();
+    // pause menu (ESC): in-match settings — look feel + volume. Wired in EVERY tab (not just the
+    // lobby branch below) so it's available once the HUD is up.
+    this._wirePause();
+    // SFX volume: scale every playSound by cfg.sfxVol, live. The trace records the sound NAME only
+    // (tree.playSound), so this scaling never touches the e2e sound assertions; custom SFX added to
+    // game.js's table ride the same slider. Music gets its own slider (cfg.musicVol) when a track lands.
+    {
+      const origPlaySound = this.tree.playSound.bind(this.tree);
+      this.tree.playSound = (name, opts = {}) =>
+        origPlaySound(name, { ...opts, volume: (opts.volume ?? 1) * (this.cfg?.sfxVol ?? 1) });
+    }
 
     // optional site config (TURN credentials, self-hosted broker): editable after deploy, absent is fine
     void this._loadConfig().then(() => {
@@ -2669,6 +2686,109 @@ export class RoundsGame extends Node3D {
     return this.actors[((id % this.actors.length) + this.actors.length) % this.actors.length];
   }
 
+  // ---- pause menu (ESC): in-match settings ---------------------------------------------------------------------------
+
+  /** Wire the pause menu (the ESC overlay): look feel — moved here from the main menu — plus the SFX
+   *  and music volume sliders. Wired in EVERY tab from ready(), so it's live once the HUD is up.
+   *  Every write is local (rounds3d_cfg); nothing here touches the wire. */
+  _wirePause() {
+    const $ = (id) => document.getElementById(id);
+    const persist = () => { try { localStorage.setItem('rounds3d_cfg', JSON.stringify(this.cfg)); } catch { /* private mode */ } };
+    // look sensitivity (REQ-016, moved from the main menu): fractional multiplier, applies live to OTS look
+    const pSens = $('pSens');
+    if (pSens) {
+      pSens.addEventListener('input', () => {
+        const v = Math.min(2.5, Math.max(0.4, Number(pSens.value) || 1));
+        this.cfg = { ...this.cfg, sens: v };
+        this.diag.sens = v;
+        const out = $('pSensVal');
+        if (out) out.textContent = `${v.toFixed(1)}\u00d7`;
+        persist();
+      });
+      pSens.addEventListener('keydown', (e) => e.stopPropagation()); // arrows adjust the slider, not movement
+    }
+    // invert vertical aim (moved from the main menu)
+    const pInvertY = $('pInvertY');
+    if (pInvertY) {
+      pInvertY.addEventListener('change', () => {
+        this.cfg = { ...this.cfg, invertY: pInvertY.checked };
+        this.diag.invertY = pInvertY.checked;
+        persist();
+      });
+      pInvertY.addEventListener('keydown', (e) => e.stopPropagation());
+    }
+    // sound volume: scales every playSound live (the ready() wrapper reads cfg.sfxVol per call)
+    const pSfx = $('pSfx');
+    if (pSfx) {
+      pSfx.addEventListener('input', () => {
+        const v = Math.min(1, Math.max(0, Number(pSfx.value) || 0));
+        this.cfg = { ...this.cfg, sfxVol: v };
+        this.diag.sfxVol = v;
+        const out = $('pSfxVal');
+        if (out) out.textContent = `${Math.round(v * 100)}%`;
+        persist();
+      });
+      pSfx.addEventListener('keydown', (e) => e.stopPropagation());
+    }
+    // music volume: persisted for the track when it lands (nothing loops through playSound yet)
+    const pMusic = $('pMusic');
+    if (pMusic) {
+      pMusic.addEventListener('input', () => {
+        const v = Math.min(1, Math.max(0, Number(pMusic.value) || 0));
+        this.cfg = { ...this.cfg, musicVol: v };
+        this.diag.musicVol = v;
+        const out = $('pMusicVal');
+        if (out) out.textContent = `${Math.round(v * 100)}%`;
+        persist();
+      });
+      pMusic.addEventListener('keydown', (e) => e.stopPropagation());
+    }
+    $('pauseResume')?.addEventListener('click', () => this._closePause());
+    // ESC toggles the menu. Guarded: only once the HUD is up (in a match), never over the card draft
+    // (the draft owns the screen). The engine doesn't bind ESC, so it isn't preventDefault'd away.
+    window.addEventListener('keydown', (e) => {
+      if (e.code !== 'Escape') return;
+      const hud = $('hud');
+      const draft = $('draft');
+      if (hud?.hidden) return;             // main menu / not in a match
+      if (draft && !draft.hidden) return;  // a card draft is showing
+      this._togglePause();
+    });
+    this._syncPauseValues();
+  }
+
+  /** Push the current cfg into the pause-menu controls (on wire + every open, so they never go stale). */
+  _syncPauseValues() {
+    const $ = (id) => document.getElementById(id);
+    if ($('pSens')) { $('pSens').value = String(this.cfg.sens ?? 1); const o = $('pSensVal'); if (o) o.textContent = `${(this.cfg.sens ?? 1).toFixed(1)}\u00d7`; }
+    if ($('pInvertY')) $('pInvertY').checked = !!this.cfg.invertY;
+    if ($('pSfx')) { $('pSfx').value = String(this.cfg.sfxVol ?? 1); const o = $('pSfxVal'); if (o) o.textContent = `${Math.round((this.cfg.sfxVol ?? 1) * 100)}%`; }
+    if ($('pMusic')) { $('pMusic').value = String(this.cfg.musicVol ?? 1); const o = $('pMusicVal'); if (o) o.textContent = `${Math.round((this.cfg.musicVol ?? 1) * 100)}%`; }
+  }
+
+  _togglePause() {
+    const p = document.getElementById('pause');
+    if (!p) return;
+    if (p.hidden) this._openPause();
+    else this._closePause();
+  }
+
+  _openPause() {
+    const p = document.getElementById('pause');
+    if (!p) return;
+    this._syncPauseValues();
+    p.hidden = false;
+    // free the mouse for the sliders — an OTS pointer lock would otherwise swallow every click
+    if (document.pointerLockElement) document.exitPointerLock();
+    this.diag.pauseOpen = true;
+  }
+
+  _closePause() {
+    const p = document.getElementById('pause');
+    if (p) p.hidden = true;
+    this.diag.pauseOpen = false;
+  }
+
   // ---- menu and HUD --------------------------------------------------------------------------------------------------
 
   _wireMenu() {
@@ -2687,35 +2807,7 @@ export class RoundsGame extends Node3D {
     if (setOffers) setOffers.value = this.cfg.offers;
     if (setDraftT) setDraftT.value = this.cfg.draftT;
     if (setRotate) setRotate.checked = this.cfg.rotate !== false; // default on (REQ-005)
-    // REQ-016: look-sensitivity slider — a LOCAL setting (never broadcast). Persists to the
-    // rounds3d_cfg bag and applies live to OTS mouse+stick look; no room restart needed.
-    const setSens = $('setSens');
-    const setSensVal = $('setSensVal');
-    if (setSens) {
-      setSens.value = String(this.cfg.sens ?? 1);
-      if (setSensVal) setSensVal.textContent = `${(this.cfg.sens ?? 1).toFixed(1)}\u00d7`;
-      setSens.addEventListener('input', () => {
-        const v = Math.min(2.5, Math.max(0.4, Number(setSens.value) || 1));
-        this.cfg = { ...this.cfg, sens: v };
-        this.diag.sens = v;
-        if (setSensVal) setSensVal.textContent = `${v.toFixed(1)}\u00d7`;
-        try { localStorage.setItem('rounds3d_cfg', JSON.stringify(this.cfg)); } catch { /* private mode */ }
-      });
-      // arrows on a focused range adjust the slider — keep them off the movement bindings
-      setSens.addEventListener('keydown', (e) => e.stopPropagation());
-    }
-    // 2026-12-19: invert vertical aim (mouse + stick) — same local-only write pattern as sens.
-    const setInvertY = $('setInvertY');
-    if (setInvertY) {
-      setInvertY.checked = !!this.cfg.invertY;
-      setInvertY.addEventListener('change', () => {
-        this.cfg = { ...this.cfg, invertY: setInvertY.checked };
-        this.diag.invertY = setInvertY.checked;
-        try { localStorage.setItem('rounds3d_cfg', JSON.stringify(this.cfg)); } catch { /* private mode */ }
-      });
-      // space/enter on a focused checkbox toggle it — keep them off the action bindings
-      setInvertY.addEventListener('keydown', (e) => e.stopPropagation());
-    }
+    // look sensitivity + invert vertical aim live in the in-match pause menu (ESC) now — see _wirePause.
     // arena picker: every level in the data, named and described; the host's choice rules the room
     const arenaSel = $('setArena');
     if (arenaSel) {
@@ -2966,6 +3058,10 @@ export class RoundsGame extends Node3D {
       this._draftKey = null;
     }
     $('dtitle').textContent = 'Choose a card — it stacks for the rest of the match';
+    // BUG fix: in over-the-shoulder view the mouse is captured by pointer lock, so clicks never reach
+    // these card buttons — players had to press ESC (which releases the lock) just to pick. Release the
+    // lock the moment the draft shows so a mouse pick works immediately; a no-op when not locked.
+    if (document.pointerLockElement) document.exitPointerLock();
     const row = $('drow');
     row.textContent = '';
     cards.forEach((cid, i) => {

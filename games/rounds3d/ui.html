@@ -9,6 +9,11 @@
   /* ---- main menu: glass card over a soft arena-tinted vignette ---- */
   #menu {
     display: grid; place-items: center;
+    /* tall-card fix: center when it fits, but top-align + scroll when it doesn't — the second
+       declaration overrides where `safe` is supported, the first is the fallback (no clipping). */
+    place-items: safe center;
+    overflow-y: auto;
+    padding: 18px 12px;
     background:
       radial-gradient(120% 90% at 50% 8%, rgba(38, 46, 66, 0.5), rgba(10, 11, 14, 0.82)),
       linear-gradient(180deg, rgba(20, 24, 34, 0.55), rgba(10, 11, 14, 0.78));
@@ -162,6 +167,36 @@
   #sandbox .srow label { pointer-events: auto; display: flex; align-items: center; gap: 6px; color: #cfd6df; font-size: 12px; cursor: pointer; }
   #sandbox .slab { color: #cfd6df; font-size: 12px; }
   #sandbox .srow select { pointer-events: auto; background: #3a4150; color: #eef3f8; border: 0; padding: 5px 8px; border-radius: 7px; font-size: 12px; cursor: pointer; }
+
+  /* ---- pause menu (ESC): in-match settings — look feel + volume. A modal overlay: it re-enables
+     pointer events (the engine's HUD layer is pointer-events:none) so the sliders are draggable and
+     clicks never fall through to the game. It does NOT pause the match (multiplayer fairness). ---- */
+  #pause {
+    position: absolute; inset: 0; z-index: 50;
+    display: grid; place-items: safe center; overflow-y: auto; padding: 18px 12px;
+    background: rgba(10, 11, 14, 0.62);
+    pointer-events: auto;
+    font: 14px system-ui, sans-serif; color: #eef3f8;
+  }
+  #pause .pcard {
+    background: linear-gradient(180deg, rgba(28, 32, 40, 0.97), rgba(22, 25, 32, 0.97));
+    border: 1px solid rgba(217, 164, 65, 0.25);
+    border-radius: 16px;
+    padding: 24px 28px 20px;
+    display: grid; gap: 14px; min-width: 340px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+  #pause h2 { margin: 0; font-size: 20px; letter-spacing: 3px; font-weight: 800; color: #ffd875; text-align: center; }
+  #pause .prow { display: flex; align-items: center; gap: 10px; }
+  #pause .prow > span { flex: 1; color: #9aa4b2; font-size: 12px; letter-spacing: 0.4px; }
+  #pause input[type=range] { flex: 2; width: auto; padding: 0; background: transparent; border: 0; accent-color: #d9a441; cursor: pointer; }
+  #pause .prow output { color: #ffd875; font-size: 13px; min-width: 46px; text-align: right; font-variant-numeric: tabular-nums; }
+  #pause .chk { display: flex; align-items: center; gap: 6px; color: #cfd6df; font-size: 12px; cursor: pointer; }
+  #pause .chk input { pointer-events: auto; accent-color: #d9a441; cursor: pointer; }
+  #pause button { border: 0; font-weight: 700; padding: 10px 16px; border-radius: 8px; cursor: pointer; font-size: 14px; transition: filter 0.12s ease; }
+  #pause button:hover { filter: brightness(1.1); }
+  #pause .primary { background: linear-gradient(180deg, #f0bc55, #d9a441); color: #16181c; }
+  #pause .pnote { margin: 0; color: #9aa4b2; font-size: 11.5px; line-height: 1.5; text-align: center; }
 </style>
 <div id="menu">
   <div class="card">
@@ -183,18 +218,7 @@
       <label>Cards offered <input id="setOffers" type="number" min="1" max="6" value="3"></label>
       <label title="seconds the losers get to pick a card (REQ-007)">Card pick time <input id="setDraftT" type="number" min="5" max="60" value="20"></label>
     </div>
-    <!-- REQ-016: settings — look sensitivity (mouse + stick) for the over-the-shoulder view.
-         Local to this browser (rounds3d_cfg); applies live, no room restart needed. -->
-    <div class="row cfg sensrow" title="mouse & stick look speed in third-person view — saved to this browser">
-      <span>Look sensitivity</span>
-      <input id="setSens" type="range" min="0.4" max="2.5" step="0.1" value="1">
-      <output id="setSensVal">1.0&times;</output>
-    </div>
-    <!-- 2026-12-19: invert the vertical look axis (mouse + stick). Local to this browser. -->
-    <div class="row cfg" title="flip the vertical look axis (mouse & stick) — saved to this browser">
-      <span>Invert vertical aim</span>
-      <label class="chk"><input id="setInvertY" type="checkbox"> on</label>
-    </div>
+    <!-- look sensitivity + invert vertical aim moved to the in-match pause menu (ESC) — 2026-12-19 -->
     <button id="create" class="primary">Create room</button>
     <div class="row">
       <input id="code" placeholder="room code" maxlength="6">
@@ -243,5 +267,33 @@
       <h2 id="dtitle">Choose a card</h2>
       <div id="drow"></div>
     </div>
+  </div>
+</div>
+<!-- pause menu (ESC): in-match settings. Look feel moved here from the main menu; volume sliders
+     ride along. SFX scales every playSound live; music persists for the track when it lands. -->
+<div id="pause" hidden>
+  <div class="pcard">
+    <h2>SETTINGS</h2>
+    <div class="prow" title="mouse & stick look speed in third-person view — saved to this browser">
+      <span>Look sensitivity</span>
+      <input id="pSens" type="range" min="0.4" max="2.5" step="0.1" value="1">
+      <output id="pSensVal">1.0&times;</output>
+    </div>
+    <div class="prow" title="flip the vertical look axis (mouse & stick) — saved to this browser">
+      <span>Invert vertical aim</span>
+      <label class="chk"><input id="pInvertY" type="checkbox"> on</label>
+    </div>
+    <div class="prow" title="sound effects volume — saved to this browser">
+      <span>Sound volume</span>
+      <input id="pSfx" type="range" min="0" max="1" step="0.05" value="1">
+      <output id="pSfxVal">100%</output>
+    </div>
+    <div class="prow" title="music volume — saved to this browser; controls the track once it's added">
+      <span>Music volume</span>
+      <input id="pMusic" type="range" min="0" max="1" step="0.05" value="1">
+      <output id="pMusicVal">100%</output>
+    </div>
+    <button id="pauseResume" class="primary">Resume</button>
+    <p class="pnote">ESC opens &amp; closes this menu — it doesn't pause the match, so keep one eye on the fight.</p>
   </div>
 </div>
