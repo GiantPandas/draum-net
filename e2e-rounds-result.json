@@ -10,11 +10,11 @@
       true
     ],
     [
-      "Bob traveled 9.37u under authority integration",
+      "Bob traveled 19.25u under authority integration",
       true
     ],
     [
-      "authority fired bullets (bulletsFired=27)",
+      "authority fired bullets (bulletsFired=39)",
       true
     ],
     [
@@ -46,7 +46,7 @@
       true
     ],
     [
-      "card picks applied to builds ({\"1\":[\"explosive\",\"mending\"]})",
+      "card picks applied to builds ({\"0\":[\"fastball\",\"glass\"],\"1\":[\"longrange\"]})",
       true
     ],
     [
@@ -70,11 +70,11 @@
       true
     ],
     [
-      "epic countdown ticks on every tab (ticks 9/12, GO 3/3)",
+      "epic countdown ticks on every tab (ticks 10/13, GO 3/3)",
       true
     ],
     [
-      "authority runs level 'maze', Bob mirrors it",
+      "authority runs level 'highlands', Bob mirrors it",
       true
     ],
     [
@@ -110,7 +110,7 @@
       true
     ],
     [
-      "bullet views never warp on the client tab (warpMax=0.45u/hop)",
+      "bullet views never warp on the client tab (warpMax=1.09u/hop)",
       true
     ],
     [
@@ -118,7 +118,7 @@
       true
     ],
     [
-      "client prediction live + bounded (steps=517, errMax=2.82, staleErrMax=0.54, snap/blend/defer=6/678/3)",
+      "client prediction live + bounded (steps=780, errMax=2.13, staleErrMax=12.85, snap/blend/defer=8/959/612)",
       true
     ],
     [
@@ -225,38 +225,41 @@
       "youId": null,
       "connected": true,
       "memberCount": 3,
-      "phase": "matchend",
-      "roundN": 3,
+      "phase": "intro",
+      "roundN": 4,
       "wins": {
-        "0": 3,
-        "1": 0,
+        "0": 1,
+        "1": 2,
         "2": 0
       },
       "hp": {
-        "0": 50,
-        "1": 0,
+        "0": 0,
+        "1": 100,
         "2": 100
       },
       "builds": {
+        "0": [
+          "fastball",
+          "glass"
+        ],
         "1": [
-          "explosive",
-          "mending"
+          "longrange"
         ]
       },
       "kills": 3,
-      "bulletsFired": 27,
+      "bulletsFired": 39,
       "maxBulletsSeen": 0,
       "seesBaseline": 0,
       "caught": 0,
       "blocks": 1,
-      "reloads": 4,
+      "reloads": 8,
       "lastJoinPhase": "round",
       "wn": 3,
       "of": 3,
-      "lv": "maze",
+      "lv": "highlands",
       "dft": 45,
       "draftStartT": 45,
-      "countTicks": 9,
+      "countTicks": 10,
       "countGo": 3,
       "feed": 3,
       "arcShots": 0,
@@ -270,18 +273,18 @@
       ],
       "positions": {
         "0": [
-          1.59,
-          7.43,
+          8.17,
+          3.38,
           0
         ],
         "1": [
-          4.11,
-          14.5,
+          3.38,
+          8.17,
           0
         ],
         "2": [
-          -5.53,
-          13.35,
+          -3.38,
+          8.17,
           0
         ]
       },
@@ -294,13 +297,13 @@
         "1": "melon:cap",
         "2": "classic:-"
       },
-      "bucks": 550,
+      "bucks": 100,
       "warpMax": 0,
       "interpMax": 0,
       "roundStartResets": 0,
       "movedPath": {
-        "0": 60.63,
-        "1": 56.72
+        "0": 80.26,
+        "1": 84.65
       },
       "pred": {
         "steps": 0,
@@ -323,14 +326,17 @@
       "youId": 1,
       "connected": true,
       "memberCount": 3,
-      "phase": "matchend",
-      "roundN": 3,
+      "phase": "intro",
+      "roundN": 4,
       "wins": {},
       "hp": {},
       "builds": {
+        "0": [
+          "fastball",
+          "glass"
+        ],
         "1": [
-          "explosive",
-          "mending"
+          "longrange"
         ]
       },
       "kills": 0,
@@ -343,10 +349,10 @@
       "lastJoinPhase": null,
       "wn": 3,
       "of": 3,
-      "lv": "maze",
+      "lv": "highlands",
       "dft": 45,
       "draftStartT": null,
-      "countTicks": 12,
+      "countTicks": 13,
       "countGo": 3,
       "feed": 3,
       "arcShots": 0,
@@ -360,16 +366,16 @@
       ],
       "positions": {
         "0": [
-          1.59,
-          7.43
+          8.17,
+          3.38
         ],
         "1": [
-          4.11,
-          14.5
+          3.38,
+          8.17
         ],
         "2": [
-          -5.53,
-          13.35
+          -3.38,
+          8.17
         ]
       },
       "spect": false,
@@ -381,18 +387,18 @@
         "1": "melon:cap",
         "2": "classic:-"
       },
-      "bucks": 500,
-      "warpMax": 0.45,
+      "bucks": 700,
+      "warpMax": 1.09,
       "interpMax": 3,
       "roundStartResets": 6,
       "movedPath": {},
       "pred": {
-        "steps": 517,
-        "errMax": 2.82,
-        "errMaxStale": 0.54,
-        "snaps": 6,
-        "blends": 678,
-        "defers": 3
+        "steps": 780,
+        "errMax": 2.13,
+        "errMaxStale": 12.85,
+        "snaps": 8,
+        "blends": 959,
+        "defers": 612
       },
       "sandbox": false,
       "dummies": 0,
@@ -412,14 +418,16 @@
       "wins": {},
       "hp": {},
       "builds": {
+        "0": [
+          "fastball"
+        ],
         "1": [
-          "explosive",
-          "mending"
+          "longrange"
         ]
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 0,
+      "maxBulletsSeen": 1,
       "seesBaseline": 3,
       "caught": 0,
       "blocks": 0,
@@ -444,12 +452,12 @@
       ],
       "positions": {
         "0": [
-          5.82,
-          6.06
+          0.65,
+          -2.55
         ],
         "1": [
-          8.62,
-          13.62
+          7.1,
+          2.1
         ],
         "2": [
           -5.53,
