@@ -1153,12 +1153,48 @@ red gate; `declined` entries are answers, not silences — the filing session re
   handler can't interfere — 54/54.
 - STATUS: landed 96b9b14 — unit 179/179, check clean, e2e:rounds 54/54 ok:true.
 
+### BUG-018 | Strafe + backpedal played the forward run; the stop settled too long vs the decel
+- date: 2026-12-19
+- from: RaverRounds3D game session (author playtest report)
+- type: bug
+- detail: The character faces the AIM, so sideways / backward movement is the norm — but every
+  walking case resolved to `jog_fwd_loop_fit`, so strafing and backpedalling played the forward run,
+  and stopping let the run linger past the decel smoothing. The ActionForge bank already carried the
+  directional takes (`pistol run backward_fit`, `pistol strafe_fit`/`_2`) — never aliased, never
+  resolved to. Fix: `resolveBaseState` takes a `gait` (`'fwd'` default, so any bank without the
+  clips degrades to the old forward jog); the pure, unit-gated `gaitFromMoveDir()` maps the avatar's
+  smoothed world move direction against the facing yaw `player_actor` now passes in; `AF_ALIAS` wires
+  the three directional cycles; the stride-matched timeScale ramp covers all four locomotion states.
+  Stop timing: the speed smoothing decays ~2x faster once the instantaneous speed collapses below
+  walking pace, and the base crossfade drops 0.18s -> 0.12s, so the run hands back to idle inside the
+  decel window. **Open playtest question:** the two strafe takes are distinct (not mirrors — 60/64
+  tracks differ, no directional signal in the data), so the left/right clip assignment is a guess —
+  if a side moonwalks, swap `jog_strafe_l_loop_fit` / `jog_strafe_r_loop_fit` in `AF_ALIAS`.
+- repro: strafe or hold S while facing the aim — the legs cycled forward regardless of travel
+  direction; release the keys and the run cycle kept playing well past the deceleration.
+- STATUS: landed e18cb75 — unit 182/182, check clean, e2e:rounds 54/54 ok:true.
+
 ---
 
 ## Session log (progress handoff)
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-19 — **BUG-018 landed `e18cb75`: directional locomotion + a stop that settles inside the
+  decel window (RaverRounds3D game session, Hermes).** Author playtest: strafing / backpedalling
+  played the forward run, and stopping let the run linger past the decel smoothing. Root cause: the
+  character faces the AIM, yet `resolveBaseState` returned `jog_fwd_loop_fit` for every walking case
+  and the avatar was never told its facing or move direction — while the ActionForge bank already
+  shipped the back/strafe takes (`pistol run backward_fit`, `pistol strafe_fit`/`_2`), never aliased
+  or resolved to. `resolveBaseState` now takes a `gait` (`'fwd'` default — any bank without the clips
+  degrades to the old forward jog); the pure, unit-gated `gaitFromMoveDir()` maps the smoothed world
+  move direction against the facing yaw `player_actor` passes in; `AF_ALIAS` wires the three
+  directional cycles and the stride-matched timeScale ramp covers all four locomotion states. Stop
+  timing: the speed smoothing decays ~2x faster below walking pace and the base crossfade drops
+  0.18s -> 0.12s. The two strafe takes are distinct (not mirrors), so the left/right assignment is a
+  flagged guess — swap the two `AF_ALIAS` rows if a side moonwalks. Gates: unit 182/182, check clean,
+  e2e:rounds 54/54 ok:true.
 
 - 2026-12-19 — **REQ-029 landed `96b9b14`: ESC pause menu + volume sliders, main-menu overflow fix,
   card draft frees the mouse (RaverRounds3D game session, Hermes).** Author menu-ergonomics pass.
