@@ -1100,10 +1100,37 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 ---
 
+### REQ-028 | Poison delivers vanilla-style — the round's damage IS the DoT, no impact number
+- date: 2026-12-19
+- from: RaverRounds3D game session (author call on the REQ-026 poison note)
+- type: feature
+- detail: Author: "make it like the original landfall card." Vanilla Poison (Rounds2d.md §3B):
+  "changes damage delivery so bullets deal damage over time — also increases total damage by 60%".
+  Ours was a damage BUFF plus a fixed 2/s drip flavor (POISON_DPS) — the impact number stayed. Now
+  the conversion is real: a poison round's damage (card ×1.6, crits/deadeye included) lands in a
+  per-victim `poisonPool` instead of hp; the pool drains at pool/time-remaining (`poisonTick`, pure
+  in level.js + 4 unit gates) so it empties exactly at the deadline — zero waste, zero zombie pool —
+  and a fresh hit re-phases the drain without dropping damage. Impact damage numbers suppressed for
+  poison hits (the client's hp-delta renderer already shows ticks as quiet small numbers); kill feed
+  now attributes poison deaths to the pool's last hitter (`poisonBy`, was a nameless "succumbed");
+  pool/by reset on respawn, round start and sandbox heal. POISON_DPS removed. Authority-only state —
+  no wire change, no version bump (snapshot `po` bit unchanged, still drives the green rim).
+  Explosive+poison stacks: splash stays direct damage, the direct target's pool converts.
+- STATUS: landed e24f332 — unit 179/179 (4 new poisonTick gates), e2e:rounds 54/54 ok:true, check clean.
+
+---
+
 ## Session log (progress handoff)
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-19 — **REQ-028 landed `e24f332`: poison converts like the vanilla Landfall card
+  (RaverRounds3D game session, Hermes).** The round's damage IS the DoT now — no impact number, the
+  pool drips out over POISON_TIME via `poisonTick` (pool/time-remaining: empties exactly at the
+  deadline, fresh hits re-phase without dropping damage; 4 new unit gates). Poison kills attribute to
+  the last poisoner in the feed; POISON_DPS gone; authority-only state, no wire change. Gates: unit
+  179/179, e2e:rounds 54/54 ok:true, check clean.
 
 - 2026-12-19 — **REQ-027 landed `a2f6e6e`: Fastball fire-rate sign flip fixed (RaverRounds3D game
   session, Hermes).** Author call on the REQ-026 flag: Fastball now fires SLOWER (interval ×2,
