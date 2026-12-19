@@ -109,3 +109,28 @@ export function straightAim(bx, by, bz, tx, ty, tz, speed) {
   if (len < 1e-6 || !(speed > 0)) return null;
   return { vx: (dx / len) * speed, vy: (dy / len) * speed, vz: (dz / len) * speed };
 }
+
+/**
+ * OTS direct fire (author playtest 2026-12-19): the velocity that flies from the muzzle
+ * (bx,by,bz) toward the crosshair's resolved aim point (tx,ty,tz) at exactly `speed`, with the
+ * volley's horizontal spread fanned about Y by `spread` radians.
+ *
+ * Why: the OTS shoulder rig keeps the camera behind/above the player, so a round launched along
+ * the camera's OWN yaw/pitch (the old "aim ray") misses the crosshair target by that whole
+ * parallax offset. Aiming the round AT the aim point — where the centre ray actually lands — makes
+ * it fly to where the crosshair points, at every distance. The spread fans the horizontal
+ * direction about Y and preserves the vertical slope to the target (matching the old yaw-fan
+ * semantics: |v| stays exactly `speed`, the fan survives — (rx,dy,rz) keeps length len).
+ *
+ * @returns {{vx:number,vy:number,vz:number}|null} null when the target sits at the muzzle or
+ *   speed is non-positive (degenerate — the caller falls back to the aim ray).
+ */
+export function spreadAim(bx, by, bz, tx, ty, tz, spread, speed) {
+  const dx = tx - bx, dy = ty - by, dz = tz - bz;
+  const len = Math.hypot(dx, dy, dz);
+  if (len < 1e-6 || !(speed > 0)) return null;
+  const ca = Math.cos(spread), sa = Math.sin(spread);
+  const rx = dx * ca + dz * sa; // fan the horizontal direction about Y by `spread`
+  const rz = dz * ca - dx * sa;
+  return { vx: (rx / len) * speed, vy: (dy / len) * speed, vz: (rz / len) * speed };
+}

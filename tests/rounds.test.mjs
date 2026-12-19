@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { computeStats, CARD_POOL } from '../games/rounds3d/scripts/cards.js';
 import { angleDelta, WEAPON, HP, PLAYER_R, GUN_Y, padAimDistance, PAD_AIM_MIN, PAD_AIM_MAX, moveBasis } from '../games/rounds3d/scripts/level.js';
-import { straightAim } from '../games/rounds3d/scripts/ballistics.js';
+import { straightAim, spreadAim } from '../games/rounds3d/scripts/ballistics.js';
 import { LEVELS } from '../games/rounds3d/scripts/levels.js';
 
 test('targetbounce works standalone — it grants the bounce that arms homing', () => {
@@ -100,6 +100,53 @@ test('homing straight re-aim preserves speed and points at the target', () => {
 test('homing straight re-aim is degenerate-safe', () => {
   assert.equal(straightAim(0, 1, 0, 0, 1, 0, 13), null, 'foe at the bounce point keeps the reflection');
   assert.equal(straightAim(0, 1, 0, 5, 1, 0, 0), null, 'zero speed is degenerate');
+});
+
+/**
+ * OTS crosshair aim (author playtest 2026-12-19): the round must fly from the muzzle TO the
+ * crosshair's aim point — not along the camera's own yaw/pitch (the shoulder rig's parallax made
+ * that miss the target). These gates prove the new `spreadAim`: the centre pellet flies AT the aim
+ * point and ARRIVES there, the volley's spread fans about Y without breaking speed or the vertical
+ * slope, and a degenerate aim point is safe (the caller falls back to the aim ray).
+ */
+test('OTS crosshair aim: centre pellet flies AT the aim point and arrives', () => {
+  const speed = WEAPON.speed;
+  const mz = [0, GUN_Y, 0]; // the muzzle
+  const aimPt = [8, GUN_Y + 2, -6]; // the crosshair's resolved target (up + to the left)
+  const v = spreadAim(mz[0], mz[1], mz[2], aimPt[0], aimPt[1], aimPt[2], 0, speed);
+  assert.ok(v, 'a clear aim point gives a velocity');
+  const mag = Math.hypot(v.vx, v.vy, v.vz);
+  assert.ok(Math.abs(mag - speed) < 1e-9, `speed preserved exactly: |v|=${mag} vs ${speed}`);
+  // BULLET_GRAV=0 → dead-straight flight: pos(t) = muzzle + v·t must ARRIVE at the aim point.
+  const d = [aimPt[0] - mz[0], aimPt[1] - mz[1], aimPt[2] - mz[2]];
+  const t = Math.hypot(d[0], d[1], d[2]) / speed; // flight time to the target
+  const px = mz[0] + v.vx * t, py = mz[1] + v.vy * t, pz = mz[2] + v.vz * t;
+  assert.ok(Math.hypot(px - aimPt[0], py - aimPt[1], pz - aimPt[2]) < 1e-6,
+    `the round arrives at the crosshair point: (${px.toFixed(2)},${py.toFixed(2)},${pz.toFixed(2)})`);
+});
+
+test('OTS crosshair aim: spread fans about Y, preserving speed and the vertical slope', () => {
+  const speed = WEAPON.speed;
+  const mz = [0, GUN_Y, 0];
+  const aimPt = [10, GUN_Y + 1, -4];
+  const half = 0.1; // a representative fan (the base weapon's spread is 0; cards grant spread)
+  const vL = spreadAim(mz[0], mz[1], mz[2], aimPt[0], aimPt[1], aimPt[2], -half, speed);
+  const vC = spreadAim(mz[0], mz[1], mz[2], aimPt[0], aimPt[1], aimPt[2], 0, speed);
+  const vR = spreadAim(mz[0], mz[1], mz[2], aimPt[0], aimPt[1], aimPt[2], half, speed);
+  for (const [label, v] of [['left', vL], ['centre', vC], ['right', vR]]) {
+    assert.ok(v, `${label} pellet has a velocity`);
+    const mag = Math.hypot(v.vx, v.vy, v.vz);
+    assert.ok(Math.abs(mag - speed) < 1e-9, `${label} pellet speed is exactly ${speed}`);
+    assert.ok(Math.abs(v.vy - vC.vy) < 1e-9, `${label} pellet keeps the centre's vertical slope`);
+  }
+  // the fan is horizontal: left and right pellets diverge in the XZ plane
+  const angL = Math.atan2(vL.vx, vL.vz), angR = Math.atan2(vR.vx, vR.vz);
+  assert.ok(Math.abs(angL - angR) > 1e-3, 'the spread fans the horizontal direction');
+});
+
+test('OTS crosshair aim is degenerate-safe', () => {
+  assert.equal(spreadAim(0, 1, 0, 0, 1, 0, 0, 13), null, 'aim point at the muzzle falls back');
+  assert.equal(spreadAim(0, 1, 0, 5, 1, 0, 0, 0), null, 'zero speed is degenerate');
 });
 // Arena authoring lane: levels.js is data, but bad data (a spawn inside a wall, an unreachable
 // platform, two slots breathing on each other) only shows up in a live match. These guards fail in

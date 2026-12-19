@@ -11,7 +11,7 @@ import {
   SNAP_HZ, INPUT_HZ, MAX_BULLETS, CAM_DIST, CAM_HEIGHT, CAM_SPEED, SPAWNS, slotColor, onIsland, resolveSolids, pillarNormal, setActiveLevel, padAimDistance,
   snapGround, padAt, PAD_V, PAD_CD, DECKS, PILLARS, moveBasis,
 } from './level.js';
-import { solveLaunch, samplePath, focusConvergedAim, straightAim } from './ballistics.js'; // REQ-013 mortar solve + REQ-014 OTS focus convergence + straight-trajectory re-aim (pure module)
+import { solveLaunch, samplePath, focusConvergedAim, straightAim, spreadAim } from './ballistics.js'; // REQ-013 mortar solve + REQ-014 OTS focus convergence + straight-trajectory re-aim + OTS crosshair aim (pure module)
 import { stepMovement, reconcileAction, predErrBucket, hintOrigin, PRED_RECON_T } from './movement.js'; // REQ-010: the shared movement step + reconciliation (pure module); hintOrigin = BUG-015
 import { TrajHint, DOTS as HINT_DOTS } from './traj_hint.js'; // REQ-013: the dotted trajectory hint
 import { LEVELS, levelById } from './levels.js';
@@ -384,6 +384,10 @@ export class RoundsGame extends Node3D {
   _updateHint() {
     const hint = this.hint;
     if (!hint) return;
+    // 2026-12-19 (author): no trajectory hint in third-person — the on-screen CROSSHAIR is the
+    // aim indicator there, and the dotted tracer read as a stale "arch" that didn't match the
+    // round's flight. Iso keeps its straight aim tracer (the cursor is the aim in that view).
+    if (this.viewMode === 'ots') { hint.hide(); this.diag.hintDots = 0; return; }
     const id = this.youId ?? 0; // the authority is member 0 and has no youId
     const m = this.pstate.get(id);
     const ap = this._localAim ?? null;
@@ -1347,14 +1351,21 @@ export class RoundsGame extends Node3D {
       const oz = m.z + dir[1] * 0.6;
       let vx, vy, vz;
       if (direct) {
-        // velocity along the LAUNCH ray: yaw=ang (spread fan), pitch = aim + upward bias
-        // (OTS_LAUNCH_OFFSET ~20° — horizon aim arcs/carries, aim below the horizon for close
-        // targets). |v| stays w.speed; BULLET_GRAV curves it down in flight like the iso arch.
-        const lp = aimPitch + OTS_LAUNCH_OFFSET;
-        const cp = Math.cos(lp);
-        vx = Math.sin(ang) * cp * w.speed;
-        vy = Math.sin(lp) * w.speed;
-        vz = Math.cos(ang) * cp * w.speed;
+        // 2026-12-19 (author playtest): fly to WHERE THE CROSSHAIR POINTS. The shoulder rig sits
+        // behind/above the player, so the old "aim ray" (camera yaw/pitch) missed the crosshair
+        // target by that whole parallax offset. Aim from the muzzle AT the resolved aim point
+        // (aimPt = where the centre ray lands); spreadAim fans the volley about Y. Pure math +
+        // rationale live in ballistics.js (unit-gated). No/degenerate aim point → the aim ray.
+        const v = aimPt ? spreadAim(ox, oy, oz, aimPt[0], aimPt[1], aimPt[2], off, w.speed) : null;
+        if (v) {
+          vx = v.vx; vy = v.vy; vz = v.vz;
+        } else {
+          const lp = aimPitch + OTS_LAUNCH_OFFSET;
+          const cp = Math.cos(lp);
+          vx = Math.sin(ang) * cp * w.speed;
+          vy = Math.sin(lp) * w.speed;
+          vz = Math.cos(ang) * cp * w.speed;
+        }
       } else if (sol) {
         const c = Math.cos(off), s = Math.sin(off);
         vx = sol.vx * c - sol.vz * s;
