@@ -1017,6 +1017,28 @@ red gate; `declined` entries are answers, not silences — the filing session re
 - STATUS: landed f2a536e — unit 168/168 (new pinned-Math.random regression gate, proven to catch the
   bug), e2e:rounds 54/54, check clean, browser-verified distinct codes.
 
+### REQ-025 | OTS rounds fly to the crosshair; the third-person trajectory hint is gone
+- date: 2026-12-19
+- from: RaverRounds3D game session (Hermes); author playtest: "aiming is weird after flat trajectory
+  change. Can we get rid of the arch hint in 3rd person and make the round actually fly to where the
+  crosshair indicates?"
+- type: feature
+- detail: After the straight-trajectory revert (REQ-021) the OTS round still launched along the
+  camera's own yaw/pitch, but the shoulder rig sits behind/above the player — so the round missed the
+  crosshair target by that whole parallax offset, and the dotted tracer (which read as a leftover
+  "arch") didn't match the flight either. Two changes: (1) `_shoot`'s OTS direct path now aims the 3D
+  velocity from the muzzle AT the resolved aim point (where the centre ray lands) via a new pure
+  `spreadAim` (ballistics.js); the volley spread fans about Y with speed and vertical slope preserved,
+  and a missing/degenerate aim point falls back to the old aim ray — character facing still tracks the
+  focus-converged yaw, so the avatar doesn't snap. (2) `_updateHint` hides the tracer in OTS (the
+  on-screen crosshair is the aim indicator there); iso keeps its straight aim tracer. `aim`/`aimPitch`
+  were already on the wire — no protocol change, no version bump. Proof: 3 new unit gates
+  (tests/rounds.test.mjs) — the centre pellet ARRIVES at the crosshair point under straight flight,
+  the spread fans without breaking speed/slope, and a degenerate aim point is safe.
+- repro: n/a (feature). The arrival gate is the proof: `spreadAim(muzzle → aimPt, spread=0, speed)`
+  integrated under BULLET_GRAV=0 lands exactly on `aimPt` (<1e-6).
+- STATUS: landed e00bcf7 — unit 171/171 (3 new spreadAim gates), e2e:rounds 54/54 ok:true, check clean.
+
 ---
 
 ## Session log (progress handoff)
@@ -1024,6 +1046,18 @@ red gate; `declined` entries are answers, not silences — the filing session re
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
 
+- 2026-12-19 — **REQ-025 landed `e00bcf7`: OTS rounds fly to the crosshair; the third-person hint is
+  gone (RaverRounds3D game session, Hermes).** Author playtest: aiming felt weird after the flat
+  trajectory revert — the OTS round launched along the camera's yaw/pitch, but the shoulder rig sits
+  behind/above the player, so it missed the crosshair by that whole parallax offset, and the dotted
+  tracer (which read as a leftover "arch") didn't match the flight either. `_shoot`'s OTS direct path
+  now aims the 3D velocity from the muzzle AT the resolved aim point via the new pure `spreadAim`
+  (ballistics.js); the volley spread fans about Y with speed/vertical slope preserved and a
+  degenerate aim point falls back to the aim ray, while character facing still tracks the converged yaw.
+  `_updateHint` hides the tracer in OTS (the crosshair is the aim indicator there); iso keeps it.
+  `aim`/`aimPitch` were already on the wire — no protocol change, no version bump. 3 new unit gates
+  prove the centre pellet arrives at the crosshair point. Unit 171/171, e2e:rounds 54/54 ok:true,
+  check clean.
 - 2026-12-19 — **BUG-016 landed `f2a536e`: every room handed out MMAGZQ (RaverRounds3D game session,
   Hermes).** Author report reproduced 6/6 on live Pages (headless create → always `MMAGZQ`, clean URL).
   Root cause: the engine swaps `Math.random` for a seeded sfc32 generator (lockstep/replay determinism,
