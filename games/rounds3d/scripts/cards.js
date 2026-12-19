@@ -11,7 +11,10 @@ export const CARD_POOL = [
   // cards keep the VANILLA trade-offs, not invented damage cuts — Poison is +60% damage (vanilla
   // Rounds2d.md §3B), Ricochet/Explosive carry no damage cut (Explosive pays fire rate, mirroring
   // vanilla's attack-speed cost); multi-shot cards already total above base per volley.
-  { id: 'fastball', name: 'Fastball', desc: '+150% bullet speed, half fire rate', w: { speed: 2.5, interval: 0.5 } },
+  // Fastball: interval ×2 = fire rate halved (vanilla "attack speed -50%"). The old ×0.5 was a
+  // sign flip that DOUBLED the fire rate — the card's own desc and Rounds2d.md §3B both say slower
+  // (REQ-027, author call 2026-12-19).
+  { id: 'fastball', name: 'Fastball', desc: '+150% bullet speed, half fire rate', w: { speed: 2.5, interval: 2 } },
   { id: 'bigbullet', name: 'Big Bullet', desc: 'Much bigger bullets — easier to land hits', w: { radius: 2.2 } },
   { id: 'ricochet', name: 'Ricochet', desc: '+2 bounces off pillars (half speed per bounce)', w: { bounces: 2 } },
   // Re-targeting needs a bounce first — grant one so the card works standalone (ricochet stacks on top).
