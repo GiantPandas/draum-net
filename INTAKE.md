@@ -726,8 +726,19 @@ red gate; `declined` entries are answers, not silences — the filing session re
   so far under load (60 Hz inputs vs headless frame rate — the input-fold property's territory).
   Until this lands, `test:e2e:rounds` cannot be trusted as fully green, so it blocks the release
   claim for anything that rides it.
-- STATUS: in-progress — draum-net session (Hermes), 2026-12-18: defer-aware measurement split per
-  the fix direction above; gate + diag change, prediction decisions untouched.
+- STATUS: landed `04c9a96` — the measurement split, per the fix direction above: pure
+  `predErrBucket` (movement.js, unit-pinned to `PRED_DEFER_GAP` so retuning the defer guard moves
+  the split with it) routes divergence to a new report-only `errMaxStale` counter while the
+  authority lags; `errMax` now measures prediction against FRESH truth only and keeps the `<3`
+  bound. The check additionally asserts `blends > 0` (≥1 fresh-truth correction) so the bound can
+  never pass vacuously when the authority never catches up. `reconcileAction` decisions untouched;
+  no wire change. Gates: unit 151/151 (+1), check clean, **e2e:rounds 56/56 on three consecutive
+  runs** — calm (defer=6, errMax=1.62) and full storms (defer=386/640, errMax=2.4/0.76) with the
+  storm divergence landing in errMaxStale (16.2/16.1 ≈ the old check's red values: the split moved
+  it, lost nothing). The secondary investigation (why the authority's applied seq lags under load)
+  is answered by design, not a defect: the authority samples folded inputs once per frame, so a
+  headless tab under multi-tab load applies inputs slower than the 60 Hz send rate — the
+  input-fold property; real-machine play keeps the gap at ~2 (the defer=6 calm run).
 
 ---
 
@@ -735,6 +746,20 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-18 — **BUG-011 landed `04c9a96` — defer-aware prediction measurement; the board is
+  clear (Hermes draum-net session).** The e2e:rounds prediction check no longer books authority
+  lag as prediction error: divergence measured while the authority's applied-input seq lags
+  (gap > `PRED_DEFER_GAP`, the defer guard's own threshold, unit-pinned via `predErrBucket`) now
+  rides a report-only `errMaxStale` counter, and the gated `errMax < 3` bound measures fidelity
+  against FRESH truth only; `blends > 0` keeps the bound non-vacuous. Proof under the exact
+  conditions that made it red: 56/56 on three consecutive runs, two of them full defer storms
+  (defer=386/640) where errMax stayed 2.4/0.76 and the storm divergence (16.2/16.1) landed in
+  errMaxStale — matching the old check's red values (15.6/13.4), so the split moved the misbooked
+  numbers, lost no signal. Unit 151/151, check clean. The authority-lag mechanism is by design
+  (folded inputs sampled once per frame; headless load applies slower than the 60 Hz send rate),
+  not a defect — real-machine play holds the gap at ~2. **Board queue after this pass: empty** —
+  every ticket is landed, closed, declined or done.
 
 - 2026-12-18 — **BUG-010 landed `43de3db` — authority-side liveness timeout; BUG-011 filed (Hermes
   draum-net session).** The closed-tab liveness gap is closed: every decoded message stamps
