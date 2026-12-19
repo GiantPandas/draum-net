@@ -1,7 +1,8 @@
-// A rigged character avatar: one of the imported GLB rigs (SpaceChad + the four rest-pose
-// skeletons) driven by SpaceChad's 84-clip library — the rest-pose rigs' 73 bone names are
-// identical to SpaceChad's (verified bone-by-bone at import, POLISH-PLAN §O), so his keyframed
-// clips bind on any of them as-is. One animation system, five bodies.
+// A rigged character avatar: one of the imported GLB rigs (SpaceChad, the four rest-pose
+// skeletons, and Austrim0) driven by the MERGED animation bank — SpaceChad's 84-clip library as
+// the base with the ActionForge bring-along set (austrim0.clips.js, 20 play-in-place clips)
+// aliased over the locomotion/idle/jump states. Every rig shares the same 73 bone names (verified
+// bone-by-bone at import, POLISH-PLAN §O), so every clip binds on every body. One system, six.
 //
 // The state machine is TWO CHANNELS (REQ-011, the WOBM blend-tree pattern — see anim_layers.js):
 // a BASE channel that always resolves locomotion (idle/jog with the noodle's speed-scaled rate +
@@ -69,15 +70,43 @@ function template(charId) {
   return templateCache.get(charId);
 }
 
-// the shared animation library: { name: { duration, loop, clip } } — extracted from SpaceChad's
-// GLB at import time (draum skap import), lossless float32, binds on the whole rigged roster.
-// Play-in-place pass (BUG-005): every clip ships a root.position track and the locomotion ones
-// bake real root motion into it (jog translates the root 5.09u per cycle) — mixed as-is, the body
-// runs away from its authoritative position. clipLib flattens root.position to its first keyframe
-// so only the skeleton animates; root.quaternion/scale are constant axis-fix tracks and stay.
+// the shared animation bank: { name: { duration, loop, clip } }. Base = SpaceChad's 84-clip
+// library (extracted at import, lossless float32). Play-in-place pass (BUG-005): SpaceChad's
+// locomotion clips bake real root motion into root.position (jog translates the root 5.09u per
+// cycle) — mixed as-is the body runs away from its authoritative position — so clipLib flattens
+// root.position to its first keyframe. The ActionForge bring-along set (austrim0.clips.js, also
+// play-in-place at export) then aliases over the locomotion/idle/jump states for the WHOLE roster
+// (option B, 2026-12-19); SpaceChad stays the base for everything the set lacks (death/dance/
+// shield/talking/shoot/reload/hit). AF_ALIAS maps state name -> [ActionForge clip, loop]; the loop
+// flag overrides the import tool's name-guessed false (locomotion cycles, one-shots don't). The
+// jump is special-cased in _resolveBase: the baked takeoff->air->landing arc plays as ONE state.
+const AF_IDLE_CLIP = 'pistol idle_fit';
+const AF_JOG_CLIP = 'pistol run_fit';
+const AF_JUMP_CLIP = 'pistol jump_fit_2'; // 0.80s baked takeoff->air->landing arc ~= the 0.76s airtime
+// state-machine name -> [ActionForge clip, loop]
+const AF_ALIAS = [
+  ['pistol_idle_loop_fit', AF_IDLE_CLIP, true],
+  ['jog_fwd_loop_fit', AF_JOG_CLIP, true],
+];
 let libPromise = null;
 function clipLib() {
-  libPromise ??= import('../assets/spacechad.clips.js').then((m) => playInPlace(m.clips));
+  libPromise ??= Promise.all([
+    import('../assets/spacechad.clips.js'),
+    import('../assets/import/austrim0.clips.js').catch(() => null), // optional: SpaceChad-only if absent
+  ]).then(([sc, af]) => {
+    const lib = playInPlace(sc.clips); // BUG-005: flatten SpaceChad's baked root motion
+    const afc = af?.clips;
+    if (afc) {
+      for (const [state, clipName, loop] of AF_ALIAS) {
+        const e = afc[clipName];
+        if (e) lib[state] = { duration: e.duration, loop, clip: e.clip };
+      }
+      // register the jump arc under a stable state name the resolver can target
+      const j = afc[AF_JUMP_CLIP];
+      if (j) lib[AF_JUMP_CLIP] = { duration: j.duration, loop: false, clip: j.clip };
+    }
+    return lib;
+  });
   return libPromise;
 }
 
@@ -205,6 +234,9 @@ export class RiggedAvatar {
       if (!entry.loop) a.clampWhenFinished = true; // a finished one-shot holds its last frame
       this.actions.set(name, a);
     }
+    // The ActionForge jump arc (option B): when the merged bank carries it, the resolver maps the
+    // airborne jump states onto this single baked takeoff->air->landing clip (see _resolveBase).
+    this._afJump = this.actions.has(AF_JUMP_CLIP) ? AF_JUMP_CLIP : null;
     // REQ-011 overlay actions: above-waist-filtered COPIES of the one-shot clips (the shared
     // lib stays untouched — the base channel keeps the full-body originals). Lower-body tracks
     // stripped, the legs pass through from the base at any overlay weight (anim_layers.js).
@@ -418,9 +450,11 @@ export class RiggedAvatar {
   }
 
   /** The base resolver (anim_layers.js, pure + unit-gated): locomotion flags only — the overlay
-   *  channel is structurally invisible to it, which is the no-leg-freeze property. */
+   *  channel is structurally invisible to it, which is the no-leg-freeze property. Option B: when
+   *  the merged bank carries the ActionForge jump arc, the airborne jump states map onto that one
+   *  baked takeoff->air->landing clip (a single state — no start/loop/land trio to desync). */
   _resolveBase() {
-    return resolveBaseState({
+    const s = resolveBaseState({
       dance: this._dance,
       block: this._block,
       air: this._air,
@@ -429,6 +463,8 @@ export class RiggedAvatar {
       walking: this._walking,
       mouth: this.mouth,
     });
+    if (this._afJump && (s === 'jump_start_fit' || s === 'jump_loop_fit')) return this._afJump;
+    return s;
   }
 
   /**
@@ -478,8 +514,11 @@ export class RiggedAvatar {
       }
     }
 
-    // the land one-shot on air exit — a BASE one-shot (full-body: a landing needs the legs)
-    if (this._wasAir && !this._air && !this._dead) {
+    // landing on air exit. With the ActionForge jump arc active, its baked landing crouch is
+    // already part of the arc (option B), so the resolver takes over directly — no separate
+    // SpaceChad landing one-shot (that would be a double crouch). Without the arc, the old BASE
+    // one-shot stands (full-body: a landing needs the legs).
+    if (this._wasAir && !this._air && !this._dead && !this._afJump) {
       this._landT0 = this._t; // impact-beat reference so a moving landing hands back fast
       this._baseOneShot('jump_land_fit', { fade: 0.1 });
     }
@@ -646,13 +685,16 @@ export class RiggedAvatar {
   }
 
   /** REQ-011 gate mirror (render-only, invariant-6): what the harness reads to prove the
-   *  layering — base state, active overlay, overlays fired while moving, freeze tripwire. */
+   *  layering — base state, active overlay, overlays fired while moving, freeze tripwire. `air`
+   *  lets a harness wait for the avatar to be grounded without hard-coding jump-state names (the
+   *  ActionForge arc replaced jump_start/loop with one clip, option B). */
   get animDiag() {
     return {
       base: this._state || null,
       overlay: this._channel?.current?.name ?? null,
       shotMoving: this.shotMovingCount,
       freeze: this.freezeViolations,
+      air: this._air,
     };
   }
 

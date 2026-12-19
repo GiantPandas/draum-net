@@ -101,3 +101,39 @@ test('jog timeScale matches ground speed to the clip stride (foot-skate fix)', (
   assert.equal(jogTimeScale(1000), 1.65, 'ceiling holds for absurd speeds');
   assert.equal(jogTimeScale(NaN), 0.45, 'garbage speed degrades to the floor, never NaN');
 });
+
+// The ActionForge bring-along set (assets/import/austrim0.clips.js) is the merged bank's
+// locomotion/idle/jump source for the whole rigged roster (option B, 2026-12-19). Two data-level
+// pins, the same discipline the BUG-005 gate above applies to SpaceChad's library: the clip names
+// rigged_avatar's state machine aliases must exist (a typo is a silent no-op state in a live
+// match), and every clip must be play-in-place AT EXPORT (fit_inplace) — zero root excursion — so
+// a future re-import that bakes root motion back in is caught here, not in a playtest.
+const afSrc = readFileSync(join(here, '../games/rounds3d/assets/import/austrim0.clips.js'), 'utf8');
+const AF_META = JSON.parse(afSrc.match(/const META = (\[[\s\S]*?\]);\r?\n/)[1]);
+const AF_DATA = Buffer.from(afSrc.match(/const DATA = "([^"]+)"/)[1], 'base64');
+function afTrack(t) {
+  const timesArr = new Array(t.tl), valsArr = new Array(t.vl);
+  for (let i = 0; i < t.tl; i++) timesArr[i] = AF_DATA.readFloatLE(t.t * 4 + i * 4);
+  for (let i = 0; i < t.vl; i++) valsArr[i] = AF_DATA.readFloatLE(t.v * 4 + i * 4);
+  return { name: t.name, times: timesArr, values: valsArr };
+}
+const afLib = AF_META.map((c) => ({ name: c.name, tracks: c.tracks.map(afTrack) }));
+
+test('the ActionForge set carries the clips the merged bank aliases', () => {
+  const names = new Set(afLib.map((c) => c.name));
+  for (const n of ['pistol idle_fit', 'pistol run_fit', 'pistol jump_fit_2']) {
+    assert.ok(names.has(n), `the merged bank aliases a missing ActionForge clip: ${n}`);
+  }
+});
+
+test('the ActionForge set is play-in-place at export (fit_inplace: zero root excursion)', () => {
+  let checked = 0;
+  for (const c of afLib) {
+    const rp = c.tracks.find((t) => isRootPositionTrack(t.name));
+    if (!rp) continue; // no root track is trivially in place
+    const exc = rootExcursion(rp.values);
+    assert.ok(exc < 1e-4, `${c.name}: root.position drifts ${exc}u (not play-in-place)`);
+    checked++;
+  }
+  assert.equal(checked, afLib.length, 'every ActionForge clip should carry a flat root.position');
+});

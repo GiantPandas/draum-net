@@ -491,8 +491,9 @@ try {
     const a = d?.anim;
     const p = d?.positions?.['0']; // [x, z, y]
     return !!a && !!p && Math.abs(p[0]) < 0.6 && Math.abs(p[1]) < 0.6
+      && !a.air // grounded (the ActionForge arc is one clip, so wait on the air flag, not state names)
       && a.base !== 'jump_land_fit' && a.base !== 'jump_start_fit' && a.base !== 'jump_loop_fit';
-  }, { timeout: 8000 }); // at centre AND out of every air/landing state — the hold samples pure locomotion
+  }, { timeout: 8000 }); // at centre AND grounded AND out of every air/landing state — pure locomotion
   await pad.page.evaluate(() => { window.__gpad.axes[0] = 1; window.__gpad.buttons[7].value = 1; });
   await sleep(700); // walk committed; shots at ~0.42/~0.84 land mid-hold
   const animMid = await pad.page.evaluate(() => window.__rounds3d.anim);

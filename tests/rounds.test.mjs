@@ -421,7 +421,7 @@ test('the roster is complete, unique, and every entry can build', () => {
   assert.equal(ids.size, CHARACTERS.length, 'ids must be unique');
   assert.ok(ids.has(DEFAULT_CHAR), 'the default must be a roster entry');
   assert.equal(CHARACTERS.filter((c) => c.kind === 'noodle').length, 1, 'exactly one procedural character');
-  assert.equal(CHARACTERS.filter((c) => c.kind === 'rigged').length, 5, 'five rigged characters');
+  assert.equal(CHARACTERS.filter((c) => c.kind === 'rigged').length, 6, 'six rigged characters');
   for (const c of CHARACTERS) {
     assert.ok(c.name && c.emoji && c.blurb, `${c.id}: card fields`);
     assert.equal(typeof c.load, 'function', `${c.id}: load thunk`);
@@ -441,6 +441,8 @@ test('every roster asset file exists on disk', () => {
     'assets/import/beefytommy-rest-pose-rigged.asset.js',
     'assets/import/coolduck-rest-pose-rigged.asset.js',
     'assets/import/kite-rest-pose-rigged.asset.js',
+    'assets/import/austrim0.asset.js',
+    'assets/import/austrim0.clips.js',
   ];
   for (const f of files) assert.ok(existsSync(new URL(f, root)), `missing asset: ${f}`);
 });

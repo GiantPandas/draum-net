@@ -4,10 +4,12 @@
 // avatars measure their bounding box at build time and scale to fit, POLISH-PLAN §O), and the
 // whole axis is render-only state that travels in one additive snapshot field (`ch`).
 //
-// The rigged five share ONE animation library: SpaceChad's 84 clips. The four rest-pose rigs' 73
-// bone names are identical to SpaceChad's (verified bone-by-bone at import, POLISH-PLAN §O), so
-// his keyframed clips bind on any of them as-is — load the character's asset, run the library
-// through an AnimationMixer on its root.
+// The rigged six share ONE animation bank, merged at runtime (rigged_avatar.js clipLib): SpaceChad's
+// 84-clip library is the base, and the ActionForge bring-along set (assets/import/austrim0.clips.js —
+// 20 play-in-place clips, root motion flattened at export) aliases over the locomotion/idle/jump
+// states for the whole roster. Both rigs share the same 73 bone names (verified bone-by-bone at
+// import, POLISH-PLAN §O), so every clip binds on every body — load the character's asset, run the
+// merged bank through an AnimationMixer on its root.
 //
 // `load` is a static dynamic-import thunk per character: literal paths the bundler can walk
 // (a variable-path import() would break the dist-site build — the vendor/engine walk learned
@@ -43,6 +45,11 @@ export const CHARACTERS = [
     id: 'kite', name: 'Kite', kind: 'rigged', emoji: '🪁',
     blurb: 'Light on its feet; the jog and jump clips were made for this one.',
     load: () => import('../assets/import/kite-rest-pose-rigged.asset.js'),
+  },
+  {
+    id: 'austrim0', name: 'Austrim0', kind: 'rigged', emoji: '🤖',
+    blurb: 'The ActionForge bring-along — a full tactical rig on the merged 20-clip bank, takeoff-and-landing baked into the jump.',
+    load: () => import('../assets/import/austrim0.asset.js'),
   },
 ];
 
