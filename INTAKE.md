@@ -1063,10 +1063,44 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 ---
 
+### REQ-026 | Default magazine 3 + card balance pass — feature cards stop gutting damage
+- date: 2026-12-19
+- from: RaverRounds3D game session (author via chat, recorded by the Hermes session)
+- type: feature
+- detail: Two author-tuning items from playtest. (1) `WEAPON.mag` 12 → 3 (`level.js`): a short mag
+  makes the reload beat (Battery / Mending Reload) and Deadeye's drain bonus bite every volley;
+  known side effect — sustained DPS drops ~37% (12-shot cycle 6.24s → 3-shot cycle 2.46s at
+  reloadT 1.2); author's call. (2) Bullet-card balance pass (`cards.js`): author playtest — "ours do
+  a lot of dmg reducing in exchange for features and damage ends up super low and feels unfair; the
+  og and modded card pack cards felt better." Cross-checked against vanilla ROUNDS (Rounds2d.md §3B +
+  the GamePretty all-cards table): Poison was -60% direct damage but vanilla Poison is a DAMAGE BUFF
+  (+60% total, DoT delivery); Ricochet was -15% but vanilla Ricochet carries no damage cut; Explosive
+  was -30% but vanilla Explosive carries none (its cost is attack speed). Fixes: Poison `dmg: 1.6`
+  (DoT kept as flavor — total ≈ +76% vs vanilla's +60%), Ricochet no cut, Explosive no cut +
+  `interval: 1.5` (our mapping of vanilla's "-100% attack speed"). Barrage and Target Bounce
+  deliberately unchanged: Barrage's -45%/pellet is already milder than vanilla's -70% and its volley
+  totals above base; Target Bounce carries no cut while vanilla's carries -20%. Descriptions updated
+  to match. FLAGGED, not changed: Fastball's `interval: 0.5` DOUBLES fire rate, but its own
+  description ("half fire rate") and vanilla (attack speed -50%) both say slower — possible sign
+  flip; author decides.
+- STATUS: landed 05bc380 — unit 175/175, check clean.
+
+---
+
 ## Session log (progress handoff)
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-19 — **REQ-026 landed `05bc380`: default magazine 3 + card balance pass — feature cards
+  stop gutting damage (RaverRounds3D game session, Hermes).** Author playtest: feature cards traded
+  too much damage and felt unfair vs the og/modded packs. `WEAPON.mag` 12→3 (level.js — reload-rhythm
+  cards and Deadeye now bite every volley; sustained DPS ~37% lower, author's call). Bullet pool
+  aligned to the vanilla ROUNDS trade-offs (cards.js): Poison -60%→+60% damage (vanilla is a damage
+  buff), Ricochet -15%→none, Explosive -30%→none + slower fire rate (interval ×1.5, our mapping of
+  vanilla's attack-speed cost); descs updated. Barrage/Target Bounce untouched (already milder than
+  vanilla). Gates: unit 175/175, check clean. Open question flagged to the author: Fastball's
+  interval ×0.5 doubles fire rate while its desc + vanilla say slower — sign flip?
 
 - 2026-12-19 — **BUG-017 landed `d40cc64`: OTS aiming down fires FORWARD along the aim ray again
   (RaverRounds3D game session, Hermes).** Player report via the author: in third person, aiming
