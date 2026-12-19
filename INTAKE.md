@@ -1039,6 +1039,28 @@ red gate; `declined` entries are answers, not silences — the filing session re
   integrated under BULLET_GRAV=0 lands exactly on `aimPt` (<1e-6).
 - STATUS: landed e00bcf7 — unit 171/171 (3 new spreadAim gates), e2e:rounds 54/54 ok:true, check clean.
 
+### BUG-017 | OTS aiming down fired shots sideways/backwards — the crosshair-aim fix aimed at the behind-player ground hit
+- date: 2026-12-19
+- from: RaverRounds3D game session (Hermes); player report via the author: "players are reporting
+  in 3rd person that aiming downwards makes shots fire to the side and backwards again"
+- type: bug
+- detail: REQ-025 (`e00bcf7`) made OTS direct fire aim the round AT the resolved aim point (the
+  crosshair's centre-ray hit) to kill the shoulder-rig parallax miss. Below the horizon that hit
+  lands BEHIND the player — the shoulder camera sits ~2u up and ~4.6u back — so the round fired
+  backwards at it, swinging sideways with the 0.62u shoulder offset: the exact ~165° degenerate
+  `focusConvergedAim`'s docs and the REQ-014 history record for the yaw. "Again" is apt — the old
+  baseD bug returning through the aim point. Remote clients were exposed too: wire `aimP` is
+  bounds-validated but was never direction-validated. Fix: `otsShotVelocity` (ballistics.js, pure +
+  unit-gated) gates the aim-point fire on FORWARD distance (`OTS_AIM_MIN_FWD` = 1.5u along the view
+  direction); under the gate — or with no aim point — the shot flies along the aim ray (view yaw +
+  pitch), the stable pre-regression behavior. Forward aims keep the crosshair-exact arrival
+  (re-gated); spread fans about Y with speed/slope preserved; the gate runs authority-side, so it
+  validates every client's shot (invariant 1). No wire change, no version bump.
+- repro: probe on the old code: `spreadAim(muzzle → aim point 2.8u behind, speed 26)` → vz = -25.85
+  (backwards, nearly full speed). Unit: the two BUG-017 gates in `tests/rounds.test.mjs` went RED
+  before the fix (missing export); the behind-point geometry reproduces the report exactly.
+- STATUS: landed d40cc64 — unit 175/175, e2e:rounds 54/54 ok:true, check clean.
+
 ---
 
 ## Session log (progress handoff)
@@ -1046,6 +1068,18 @@ red gate; `declined` entries are answers, not silences — the filing session re
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
 
+- 2026-12-19 — **BUG-017 landed `d40cc64`: OTS aiming down fires FORWARD along the aim ray again
+  (RaverRounds3D game session, Hermes).** Player report via the author: in third person, aiming
+  downwards made shots fire to the side and backwards "again" — one day after REQ-025 made OTS
+  direct fire aim AT the resolved aim point. Below the horizon that point (the shoulder camera's
+  centre-ray deck/plane hit; camera ~2u up, ~4.6u back) lands BEHIND the player, and the round
+  fired backwards at it, swinging sideways with the shoulder offset — the old baseD ~165°
+  degenerate. Fix: `otsShotVelocity` gates the aim-point fire on forward distance
+  (`OTS_AIM_MIN_FWD` = 1.5u along the view direction); under the gate — or with no aim point —
+  the shot flies along the aim ray (the stable pre-regression behavior); forward aims keep the
+  crosshair-exact arrival, re-gated through the new pure function. Repro test before the fix
+  (probe: vz = -25.85 backwards; gates RED pre-fix). Unit 175/175, e2e:rounds 54/54 ok:true,
+  check clean.
 - 2026-12-19 — **REQ-025 landed `e00bcf7`: OTS rounds fly to the crosshair; the third-person hint is
   gone (RaverRounds3D game session, Hermes).** Author playtest: aiming felt weird after the flat
   trajectory revert — the OTS round launched along the camera's yaw/pitch, but the shoulder rig sits
