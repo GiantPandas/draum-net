@@ -11,7 +11,7 @@ import {
   SNAP_HZ, INPUT_HZ, MAX_BULLETS, CAM_DIST, CAM_HEIGHT, CAM_SPEED, SPAWNS, slotColor, onIsland, resolveSolids, pillarNormal, setActiveLevel, padAimDistance,
   snapGround, padAt, PAD_V, PAD_CD, DECKS, PILLARS, moveBasis,
 } from './level.js';
-import { solveLaunch, samplePath, focusConvergedAim, straightAim, spreadAim } from './ballistics.js'; // REQ-013 mortar solve + REQ-014 OTS focus convergence + straight-trajectory re-aim + OTS crosshair aim (pure module)
+import { solveLaunch, samplePath, focusConvergedAim, straightAim, otsShotVelocity } from './ballistics.js'; // REQ-013 mortar solve + REQ-014 OTS focus convergence + straight-trajectory re-aim + OTS crosshair aim (pure module)
 import { stepMovement, reconcileAction, predErrBucket, hintOrigin, PRED_RECON_T } from './movement.js'; // REQ-010: the shared movement step + reconciliation (pure module); hintOrigin = BUG-015
 import { TrajHint, DOTS as HINT_DOTS } from './traj_hint.js'; // REQ-013: the dotted trajectory hint
 import { LEVELS, levelById } from './levels.js';
@@ -1351,21 +1351,13 @@ export class RoundsGame extends Node3D {
       const oz = m.z + dir[1] * 0.6;
       let vx, vy, vz;
       if (direct) {
-        // 2026-12-19 (author playtest): fly to WHERE THE CROSSHAIR POINTS. The shoulder rig sits
-        // behind/above the player, so the old "aim ray" (camera yaw/pitch) missed the crosshair
-        // target by that whole parallax offset. Aim from the muzzle AT the resolved aim point
-        // (aimPt = where the centre ray lands); spreadAim fans the volley about Y. Pure math +
-        // rationale live in ballistics.js (unit-gated). No/degenerate aim point → the aim ray.
-        const v = aimPt ? spreadAim(ox, oy, oz, aimPt[0], aimPt[1], aimPt[2], off, w.speed) : null;
-        if (v) {
-          vx = v.vx; vy = v.vy; vz = v.vz;
-        } else {
-          const lp = aimPitch + OTS_LAUNCH_OFFSET;
-          const cp = Math.cos(lp);
-          vx = Math.sin(ang) * cp * w.speed;
-          vy = Math.sin(lp) * w.speed;
-          vz = Math.cos(ang) * cp * w.speed;
-        }
+        // 2026-12-19 (author playtest → BUG-017 player report): fly to WHERE THE CROSSHAIR
+        // POINTS — but only when that point is actually AHEAD. Below the horizon the centre
+        // ray's deck/plane hit lands behind the player (camera ~2u up, ~4.6u back) and aiming
+        // at it fired shots sideways/backwards. otsShotVelocity gates on forward distance
+        // (OTS_AIM_MIN_FWD) and falls back to the aim ray; pure math + gates in ballistics.js.
+        const v = otsShotVelocity([ox, oy, oz], aim, aimPt, aimPitch, off, w.speed);
+        vx = v.vx; vy = v.vy; vz = v.vz;
       } else if (sol) {
         const c = Math.cos(off), s = Math.sin(off);
         vx = sol.vx * c - sol.vz * s;

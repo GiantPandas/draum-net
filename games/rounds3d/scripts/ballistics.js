@@ -134,3 +134,51 @@ export function spreadAim(bx, by, bz, tx, ty, tz, spread, speed) {
   const rz = dz * ca - dx * sa;
   return { vx: (rx / len) * speed, vy: (dy / len) * speed, vz: (rz / len) * speed };
 }
+
+/**
+ * Minimum FORWARD distance (u, measured along the view direction from the muzzle) an OTS resolved
+ * aim point must have to be aimed at directly (BUG-017, player report 2026-12-19). Below the
+ * horizon the centre ray from the shoulder camera (~2u up, ~4.6u back) lands on the deck/plane
+ * BEHIND the player, and aiming the round at that point fires it sideways/backwards — the ~165°
+ * degenerate `focusConvergedAim`'s docs record for the yaw. When the aim point doesn't reach this
+ * far forward, the shot flies along the aim ray instead (the stable pre-regression behavior).
+ */
+export const OTS_AIM_MIN_FWD = 1.5;
+
+/**
+ * The OTS direct-fire shot velocity (author playtest 2026-12-19, then BUG-017): fly to WHERE THE
+ * CROSSHAIR POINTS — the resolved aim point, where the centre ray actually lands — but only when
+ * that point is FORWARD. The shoulder rig sits behind/above the muzzle, so a launch parallel to
+ * the camera ray misses the crosshair target by that whole parallax offset; but below the horizon
+ * the ray's deck/plane hit lands behind the player, and aiming at THAT reversed the shot
+ * (BUG-017: "aiming downwards makes shots fire to the side and backwards"). The gate: aim point
+ * at least OTS_AIM_MIN_FWD forward of the muzzle along the view direction → `spreadAim` at it
+ * (spread fans about Y, speed and vertical slope preserved); otherwise — or with no aim point —
+ * the aim ray from the muzzle at view yaw + pitch, always forward, never backwards.
+ *
+ * Pure math, unit-gated (tests/rounds.test.mjs: the BUG-017 repro gates + the arrival contract).
+ *
+ * @param {number[]} muzzle        [x,y,z] launch position (offset 0.6u along the fanned dir)
+ * @param {number[]} aim           [x,z] view forward horizontal (focus-converged yaw; normalized here)
+ * @param {number[]|null} aimPt    resolved aim point [x,y,z], or null (old client / stick fallback)
+ * @param {number} aimPitch        aim pitch in rad (finite — the caller's `direct` gate guarantees it)
+ * @param {number} spread          per-pellet fan angle about Y (rad)
+ * @param {number} speed           launch speed (u/s), preserved exactly in both branches
+ * @returns {{vx:number,vy:number,vz:number}}
+ */
+export function otsShotVelocity(muzzle, aim, aimPt, aimPitch, spread, speed) {
+  const al = Math.hypot(aim[0], aim[1]);
+  const ax = al > 1e-6 ? aim[0] / al : 0;
+  const az = al > 1e-6 ? aim[1] / al : 1;
+  if (aimPt) {
+    const fwd = (aimPt[0] - muzzle[0]) * ax + (aimPt[2] - muzzle[2]) * az;
+    if (fwd >= OTS_AIM_MIN_FWD) {
+      const v = spreadAim(muzzle[0], muzzle[1], muzzle[2], aimPt[0], aimPt[1], aimPt[2], spread, speed);
+      if (v) return v;
+    }
+  }
+  // aim-ray fallback: view yaw + pitch from the muzzle — always forward, never backwards
+  const ang = Math.atan2(ax, az) + spread;
+  const cp = Math.cos(aimPitch);
+  return { vx: Math.sin(ang) * cp * speed, vy: Math.sin(aimPitch) * speed, vz: Math.cos(ang) * cp * speed };
+}

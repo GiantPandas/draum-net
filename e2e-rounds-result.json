@@ -10,15 +10,15 @@
       true
     ],
     [
-      "Bob traveled 9.07u under authority integration",
+      "Bob traveled 9.31u under authority integration",
       true
     ],
     [
-      "authority fired bullets (bulletsFired=26)",
+      "authority fired bullets (bulletsFired=25)",
       true
     ],
     [
-      "Bob mirrors bullets in snapshots (maxBulletsSeen=4)",
+      "Bob mirrors bullets in snapshots (maxBulletsSeen=5)",
       true
     ],
     [
@@ -46,7 +46,7 @@
       true
     ],
     [
-      "card picks applied to builds ({\"0\":[\"mending\"],\"1\":[\"explosive\",\"killer\"]})",
+      "card picks applied to builds ({\"0\":[\"swiftfeet\"],\"1\":[\"heavyrounds\",\"beetle\"]})",
       true
     ],
     [
@@ -110,7 +110,7 @@
       true
     ],
     [
-      "bullet views never warp on the client tab (warpMax=0.45u/hop)",
+      "bullet views never warp on the client tab (warpMax=0.44u/hop)",
       true
     ],
     [
@@ -118,7 +118,7 @@
       true
     ],
     [
-      "client prediction live + bounded (steps=324, errMax=2.01, staleErrMax=12.05, snap/blend/defer=6/494/320)",
+      "client prediction live + bounded (steps=334, errMax=1.73, staleErrMax=11.93, snap/blend/defer=6/501/311)",
       true
     ],
     [
@@ -138,7 +138,7 @@
       true
     ],
     [
-      "OTS toggle flips view + swaps crosshair + camera drops to the shoulder rig (view=ots, cross=true, reticleHidden=true, camDist=4.9u)",
+      "OTS toggle flips view + swaps crosshair + camera drops to the shoulder rig (view=ots, cross=true, reticleHidden=true, camDist=4.7u)",
       true
     ],
     [
@@ -162,7 +162,7 @@
       true
     ],
     [
-      "pad left stick moves and trigger fires (2.13u, bullets=7)",
+      "pad left stick moves and trigger fires (2.00u, bullets=7)",
       true
     ],
     [
@@ -234,20 +234,20 @@
       },
       "hp": {
         "0": 0,
-        "1": 100,
+        "1": 2,
         "2": 100
       },
       "builds": {
         "0": [
-          "mending"
+          "swiftfeet"
         ],
         "1": [
-          "explosive",
-          "killer"
+          "heavyrounds",
+          "beetle"
         ]
       },
       "kills": 3,
-      "bulletsFired": 26,
+      "bulletsFired": 25,
       "maxBulletsSeen": 0,
       "seesBaseline": 0,
       "caught": 0,
@@ -302,8 +302,8 @@
       "interpMax": 0,
       "roundStartResets": 0,
       "movedPath": {
-        "0": 34.23,
-        "1": 33
+        "0": 36.97,
+        "1": 34.08
       },
       "pred": {
         "steps": 0,
@@ -332,16 +332,16 @@
       "hp": {},
       "builds": {
         "0": [
-          "mending"
+          "swiftfeet"
         ],
         "1": [
-          "explosive",
-          "killer"
+          "heavyrounds",
+          "beetle"
         ]
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 4,
+      "maxBulletsSeen": 5,
       "seesBaseline": 2,
       "caught": 0,
       "blocks": 0,
@@ -388,17 +388,17 @@
         "2": "classic:-"
       },
       "bucks": 600,
-      "warpMax": 0.45,
+      "warpMax": 0.44,
       "interpMax": 3,
       "roundStartResets": 6,
       "movedPath": {},
       "pred": {
-        "steps": 324,
-        "errMax": 2.01,
-        "errMaxStale": 12.05,
+        "steps": 334,
+        "errMax": 1.73,
+        "errMaxStale": 11.93,
         "snaps": 6,
-        "blends": 494,
-        "defers": 320
+        "blends": 501,
+        "defers": 311
       },
       "sandbox": false,
       "dummies": 0,
@@ -419,8 +419,8 @@
       "hp": {},
       "builds": {
         "1": [
-          "explosive",
-          "killer"
+          "heavyrounds",
+          "beetle"
         ]
       },
       "kills": 0,

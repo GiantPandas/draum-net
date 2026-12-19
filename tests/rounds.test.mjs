@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { computeStats, CARD_POOL } from '../games/rounds3d/scripts/cards.js';
 import { angleDelta, WEAPON, HP, PLAYER_R, GUN_Y, padAimDistance, PAD_AIM_MIN, PAD_AIM_MAX, moveBasis } from '../games/rounds3d/scripts/level.js';
-import { straightAim, spreadAim } from '../games/rounds3d/scripts/ballistics.js';
+import { straightAim, spreadAim, otsShotVelocity, OTS_AIM_MIN_FWD } from '../games/rounds3d/scripts/ballistics.js';
 import { LEVELS } from '../games/rounds3d/scripts/levels.js';
 
 test('targetbounce works standalone — it grants the bounce that arms homing', () => {
@@ -147,6 +147,90 @@ test('OTS crosshair aim: spread fans about Y, preserving speed and the vertical 
 test('OTS crosshair aim is degenerate-safe', () => {
   assert.equal(spreadAim(0, 1, 0, 0, 1, 0, 0, 13), null, 'aim point at the muzzle falls back');
   assert.equal(spreadAim(0, 1, 0, 5, 1, 0, 0, 0), null, 'zero speed is degenerate');
+});
+
+/**
+ * BUG-017 (player report 2026-12-19, one day after the crosshair-aim fix landed): below the
+ * horizon the OTS centre ray's deck/plane hit lands BEHIND the player — the camera sits ~2u up
+ * and ~4.6u back — and aiming the round AT that point fired shots sideways and backwards (the
+ * repro probe: spreadAim(muzzle → a point 2.8u behind) returns vz ≈ -25.8, nearly full speed
+ * backwards). `otsShotVelocity` gates the aim-point fire on FORWARD distance (OTS_AIM_MIN_FWD)
+ * and falls back to the aim ray — the stable pre-regression behavior. These gates reproduce the
+ * report and pin the contract both ways: a FORWARD aim point still gets the round (it arrives),
+ * a degenerate one never turns the shot around.
+ */
+test('BUG-017: an aim point behind the player fires FORWARD along the ray, never backwards', () => {
+  const speed = WEAPON.speed;
+  const muzzle = [0, 1.05, 0]; // player at the origin, grounded
+  const aim = [0, 1];          // facing +z
+  // the report's exact geometry: a steep down-look whose centre-ray hit lands 2.8u BEHIND the
+  // player, shifted 0.3u right by the shoulder rig
+  const behind = [0.3, 1.0, -2.8];
+  const v = otsShotVelocity(muzzle, aim, behind, -0.7, 0, speed);
+  assert.ok(v, 'a velocity always comes back');
+  assert.ok(v.vz > 0, `the shot fires FORWARD, not backwards (vz=${v.vz.toFixed(2)})`);
+  assert.ok(v.vy < 0, 'and it still drops at the aim pitch');
+  const mag = Math.hypot(v.vx, v.vy, v.vz);
+  assert.ok(Math.abs(mag - speed) < 1e-9, `speed preserved exactly: |v|=${mag}`);
+  const hlen = Math.hypot(v.vx, v.vz);
+  const hdot = (v.vx * aim[0] + v.vz * aim[1]) / hlen;
+  assert.ok(hdot > 0.999, `horizontal direction rides the view yaw (hdot=${hdot.toFixed(4)})`);
+});
+
+test('BUG-017: a behind-LEFT aim point does not swing the shot sideways', () => {
+  const speed = WEAPON.speed;
+  const aim = [0, 1];
+  // behind and to the left — the ~165° swing case focusConvergedAim's docs record for yaw
+  const v = otsShotVelocity([0, 1.05, 0], aim, [-1.2, 1.0, -2.0], -0.9, 0, speed);
+  const hlen = Math.hypot(v.vx, v.vz);
+  const hdot = (v.vx * aim[0] + v.vz * aim[1]) / hlen;
+  assert.ok(hdot > 0.999, `no sideways swing — the shot rides the view yaw (hdot=${hdot.toFixed(4)})`);
+  assert.ok(v.vz > 0, 'still forward');
+  // a non-unit aim vector normalizes to the same shot (wire aim is norm2'd, but be safe)
+  const v2 = otsShotVelocity([0, 1.05, 0], [0, 2], [-1.2, 1.0, -2.0], -0.9, 0, speed);
+  assert.ok(Math.abs(v2.vx - v.vx) < 1e-9 && Math.abs(v2.vy - v.vy) < 1e-9 && Math.abs(v2.vz - v.vz) < 1e-9,
+    'aim normalization does not change the shot');
+});
+
+test('OTS direct fire: a FORWARD aim point still gets the round — it arrives at the point', () => {
+  const speed = WEAPON.speed;
+  const muzzle = [0, 1.05, 0];
+  const aim = [0, 1];
+  // down-and-ahead: the "aim down at a target/deck in front of me" case the crosshair fix exists for
+  const aimPt = [0.2, 0.4, 6]; // below the muzzle, 6u ahead
+  const v = otsShotVelocity(muzzle, aim, aimPt, -0.2, 0, speed);
+  assert.ok(v, 'a forward aim point gives a velocity');
+  const mag = Math.hypot(v.vx, v.vy, v.vz);
+  assert.ok(Math.abs(mag - speed) < 1e-9, `speed preserved: |v|=${mag}`);
+  // straight flight (BULLET_GRAV=0): pos(t) = muzzle + v·t must ARRIVE at the aim point
+  const d = [aimPt[0] - muzzle[0], aimPt[1] - muzzle[1], aimPt[2] - muzzle[2]];
+  const t = Math.hypot(d[0], d[1], d[2]) / speed;
+  const px = muzzle[0] + v.vx * t, py = muzzle[1] + v.vy * t, pz = muzzle[2] + v.vz * t;
+  assert.ok(Math.hypot(px - aimPt[0], py - aimPt[1], pz - aimPt[2]) < 1e-6,
+    `the round arrives at the forward aim point: (${px.toFixed(2)},${py.toFixed(2)},${pz.toFixed(2)})`);
+});
+
+test('OTS direct fire: the forward gate is a distance threshold with an aim-ray fallback', () => {
+  const speed = WEAPON.speed;
+  const muzzle = [0, 1.05, 0];
+  const aim = [0, 1];
+  // exactly at the threshold, level with the muzzle: aimed AT the point → dead ahead at full speed
+  const atGate = [0, 1.05, OTS_AIM_MIN_FWD];
+  const vAt = otsShotVelocity(muzzle, aim, atGate, -0.5, 0, speed);
+  assert.ok(Math.abs(vAt.vz - speed) < 1e-9 && Math.abs(vAt.vy) < 1e-9 && Math.abs(vAt.vx) < 1e-9,
+    `at the gate the round aims AT the point (vz=${vAt.vz.toFixed(2)}, vy=${vAt.vy.toFixed(2)})`);
+  // just under the threshold: the aim ray takes over — direction = view yaw + aimPitch exactly
+  const pitch = -0.5;
+  const under = [0, 1.05, OTS_AIM_MIN_FWD - 0.1];
+  const vUn = otsShotVelocity(muzzle, aim, under, pitch, 0, speed);
+  const cp = Math.cos(pitch);
+  assert.ok(Math.abs(vUn.vx) < 1e-9, 'ray fallback: no lateral drift');
+  assert.ok(Math.abs(vUn.vy - Math.sin(pitch) * speed) < 1e-9, 'ray fallback: vy = sin(pitch)·speed');
+  assert.ok(Math.abs(vUn.vz - cp * speed) < 1e-9, 'ray fallback: vz = cos(pitch)·speed (forward)');
+  // no aim point at all (old client / stick fallback): the aim ray
+  const vNull = otsShotVelocity(muzzle, aim, null, pitch, 0, speed);
+  assert.ok(Math.abs(vNull.vy - Math.sin(pitch) * speed) < 1e-9 && Math.abs(vNull.vz - cp * speed) < 1e-9,
+    'null aim point fires the aim ray');
 });
 // Arena authoring lane: levels.js is data, but bad data (a spawn inside a wall, an unreachable
 // platform, two slots breathing on each other) only shows up in a live match. These guards fail in
