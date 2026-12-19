@@ -926,12 +926,96 @@ red gate; `declined` entries are answers, not silences — the filing session re
 - STATUS: landed a820e4a — hintOrigin gate in rig-scale.test.mjs, e2e:rounds 56/56. Bullet-origin
   offset is authority-side truth by design (invariant 1), noted above, not a pending item.
 
+### REQ-021 | Straight-trajectory shots — revert the mortar arcs (author playtest)
+- date: 2026-12-19
+- from: RaverRounds3D game session (Hermes), from the author's playtest ("Players hate the arching of
+  the shots. I think I made a bad call. Can we go back to shots with a strait trajectory please?")
+- type: feature
+- detail: Players hated the ballistic arc; the author (who asked for the mortar arcs earlier) reversed
+  the call. Shots now fly DEAD STRAIGHT. `BULLET_GRAV` 25→0 (`solveLaunch` declines at `grav<=0`, so
+  `_shoot` falls through to the straight-pitch fallback that fires AT the aim point) and
+  `OTS_LAUNCH_OFFSET` 0.35→0 (the ~20° up-bias only existed to compensate the drop — with no drop it
+  would launch shots skyward). Homing re-target now re-aims straight at the nearest foe via a new pure
+  `straightAim()` in `ballistics.js` (the old solveLaunch-arc re-solve returned null at grav=0); the iso
+  trajectory hint traces a straight aim line to the cursor point (was: hidden when the solver declined);
+  `_simBullets` unchanged — flat/upward rounds fly until the life lease / 36u bound culls them,
+  downward-aimed rounds still land. CONSEQUENCE: the mortar-era "explosive round detonates on the
+  ground" e2e regression is unreachable (cursor aim resolves against the y=1.0 aim plane, so a straight
+  round flies at chest height and never descends to the y=0 floor) — that test is removed with a note;
+  the detonate-on-impact behaviour still lives in the sim (`_simBullets` vy<0 landing gate → `_explode`)
+  and fires on direct hits. Gates RE-PINNED, not deleted: ballistics solver math decoupled to
+  `TEST_GRAV` + a `BULLET_GRAV===0` contract gate; `rounds.test` homing-reach tests → `straightAim`
+  tests; e2e `arcShots>=1`/`arcRise>0.2` inverted to `arcShots===0` ("solver declines, no arcs fire").
+- STATUS: landed 0bdfbb9 — unit 167/167, e2e:rounds 54/54 PASS, check clean.
+
+### REQ-022 | Dusk sky pass — darken the flashbangy day sky (interim, before the space sky)
+- date: 2026-12-19
+- from: RaverRounds3D game session (Hermes), from the author ("the day sky is kinda flashbangy … make
+  the sky darker as a quick pass before we move onto the space stuff")
+- type: feature
+- detail: Interim art direction until REQ-024 (the outer-space sky) lands. The day gradient
+  `['#8ec5f0','#e8f2fa']` + pale fog `#d9e9f8` washed the whole frame near-white. Now: background
+  deep indigo → dusky violet `['#1b2547','#6e4f79']`, fog pulled to match the horizon `#3d3157` (the
+  cloud ring still reads), `ambientEnergy` 0.6→0.45, sun `energy` 2.6→2.0. Render-only; nothing
+  touches the wire (invariant 5). The amber launch pads + light-stone caps (the functional "launch" /
+  "landable" signals) stay legible — verified in a live headless arena shot ("just right": not too
+  dark, not washed out).
+- STATUS: landed 0f9fb2e — unit 167/167, e2e:rounds 54/54 PASS, check clean, arena shot verified.
+
+### REQ-023 | Death launch/fling — the closest feasible thing to ragdoll on this engine
+- date: 2026-12-19
+- from: RaverRounds3D game session (Hermes), from the author's players ("Players are asking for
+  ragdoll on death, can we do that?"); the author picked death-launch over amplify/leave-as-is
+- type: feature
+- detail: TRUE ragdoll is IMPOSSIBLE on this engine — draum ships kinematic `CharacterBody3D` bodies
+  only (no dynamic `RigidBody`, no joints, no physics constraints; zero matches in `engine/src`). What
+  exists today: on death the avatar plays an in-place death-fall (`playDeath` → `death01_fit`) + a
+  particle burst. The author's pick: a DEATH LAUNCH/FLING — the body gets knocked flying backward from
+  the killing blow (an explosive kill sends it skying), the closest thing to a ragdoll feel without
+  engine physics. This is a render-only cosmetic (invariant 5 — the authority decides death; each tab
+  renders the launch locally). NOT YET IMPLEMENTED — queued; the author wants to playtest the
+  straight-shot revert (REQ-021) first. Design open question: launch direction source (killer→victim
+  vector vs. blow direction) and whether the launch velocity rides the additive `die` event or is
+  derived locally per tab.
+- STATUS: open — direction confirmed (death launch/fling); awaiting implementation after the author's
+  playtest of REQ-021.
+
+### REQ-024 | Outer-space sky — starfield, planets, nebula, black hole; island arena floats in the void
+- date: 2026-12-19
+- from: RaverRounds3D game session (Hermes), from the author ("let's set this in outterspace with
+  planets and stars and nebula and blackholes"); scope confirmed: "Full outer space — starfield,
+  planet, nebula, black hole; island arena stays as a platform in the void"
+- type: feature
+- detail: The big art-direction build the author preferred over an evening sky ("better yet,
+  outterspace"). Replace the sky entirely: a starfield, planets, nebula clouds and a black hole, with
+  the island arena kept as a platform floating in the void. Scene work confined to
+  `games/rounds3d/scenes/main.scene.js` (`WorldEnvironment` background/fog/ambient + the `Sun`
+  `DirectionalLight3D`) plus new sky nodes — render-only, off the wire (invariant 5). The current dusk
+  pass (REQ-022) is the interim step already landed. Larger build; the author wants to playtest the
+  straight-shot revert first before more changes land.
+- STATUS: open — scope confirmed; queued behind the author's playtest of REQ-021.
+
 ---
 
 ## Session log (progress handoff)
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-19 — **author playtest batch: straight-trajectory revert + dusk sky landed; death-launch and
+  the space sky queued (RaverRounds3D game session, Hermes).** Players hated the mortar arcs, so the
+  author reversed his own earlier call: **REQ-021 landed `0bdfbb9`** — `BULLET_GRAV` 25→0 (aimed shots
+  take the straight-pitch fallback; the solver declines at grav=0), `OTS_LAUNCH_OFFSET` →0 (the up-bias
+  only compensated the drop), homing re-aims via new pure `straightAim()`, the iso hint traces a
+  straight aim line; gates RE-PINNED not deleted (ballistics decoupled to `TEST_GRAV` + a
+  `BULLET_GRAV===0` contract; e2e arc assertions inverted to `arcShots===0`; the mortar-era
+  ground-boom e2e removed — a straight round at the y=1.0 aim plane never descends to the floor, while
+  detonate-on-impact stays in the sim). **REQ-022 landed `0f9fb2e`** — dusk sky pass (indigo→violet
+  gradient, fog `#3d3157`, ambient 0.45, sun 2.0), verified in a live arena shot ("just right").
+  **REQ-023** (death launch/fling — true ragdoll is impossible: the engine ships no dynamic bodies or
+  joints) and **REQ-024** (full outer-space sky: starfield, planets, nebula, black hole, island in the
+  void) filed **open**; the author playtests REQ-021 first, then the space build follows. Gates: unit
+  167/167, e2e:rounds 54/54 PASS, check clean.
 
 - 2026-12-19 — **Playtest batch landed `a820e4a` — invert-aim, BeefyTommie rename, floating-gun
   fix, aim-arch lag fix (RaverRounds3D game session, Hermes).** Four tickets from the author + a P2
