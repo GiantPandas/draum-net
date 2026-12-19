@@ -814,12 +814,31 @@ red gate; `declined` entries are answers, not silences — the filing session re
   raise the constant blind: failing on runaways is the bound's whole point.
 - STATUS: open
 
+### REQ-017 | ActionForge 20-clip animation set + Austrim0 as the seventh playable character
+- date: 2026-12-18
+- from: author via chat, recorded by the RaverRounds3D game session (Hermes)
+- type: feature
+- detail: Author supplied an ActionForge "fit_inplace" GLB (20 clips; identical 71-joint skeleton to SpaceChad) and asked to (a) swap the rigged roster's locomotion/idle/jump set to it and (b) add the GLB's mesh as a new playable character, Austrim0. Landed as a merged runtime bank (`rigged_avatar.js` clipLib): SpaceChad's 84 clips stay the base, the AF set aliases over `pistol idle`/`run` and the jump; states the AF set lacks (death/dance/shield/talking/shoot/reload/hit) fall back to SpaceChad. Jump is one baked takeoff→air→landing arc (`pistol jump_fit_2`, 0.8s ≈ the 0.76s JUMP_V/GRAV airtime) replacing the jump_start/loop/land trio, with the separate landing crouch skipped (no double-crouch). Austrim0 is the 6th rigged body — render-only, the additive `ch` snapshot field carries the choice, no wire change. Proven play-in-place: 0.000000u root excursion on all 20 clips (new data-level gate). `animDiag` gains `air`; the e2e moving-fire hold waits grounded on that flag instead of jump-state names. Gates: unit 163/163, e2e:rounds 56/56 (0 tab errors), check clean. NOTE: the committed mesh is a 490K-tri placeholder (author workflow error) — a <20K re-export is coming; drop-in GLB swap + `draum skap import` re-run, no code change. Jog-stride tune (`jogTimeScale` still keys on SpaceChad's native stride) is a follow-up.
+- STATUS: landed 607b2c5 — unit 163/163, e2e:rounds 56/56, check clean.
+
 ---
 
 ## Session log (progress handoff)
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-18 — **REQ-017 landed `607b2c5` — ActionForge 20-clip animation set + Austrim0 (RaverRounds3D
+  game session, Hermes).** The rigged roster's locomotion/idle/jump now run on the author's
+  ActionForge "fit_inplace" bank via a merged runtime library (SpaceChad base + AF aliases over
+  idle/run/jump; death/dance/shield/talking/shoot/reload/hit fall back to SpaceChad on the
+  identical 71-joint skeleton). Jump is a single baked takeoff→air→landing arc (`pistol
+  jump_fit_2`) replacing the three-clip jump, landing crouch skipped. Austrim0 added as the
+  sixth rigged body (render-only; additive `ch` field, no wire change). New data gates pin the AF
+  clip names + the play-in-place property (0.000000u root excursion, all 20); `animDiag.air` lets
+  the e2e hold wait grounded. Gates: unit 163/163, e2e:rounds 56/56, check clean. Open follow-ups:
+  <20K mesh re-export (drop-in swap) + jog-stride tune. **Board queue: BUG-013 (open), REQ-017
+  (landed).**
 
 - 2026-12-18 — **BUG-012 landed `c065f1b` — in-page rotation watcher; BUG-013 filed (Hermes
   draum-net session).** The arena-rotation check no longer compares two drifting harness reads: a
