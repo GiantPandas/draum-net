@@ -993,7 +993,11 @@ red gate; `declined` entries are answers, not silences — the filing session re
   `DirectionalLight3D`) plus new sky nodes — render-only, off the wire (invariant 5). The current dusk
   pass (REQ-022) is the interim step already landed. Larger build; the author wants to playtest the
   straight-shot revert first before more changes land.
-- STATUS: open — scope confirmed; queued behind the author's playtest of REQ-021.
+- STATUS: landed dff6104 — the author's cycling space sky: 4 shader-authored dome scenes (nebula,
+  black hole w/ accretion disk, ringed gas giant, solar forge) crossfading on each round start;
+  render-only (invariant 5 — no wire/protocol change). e2e opens pages with nosky=1 (headless is
+  SwiftShader, no GPU — 4 full-screen fbm domes starved the pad sim's 8s waits); the dome is proven
+  by spike/sky-shots + spike/sky-perf instead. Gates: unit 179/179, check clean, e2e:rounds 54/54.
 
 ### BUG-016 | Every new room handed out the same code (MMAGZQ) — roomCode() drew from the engine-seeded Math.random
 - date: 2026-12-19
@@ -1124,6 +1128,20 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-19 — **REQ-024 landed `dff6104`: cycling outer-space sky — 4 shader-authored dome
+  scenes (RaverRounds3D game session, Hermes).** The author's "cool space scenes / nebula and event
+  horizons and ringed planets" build: `SpaceSky` (games/rounds3d/scripts/space_sky.js) is a
+  render-only raw-three ShaderMaterial dome painting nebula, black hole w/ accretion disk, ringed
+  gas giant + solar forge, crossfading ~2.5s on every round start via the `_flashGo` hook; each tab
+  paints its own dome from the round number, so nothing render-only crosses the wire (invariant 5 —
+  no protocol change / version bump). WorldEnvironment deepened to a deep-space gradient + darker
+  fog; celestial bodies sit below the horizon (the iso camera looks down). **e2e interaction:**
+  headless has no GPU here (probed — even `--ignore-gpu-blocklist` resolves to SwiftShader), and 4
+  full-screen fbm domes starved the pad tab's physics sim past its 8s deckHops/padFires waits, so
+  the harness now opens pages with `nosky=1` and the node stays inert (guarded
+  ready/process/setVariant/instant); the dome itself is proven by spike/sky-shots + spike/sky-perf
+  (60fps single-tab even on software). Gates: unit 179/179, check clean, e2e:rounds 54/54.
 
 - 2026-12-19 — **REQ-028 landed `e24f332`: poison converts like the vanilla Landfall card
   (RaverRounds3D game session, Hermes).** The round's damage IS the DoT now — no impact number, the
