@@ -726,7 +726,8 @@ red gate; `declined` entries are answers, not silences — the filing session re
   so far under load (60 Hz inputs vs headless frame rate — the input-fold property's territory).
   Until this lands, `test:e2e:rounds` cannot be trusted as fully green, so it blocks the release
   claim for anything that rides it.
-- STATUS: open
+- STATUS: in-progress — draum-net session (Hermes), 2026-12-18: defer-aware measurement split per
+  the fix direction above; gate + diag change, prediction decisions untouched.
 
 ---
 
