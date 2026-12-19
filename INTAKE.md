@@ -686,9 +686,47 @@ red gate; `declined` entries are answers, not silences — the filing session re
   duplicate roster entry. No failing gate exists today (the e2e never closes a tab mid-room); a repro
   test would drop a client connection and assert `onPeerLeave` fires / the roster shrinks within the
   liveness window.
-- STATUS: in-progress — draum-net session (Hermes), 2026-12-18: authority-side liveness timeout per
-  the §Leave-detection fix shape (last-heard-from per member, ~5 s silence → remove via the conn-close
-  path). Repro tests land before the fix, unit lane first.
+- STATUS: landed `43de3db` — authority-side liveness timeout per the fix shape above: every decoded
+  message stamps `lastHeardAt`; a 1 Hz sweep reaps members silent past 5 s (~5 missed 1 Hz pings,
+  generous for lag hitches) through `_removeMember` — the same departure path conn-close now rides
+  (seat reserved 30 s for reclaim, `onPeerLeave` fires once, idempotent so a late goodbye is a
+  no-op) — and the half-open zombie channel is best-effort closed so it cannot keep routing. No
+  wire change, no protocol bump (invariant 6). Repro tests red-first per board rules. Gates: unit
+  150/150 (+3), check clean, e2e 20/20 (new leg: hard-close a client tab mid-room → the authority's
+  roster shrinks within the liveness window), e2e:rounds 55/56 — the single red is the pre-existing
+  prediction-check flake, A/B-proven on the clean tree (red without these changes too) and filed
+  as BUG-011.
+
+### BUG-011 | The e2e:rounds prediction check books authority lag as prediction error — red on a clean tree
+- date: 2026-12-18
+- from: draum-net session (Hermes), during the BUG-010 landing gate runs
+- type: bug
+- detail: The `client prediction live + bounded` check (`scripts/e2e-rounds.mjs`: `steps > 0 &&
+  errMax < 3 && decisions > 0`) goes red intermittently on a clean tree. First documented in
+  REQ-001's status note ("errMax swings ~2.4↔16 against a <3 threshold; red on a clean tree with
+  the machine idle"); re-proven with an A/B during the BUG-010 landing (`43de3db`): WITH the
+  liveness change → red twice (errMax 15.63 / 13.35, defer 388 / 777); change STASHED (clean HEAD)
+  → red again (errMax 15.65, defer 390). All 55 other checks green in every run and membership
+  stable throughout — the liveness work is not the trigger. Mechanism (verified in
+  `rounds_game.js` `_reconcilePred`): `errMax` updates on EVERY reconciliation BEFORE the defer
+  decision — while the authority's applied-input seq (`is`) lags the client's last send, the defer
+  guard correctly refuses to correct against stale truth, the client's prediction legitimately runs
+  ahead of the lagging authority rows, and the gate books that divergence as prediction error. A
+  loaded authority (applying inputs slower than the 60 Hz send rate — headless multi-tab runs)
+  flips the check red with zero fidelity loss; the green reference run (the `489cdfa` landing) had
+  defer=2, errMax=1.99. The defer count is the tell: reds carry defer=388–777, the green run 2.
+- repro: `npm run test:e2e:rounds` on a clean tree — observed 3/3 red on 2026-12-18 (numbers
+  above) vs 56/56 green at the REQ-010 landing. Under multi-tab headless load the reds are
+  consistent; the check needs the machine to be kind to pass.
+- Lane: gate + prediction machinery — REQ-010 lane (the draum-net session landed prediction and
+  owns the harness). Fix direction (a design call for the lane owner, not settled here): measure
+  errMax only where a correction actually happens (blend/snap), or track defer-window divergence
+  as its own counter with its own budget — the gate should prove prediction fidelity, not the
+  authority's input-application lag. Secondary investigation: why the authority's applied seq lags
+  so far under load (60 Hz inputs vs headless frame rate — the input-fold property's territory).
+  Until this lands, `test:e2e:rounds` cannot be trusted as fully green, so it blocks the release
+  claim for anything that rides it.
+- STATUS: open
 
 ---
 
@@ -696,6 +734,24 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-18 — **BUG-010 landed `43de3db` — authority-side liveness timeout; BUG-011 filed (Hermes
+  draum-net session).** The closed-tab liveness gap is closed: every decoded message stamps
+  `lastHeardAt` (any valid message is proof of life — pings, inputs, hello, chat), a 1 Hz sweep
+  reaps members silent past 5 s (~5 missed pings, generous for hitches) through `_removeMember` —
+  the same departure path conn-close now rides (seat reserved 30 s, `onPeerLeave` fires once,
+  idempotent against a late goodbye) — and the half-open zombie channel is best-effort closed.
+  Games get their cleanup free through the existing `onPeerLeave`; no wire change (invariant 6).
+  Repro red-first per board rules (3 new unit tests); gates: unit 150/150, check clean, e2e 20/20 —
+  the new leg hard-closes a client tab mid-room and the authority's roster shrinks within the
+  window, in a real browser. The e2e:rounds prediction check went red on the landing runs and was
+  A/B-proven PRE-EXISTING: stashing the change and re-running on the clean tree red it again
+  (errMax 13–16 with defer storms 388–777 vs the green reference run's defer=2/errMax=1.99). The
+  gate books defer-window divergence — the client legitimately running ahead of a lagging authority
+  while the `is` staleness guard correctly withholds corrections — as prediction error. Filed
+  **BUG-011** with the verified mechanism (`_reconcilePred` updates `errMax` before the defer
+  decision) and the fix direction; until it lands, `test:e2e:rounds` cannot be claimed fully green.
+  Board queue after this pass: BUG-011 is the only open item.
 
 - 2026-12-18 — **BUG-010 filed: the closed-tab liveness gap (RaverRounds3D game session).** Author
   playtest report — "when a player closes the window to leave the game they're still in the game,"
