@@ -740,12 +740,60 @@ red gate; `declined` entries are answers, not silences — the filing session re
   headless tab under multi-tab load applies inputs slower than the 60 Hz send rate — the
   input-fold property; real-machine play keeps the gap at ~2 (the defer=6 calm run).
 
+### BUG-012 | e2e:rounds arena-rotation check reds on probe drift — rotation works, the two probes collide in one round window
+- date: 2026-12-18
+- from: RaverRounds3D game session (Hermes), absorbing the BUG-010/011 landing (94208e2)
+- type: bug
+- detail: `arena rotated between rounds` (scripts/e2e-rounds.mjs:539, `lvR1 !== closed.lv`) goes
+  red on a clean tree while the GAME's rotation demonstrably works. The check's two probes both
+  drift into the SAME round window under fast-round / loaded conditions, and two probes reading
+  the same round read the same arena: (1) `lvR1` is captured at the first `phase === 'draft'`
+  poll (line 173) — the block leg (up to 30×700 ms) plus the 7 s movement sleep can outlast round
+  1 when the fight bots ring themselves out fast (`kills=3` already at capture), so the wait
+  misses draft #1 and fires at a later draft; (2) `closed` is captured at the first
+  `phase === 'round' && roundN >= 2` (line 184) but the `readDiag` evaluate is queued behind the
+  authority tab's defer storm (run 1: defer=772) and lands a round late — both red runs label
+  check #15 "loop closed: round 3", i.e. `closed.roundN=3`, not 2. Proof rotation itself is
+  healthy: both runs advanced the arena through the pool exactly as REQ-005 specifies — run 1
+  exited at roundN=4 on `highlands` (ring→crossfire→maze→highlands), run 2 exited at roundN=3 on
+  `maze` (ring→crossfire→maze, match over first-to-3). The check is only green when the probes
+  happen to land in different windows — the 56/56×3 runs at the BUG-011 landing were on the lucky
+  side of that timing, not evidence against the drift.
+- repro: `npm run test:e2e:rounds` on this machine (RaverRounds3D clone, 94208e2 + the OTS
+  launch-offset tune): 2/2 red on `arena rotated between rounds (maze → maze)` — run A on the
+  pulled tree before any local change, run B after (the offset tune does not touch rotation or
+  the arena path; both runs: all other 55 checks green, zero page errors, `closed.roundN=3`,
+  `kills=3` at draft capture). Machine/timing-dependent, consistent with the drift mechanism —
+  the draum-net session's runs on the same commit were green.
+- Lane: harness (`scripts/e2e-rounds.mjs` probe capture — the draum-net session owns the harness
+  per BUG-011's note); the check gates rounds3d's REQ-005 rotation, filed here per board rules.
+  Fix direction (lane owner's call): capture round 1's arena where it is pinned (round-1 start or
+  the `intro` event at n=1) and assert PROGRESSION at deterministic `roundN` transitions instead
+  of a pair-inequality of two late reads — or re-capture `lvR1` when the draft wait observes
+  `roundN > 1` (drift tell). The check should prove rotation, not probe timing.
+- STATUS: open
+
 ---
 
 ## Session log (progress handoff)
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-18 — **BUG-012 filed + the OTS launch-offset tune landed (RaverRounds3D game session,
+  Hermes).** Absorbed the BUG-010/011 landing (94208e2): unit 151/151, check clean on this clone;
+  e2e:rounds ran 2× — 55/56 both times, the single red being `arena rotated between rounds
+  (maze → maze)` while the arena provably progressed through the pool in both runs (exit states:
+  roundN=4/highlands and roundN=3/maze). Root-caused as probe drift in the harness check, not a
+  game defect — both probes (`lvR1` at first draft poll, `closed` at roundN≥2) land in the same
+  round window when fast-kill bots + defer storms delay the reads (`closed.roundN=3` in both red
+  runs); filed **BUG-012** with the mechanism, 2/2 repro and a fix direction (capture progression
+  at deterministic roundN transitions). Author playtest #4 on the OTS arc: #3's ~30° launch bias
+  "carried too far" — `OTS_LAUNCH_OFFSET` 0.52 → 0.35 rad (~20°), launch and the dotted hint
+  share the constant so they stay in sync; gates: unit 151/151, check clean, e2e:rounds red only
+  on the pre-existing BUG-012 check (run A pre-change identical — not from this tune). The
+  BUG-011 prediction split proved itself in the wild on both runs: gated errMax=1.13 while the
+  storm divergence (15.04) landed report-only in errMaxStale — the old check would have reddened.
 
 - 2026-12-18 — **BUG-011 landed `04c9a96` — defer-aware prediction measurement; the board is
   clear (Hermes draum-net session).** The e2e:rounds prediction check no longer books authority
