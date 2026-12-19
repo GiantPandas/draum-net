@@ -10,7 +10,7 @@ import {
   GRAV, JUMP_V, PLAYER_R, KILL_Y, PAD_V, PAD_CD, SPEED, SPAWNS, PADS, DECKS, ISLAND,
   setActiveLevel, resolveSolids, snapGround, padAt,
 } from '../games/rounds3d/scripts/level.js';
-import { stepMovement, reconcileAction, PRED_SNAP_ERR, PRED_DEFER_GAP } from '../games/rounds3d/scripts/movement.js';
+import { stepMovement, reconcileAction, predErrBucket, PRED_SNAP_ERR, PRED_DEFER_GAP } from '../games/rounds3d/scripts/movement.js';
 
 setActiveLevel('ring');
 
@@ -203,4 +203,14 @@ test('reconcileAction: the snap/blend/defer decision table', () => {
   assert.equal(reconcileAction({ ...base, gap: PRED_DEFER_GAP + 1 }), 'defer', 'stale authority defers');
   assert.equal(reconcileAction({ ...base, gap: PRED_DEFER_GAP }), 'blend', 'gap at the boundary still blends');
   assert.equal(reconcileAction(base), 'blend', 'small fresh error blends');
+});
+
+test('predErrBucket: the measurement splits at the defer threshold — authority lag is not fidelity (BUG-011)', () => {
+  // The bucket edge must be the defer guard's own threshold: whatever gap reconcileAction calls
+  // stale is exactly the gap whose divergence gets booked as authority lag, not prediction error.
+  assert.equal(predErrBucket({ gap: 0 }), 'fresh');
+  assert.equal(predErrBucket({ gap: PRED_DEFER_GAP }), 'fresh', 'boundary gap is fresh — the same edge the blend case lives on');
+  assert.equal(predErrBucket({ gap: PRED_DEFER_GAP + 1 }), 'stale', 'past the defer threshold: authority-lag bucket');
+  assert.equal(predErrBucket({ gap: 99 }), 'stale');
+  assert.equal(predErrBucket({ gap: -5 }), 'fresh', 'an authority ahead (is > inSeq) is comparable truth');
 });

@@ -12,7 +12,7 @@ import {
   snapGround, padAt, PAD_V, PAD_CD, DECKS, PILLARS, moveBasis,
 } from './level.js';
 import { solveLaunch, samplePath } from './ballistics.js'; // REQ-013: mortar-round launch solve (pure module)
-import { stepMovement, reconcileAction, PRED_RECON_T } from './movement.js'; // REQ-010: the shared movement step + reconciliation (pure module)
+import { stepMovement, reconcileAction, predErrBucket, PRED_RECON_T } from './movement.js'; // REQ-010: the shared movement step + reconciliation (pure module)
 import { TrajHint, DOTS as HINT_DOTS } from './traj_hint.js'; // REQ-013: the dotted trajectory hint
 import { LEVELS, levelById } from './levels.js';
 import { CARD_POOL, computeStats } from './cards.js';
@@ -162,7 +162,10 @@ export class RoundsGame extends Node3D {
       anim: { base: null, overlay: null, shotMoving: 0, freeze: 0 },
       // REQ-010 gate: client-side prediction health — steps integrated, worst reconciliation error,
       // and the snap/blend/defer decision counts (plain diagnostics: the harness reads them).
-      pred: { steps: 0, errMax: 0, snaps: 0, blends: 0, defers: 0 },
+      // BUG-011: errMax is fidelity-only — divergence measured while the authority's truth was FRESH;
+      // errMaxStale books the authority-lag divergence (report-only, never gated: it is environment,
+      // not prediction). The split edge is PRED_DEFER_GAP, unit-pinned via predErrBucket.
+      pred: { steps: 0, errMax: 0, errMaxStale: 0, snaps: 0, blends: 0, defers: 0 },
     };
     window.__rounds3d = this.diag;
 
@@ -2450,10 +2453,17 @@ export class RoundsGame extends Node3D {
     }
     const errXZ = Math.hypot(this.pred.x - row.x, this.pred.z - row.z);
     const errY = Math.abs(this.pred.y - row.y);
-    if (errXZ > pd.errMax) pd.errMax = R2(errXZ);
     // the authority's truth is only as fresh as the last input it applied (`is`); our prediction has
     // already consumed everything up to inSeq — correcting across a big gap pulls us backwards
     const gap = this.inSeq - (Number.isFinite(row.is) ? row.is : this.inSeq);
+    // BUG-011: bucket the error by truth freshness BEFORE deciding — while the authority lags, the
+    // divergence is its input-application lag, not prediction fidelity; only fresh-truth error is
+    // gated (errMax < 3), the stale bucket is report-only forensics.
+    if (predErrBucket({ gap }) === 'stale') {
+      if (errXZ > pd.errMaxStale) pd.errMaxStale = R2(errXZ);
+    } else if (errXZ > pd.errMax) {
+      pd.errMax = R2(errXZ);
+    }
     const action = reconcileAction({ errXZ, errY, gap, snapped: false });
     if (action === 'snap') {
       this._seedPred(row);

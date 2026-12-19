@@ -561,12 +561,16 @@ try {
     [`client interpolation active during a live round (interpMax=${b.interpMax})`, (b.interpMax ?? 0) >= 2],
     // REQ-010 client-side prediction (Bob's tab): his body integrates locally every frame from his
     // own inputs with the authority's verbatim movement step, reconciled against every snapshot.
-    // The counters prove the mechanism is live and bounded — steps ran, the worst error stayed in
-    // correctable range (unpredicted knockback is the biggest legitimate source), and the
-    // snap/blend/defer loop actually decided. Step fidelity itself is unit-gated verbatim.
-    [`client prediction live + bounded (steps=${b.pred?.steps}, errMax=${b.pred?.errMax}, snap/blend/defer=${b.pred?.snaps}/${b.pred?.blends}/${b.pred?.defers})`,
-      (b.pred?.steps ?? 0) > 0 && (b.pred?.errMax ?? 99) < 3
-      && (b.pred?.snaps ?? 0) + (b.pred?.blends ?? 0) + (b.pred?.defers ?? 0) > 0],
+    // The counters prove the mechanism is live and bounded — steps ran, the worst FRESH-TRUTH error
+    // stayed in correctable range (unpredicted knockback is the biggest legitimate source), and the
+    // snap/blend/defer loop actually corrected. BUG-011: errMax is gated only over reconciliations
+    // where the authority's truth was fresh (gap <= PRED_DEFER_GAP); divergence while the authority
+    // lags is its input-application lag, booked in errMaxStale (report-only — environment, not
+    // fidelity; the old check measured it and went red on clean trees under load). `blends > 0`
+    // keeps the bound non-vacuous: at least one fresh-truth correction means errMax has samples.
+    // Step fidelity itself is unit-gated verbatim.
+    [`client prediction live + bounded (steps=${b.pred?.steps}, errMax=${b.pred?.errMax}, staleErrMax=${b.pred?.errMaxStale}, snap/blend/defer=${b.pred?.snaps}/${b.pred?.blends}/${b.pred?.defers})`,
+      (b.pred?.steps ?? 0) > 0 && (b.pred?.errMax ?? 99) < 3 && (b.pred?.blends ?? 0) > 0],
     // test range: solo sandbox with dummy targets + instant card grants
     [`test range boots into a fight with dummies (${s.dummies} on ${s.memberCount} members)`, s.sandbox === true && s.dummies >= 4 && s.memberCount >= 5 && s.phase === 'round'],
     [`sandbox card grants apply instantly (${JSON.stringify(s.builds)})`, Object.values(s.builds ?? {}).some((x) => (x?.length ?? 0) > 0)],

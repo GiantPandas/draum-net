@@ -113,3 +113,17 @@ export function reconcileAction({ errXZ, errY, gap, snapped }) {
   if (gap > PRED_DEFER_GAP) return 'defer';
   return 'blend';
 }
+
+/**
+ * BUG-011 measurement split: which error bucket one reconciliation belongs to.
+ * While the authority's truth is stale (gap beyond the defer threshold), divergence between
+ * prediction and snapshot rows is the AUTHORITY's input-application lag, not prediction
+ * fidelity — book those errors separately so the gated fidelity bound (errMax) measures
+ * prediction against fresh truth only. The edge is PRED_DEFER_GAP itself, so retuning the
+ * defer guard moves the measurement split with it (unit-pinned).
+ * @param {object} r { gap (lastSentSeq - rowIs; negative when the authority runs ahead) }
+ * @returns {'fresh'|'stale'}
+ */
+export function predErrBucket({ gap }) {
+  return gap > PRED_DEFER_GAP ? 'stale' : 'fresh';
+}
