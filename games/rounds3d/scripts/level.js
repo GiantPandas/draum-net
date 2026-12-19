@@ -32,8 +32,10 @@ export const HP = 100;         // base health per round (bigger pool = cards sca
 export const WEAPON = {
   dmg: 50, speed: 26, interval: 0.42, radius: 0.22, count: 1,
   spread: 0, bounces: 0, bounceKeep: 0.5, knock: 7, life: 2.4,
-  mag: 12, reloadT: 1.2, // magazine size + auto-reload seconds (Rounds2d.md §3: ammunition is a
-                         // lifecycle stage — an empty magazine refills itself; cards scale these later)
+  mag: 3, reloadT: 1.2, // magazine size + auto-reload seconds (Rounds2d.md §3: ammunition is a
+                        // lifecycle stage — an empty magazine refills itself; cards scale these later).
+                        // 2026-12-19 author tuning (REQ-026): default mag 12 -> 3 — a short mag makes
+                        // the reload beat (Battery/Mending) and Deadeye's drain bonus bite every volley.
 };
 
 // Match and round structure: elimination rounds, first to WINS_NEEDED wins the match.

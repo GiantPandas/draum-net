@@ -6,14 +6,18 @@
 import { WEAPON, HP, BLOCK } from './level.js';
 
 export const CARD_POOL = [
-  // Bullet cards — modify the projectile lifecycle (see Rounds2d.md §3).
+  // Bullet cards — modify the projectile lifecycle (see Rounds2d.md §3). Balance pass 2026-12-19
+  // (REQ-026, author playtest: "dmg reducing in exchange for features ... feels unfair"): feature
+  // cards keep the VANILLA trade-offs, not invented damage cuts — Poison is +60% damage (vanilla
+  // Rounds2d.md §3B), Ricochet/Explosive carry no damage cut (Explosive pays fire rate, mirroring
+  // vanilla's attack-speed cost); multi-shot cards already total above base per volley.
   { id: 'fastball', name: 'Fastball', desc: '+150% bullet speed, half fire rate', w: { speed: 2.5, interval: 0.5 } },
   { id: 'bigbullet', name: 'Big Bullet', desc: 'Much bigger bullets — easier to land hits', w: { radius: 2.2 } },
-  { id: 'ricochet', name: 'Ricochet', desc: '+2 bounces off pillars (half speed per bounce), -15% damage', w: { bounces: 2, dmg: 0.85 } },
+  { id: 'ricochet', name: 'Ricochet', desc: '+2 bounces off pillars (half speed per bounce)', w: { bounces: 2 } },
   // Re-targeting needs a bounce first — grant one so the card works standalone (ricochet stacks on top).
   { id: 'targetbounce', name: 'Target Bounce', desc: '+1 bounce off pillars; each bounce re-aims at the nearest enemy', w: { homing: true, bounces: 1 } },
-  { id: 'explosive', name: 'Explosive Bullets', desc: 'Bullets explode on impact (-30% direct damage)', w: { explosive: true, dmg: 0.7 } },
-  { id: 'poison', name: 'Poison', desc: 'Bullets poison their target (damage over time), -60% direct damage', w: { poison: true, dmg: 0.4 } },
+  { id: 'explosive', name: 'Explosive Bullets', desc: 'Bullets explode on impact — slower fire rate', w: { explosive: true, interval: 1.5 } },
+  { id: 'poison', name: 'Poison', desc: 'Bullets poison their target (damage over time) — +60% damage', w: { poison: true, dmg: 1.6 } },
   { id: 'barrage', name: 'Barrage', desc: '+2 bullets per shot in a wide spread, -45% damage each', w: { count: 2, spread: 0.16, dmg: 0.55 } },
   { id: 'heavyrounds', name: 'Heavy Rounds', desc: '+50% damage, slower fire rate', w: { dmg: 1.5, interval: 1.35 } },
   { id: 'unstoppable', name: 'Unstoppable Force', desc: '+80% knockback dealt', w: { knock: 1.8 } },
