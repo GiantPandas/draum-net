@@ -771,6 +771,47 @@ red gate; `declined` entries are answers, not silences — the filing session re
   the `intro` event at n=1) and assert PROGRESSION at deterministic `roundN` transitions instead
   of a pair-inequality of two late reads — or re-capture `lvR1` when the draft wait observes
   `roundN > 1` (drift tell). The check should prove rotation, not probe timing.
+- STATUS: landed `c065f1b` — the ticket's primary direction, done in-page: a 10 Hz page-side
+  watcher on the authority tab records (phase, roundN, lv) transitions into `window.__rotLog` as
+  they happen; pure reductions (`scripts/rot-probe.mjs` — `rotLvAt` first-wins per round, `rotSeq`
+  deduped trace, unit-gated ×3 red-first) read each round's arena deterministically, so no
+  harness-side probe timing remains in the claim. The reductions absorb the diag tick-order
+  artifact (lv stamped synchronously inside `_applyArena`, roundN ticks after — first-wins +
+  dedupe can never misattribute) and draft/menu phases by design; an unobserved round reads null
+  → the check fails loudly, never vacuously. `closed` still feeds the loop-closed check unchanged.
+  Gates: unit 154/154, check clean, rotation check green on 3/3 e2e:rounds runs — two reproducing
+  the ticket's drift conditions (closed.roundN=3, where the old check reddened 2/2 on the game
+  session's clone); the label carries the full observed trace (ring→crossfire→maze). RUN3's
+  overall 55/56 was the prediction bound grazing — an unrelated check with no mechanism to this
+  harness-only diff (same code green in RUN1/RUN2); filed as BUG-013 with the 3-run table.
+
+### BUG-013 | The prediction fidelity bound still grazes under defer storms — one errMax conflates legitimate error sources
+- date: 2026-12-18
+- from: draum-net session (Hermes), during the BUG-012 landing gate runs
+- type: bug
+- detail: The gated fresh-truth `errMax < 3` bound (BUG-011's split) grazed at 3.33 on a heavy
+  defer storm while the same code ran green twice before and after it. 3-run evidence table from
+  the BUG-012 landing (e2e:rounds, all on `3fbac96` + the OTS tune): RUN1 defer=1, errMax=2.41,
+  staleErrMax=0.35 → green; RUN2 defer=388, errMax=1.86, staleErrMax=13.7 → green; RUN3
+  defer=606, errMax=3.33, staleErrMax=19.34 → RED (by 0.33). The correlation with storm intensity
+  is NOT monotonic (RUN2 was a storm and clean) — the metric cannot currently DIAGNOSE a graze,
+  and that is the defect: one errMax conflates (a) unpredicted knockback spikes (design budget:
+  ~2 u legitimate, the biggest known source), (b) fold-loss position divergence — the authority's
+  position reflects its folded frame history (latest-wins `lastInput`, sampled once per tick), not
+  a re-simulation of every input, so a fresh `is` (gap ≤ PRED_DEFER_GAP) does NOT guarantee
+  position agreement after an authority hitch: seq freshness ≠ position freshness — and (c) a true
+  runaway, the failure mode the bound exists for. Only (c) should fail the gate; (a)/(b) are
+  environment.
+- repro: `npm run test:e2e:rounds` under multi-tab headless load; 1 graze observed in 3 runs on
+  2026-12-18 (numbers above). Storm intensity varies run to run — characterizing it needs repeated
+  runs, which is exactly what a trustworthy acceptance gate should not require.
+- Lane: prediction machinery + gate (REQ-010/BUG-011 lane — draum-net session). Fix candidates
+  (lane owner's call, after more storm samples): (a) cause-split counters — tag knockback windows
+  (hp-drop/hit events) and authority-hitch windows, gate each source its own budget, so a graze
+  reads as (a)/(b) instead of a mystery; (b) a storm-aware bound (tolerance scaled by the defer
+  fraction — simpler, fudge-prone); (c) keep `<3` and adopt a re-run protocol for grazes (cheapest,
+  weakest — a flaky acceptance gate blocks every release claim, see BUG-011's history). Do NOT
+  raise the constant blind: failing on runaways is the bound's whole point.
 - STATUS: open
 
 ---
@@ -779,6 +820,22 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-18 — **BUG-012 landed `c065f1b` — in-page rotation watcher; BUG-013 filed (Hermes
+  draum-net session).** The arena-rotation check no longer compares two drifting harness reads: a
+  10 Hz page-side watcher on the authority tab records (phase, roundN, lv) transitions as they
+  happen, and pure unit-gated reductions (`scripts/rot-probe.mjs`, +3 tests red-first) read each
+  round's arena deterministically — absorbing the diag tick-order artifact (lv leads, roundN ticks
+  after) and draft/menu phases by design, failing loudly (null) when a round was never observed.
+  Proven under the ticket's own conditions: rotation check green 3/3 e2e:rounds runs, two
+  reproducing the drift (closed.roundN=3) where the old check reddened 2/2 on the game session's
+  clone; the label carries the trace (ring→crossfire→maze). Unit 154/154, check clean. RUN3's
+  overall red was the prediction bound grazing (errMax=3.33 vs <3 under a defer=606 storm) — same
+  code green in RUN1/RUN2, no mechanism to the harness-only diff; filed **BUG-013** with the
+  3-run table: one errMax conflates knockback spikes, fold-loss position divergence (seq freshness
+  ≠ position freshness under latest-wins folding) and true runaways — the fix wants cause-split
+  counters or a storm-aware budget, lane owner's call after more samples. **Board queue: BUG-013
+  (open) — everything else landed, closed, declined or done.**
 
 - 2026-12-18 — **BUG-012 filed + the OTS launch-offset tune landed (RaverRounds3D game session,
   Hermes).** Absorbed the BUG-010/011 landing (94208e2): unit 151/151, check clean on this clone;
