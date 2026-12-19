@@ -686,7 +686,9 @@ red gate; `declined` entries are answers, not silences — the filing session re
   duplicate roster entry. No failing gate exists today (the e2e never closes a tab mid-room); a repro
   test would drop a client connection and assert `onPeerLeave` fires / the roster shrinks within the
   liveness window.
-- STATUS: open
+- STATUS: in-progress — draum-net session (Hermes), 2026-12-18: authority-side liveness timeout per
+  the §Leave-detection fix shape (last-heard-from per member, ~5 s silence → remove via the conn-close
+  path). Repro tests land before the fix, unit lane first.
 
 ---
 
