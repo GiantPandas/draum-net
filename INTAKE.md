@@ -995,6 +995,28 @@ red gate; `declined` entries are answers, not silences — the filing session re
   straight-shot revert first before more changes land.
 - STATUS: open — scope confirmed; queued behind the author's playtest of REQ-021.
 
+### BUG-016 | Every new room handed out the same code (MMAGZQ) — roomCode() drew from the engine-seeded Math.random
+- date: 2026-12-19
+- from: RaverRounds3D game session (Hermes); author report: "after you push that update, the roomcode
+  everytime someone tries to make a new room has been MMAGZQ"
+- type: bug
+- detail: Reproduced 6/6 on the live Pages site (headless Create-room, clean URL → always `MMAGZQ`).
+  Root cause: the draum engine swaps `Math.random` for a seeded sfc32 generator at boot
+  (`engine/src/engine/random.ts` `installRandom`, for lockstep/replay determinism); inside game code
+  `Math.random()` draws from `ctx.tree.random`. `roomCode()` called `Math.random()`, so room codes were
+  deterministic — every fresh page seeded the same and creation drew at the same sequence position → the
+  same code every time. `ticket()` already used `crypto.getRandomValues` (the codebase knew security
+  randomness needs true randomness); `roomCode` was the outlier. Fix: `roomCode()` now draws from
+  `crypto.getRandomValues` (the 32-symbol alphabet divides 256 evenly → `byte % 32` is uniform, no
+  bias), vendor-synced to BOTH games (the bug was studio-wide, not rounds3d-only). Proof in a real
+  browser (engine override active): 3 creates → `2CBCR2 / D8KV29 / XU6U2T`, all distinct.
+- repro: open the built site (or live), click Create room repeatedly — the code is always `MMAGZQ`.
+  Unit-level: pin `Math.random = () => 0.5`, call `roomCode()` twice → identical with the bug, distinct
+  with the fix. The regression test (`tests/protocol.test.mjs`, "room codes ignore a seeded Math.random")
+  was verified to go RED on the buggy code and GREEN on the fix.
+- STATUS: landed f2a536e — unit 168/168 (new pinned-Math.random regression gate, proven to catch the
+  bug), e2e:rounds 54/54, check clean, browser-verified distinct codes.
+
 ---
 
 ## Session log (progress handoff)
@@ -1002,6 +1024,13 @@ red gate; `declined` entries are answers, not silences — the filing session re
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
 
+- 2026-12-19 — **BUG-016 landed `f2a536e`: every room handed out MMAGZQ (RaverRounds3D game session,
+  Hermes).** Author report reproduced 6/6 on live Pages (headless create → always `MMAGZQ`, clean URL).
+  Root cause: the engine swaps `Math.random` for a seeded sfc32 generator (lockstep/replay determinism,
+  `engine/src/engine/random.ts`), and `roomCode()` used it → deterministic codes. Fixed `roomCode()` to
+  draw from `crypto.getRandomValues` (exactly like `ticket()` already did), vendor-synced to BOTH games
+  (studio-wide bug). Regression gate pins `Math.random` and was verified RED on the bug / GREEN on the
+  fix; browser-verified 3 creates → distinct codes. Unit 168/168, e2e:rounds 54/54, check clean.
 - 2026-12-19 — **author playtest batch: straight-trajectory revert + dusk sky landed; death-launch and
   the space sky queued (RaverRounds3D game session, Hermes).** Players hated the mortar arcs, so the
   author reversed his own earlier call: **REQ-021 landed `0bdfbb9`** — `BULLET_GRAV` 25→0 (aimed shots
