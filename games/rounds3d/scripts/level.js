@@ -49,9 +49,27 @@ export const DRAFT_TIME = 20;    // losers pick cards; auto-pick first offered w
 export const MATCH_RESET = 6;    // match-end banner, then a fresh match (builds reset)
 export const SUDDEN_DPS = 6;     // chip damage per second to every fighter once the timer runs out
 
-// Damage-over-time carried by Poison cards.
-export const POISON_DPS = 2;     // 2/s for POISON_TIME s = 8 damage
+// Poison delivery (vanilla ROUNDS shape, REQ-028): a poison round's damage IS the DoT — the
+// impact number disappears and the pool drips out over POISON_TIME. The old fixed POISON_DPS
+// tick is gone: the drain rate now derives from the pool itself (see poisonTick).
 export const POISON_TIME = 4;
+
+/**
+ * One tick of poison drain (REQ-028, pure + unit-gated). `pool` is the undelivered DoT damage,
+ * `deadline` when the drip window closes. The rate is pool/time-remaining, so the pool drains
+ * LINEARLY and lands on zero exactly at the deadline: every point is delivered before expiry (no
+ * waste, no zombie pool), and a fresh poison hit mid-window re-phases the drain (the sim adds to
+ * the pool and pushes the deadline out). A dt that overshoots the deadline is clamped to the
+ * pool; an expired deadline dumps whatever is left — defensive, the sim keeps pool and deadline
+ * in lockstep, so that branch only fires on state corruption.
+ */
+export function poisonTick(pool, deadline, now, dt) {
+  if (!(pool > 0)) return { hp: 0, pool: 0 };
+  const u = deadline - now;
+  if (u <= 1e-6) return { hp: pool, pool: 0 };
+  const hp = Math.min(pool, (pool / u) * dt);
+  return { hp, pool: pool - hp };
+}
 
 // Explosive splash. (The old post-bounce homing constants — HOMING_TIME/HOMING_TURN — are gone
 // with REQ-013's rework: homing rounds no longer steer continuously, they re-solve a trajectory at

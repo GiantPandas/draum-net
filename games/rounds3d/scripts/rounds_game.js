@@ -7,7 +7,7 @@ import { canvasToView, ndcToCanvas } from '../vendor/features/coords/index.js'; 
 import {
   SPEED, GRAV, BULLET_GRAV, JUMP_V, PLAYER_R, PLAYER_H, GUN_Y, AIM_PLANE_Y, KILL_Y, HP, WEAPON,
   ROUND_TIME, WINS_NEEDED, OFFERS_DEFAULT, INTRO_TIME, END_TIME, DRAFT_TIME, MATCH_RESET, SUDDEN_DPS, SOLO_WAIT,
-  POISON_DPS, POISON_TIME, EXPLODE_R, BLOCK,
+  POISON_TIME, poisonTick, EXPLODE_R, BLOCK,
   SNAP_HZ, INPUT_HZ, MAX_BULLETS, CAM_DIST, CAM_HEIGHT, CAM_SPEED, SPAWNS, slotColor, onIsland, resolveSolids, pillarNormal, setActiveLevel, padAimDistance,
   snapGround, padAt, PAD_V, PAD_CD, DECKS, PILLARS, moveBasis,
 } from './level.js';
@@ -729,7 +729,8 @@ export class RoundsGame extends Node3D {
       cos: { ...DEFAULT_COSMETICS }, // cosmetics: render-only state, authority-sanitised
       ch: DEFAULT_CHAR, // character pick: render-only state, authority-sanitised (same discipline as cos)
       alive: true, spect: false, x: 0, y: 0, z: 0, yaw: Math.PI, aim: [0, -1],
-      vy: 0, kb: [0, 0], fireCd: 0, poisonUntil: -1, prevJump: false, floorY: 0, padCd: 0,
+      vy: 0, kb: [0, 0], fireCd: 0, poisonUntil: -1, poisonPool: 0, poisonBy: -1, // poison: DoT pool + last hitter (REQ-028, authority-only)
+      prevJump: false, floorY: 0, padCd: 0,
       // block bubble state (authority-owned; clients mirror charges/bl via snapshots) — the bank
       // starts full and refills at the reload cadence; blockNext is when the next charge lands (-1 idle)
       blockCharges: stats.p.blockBank, blockUntil: -1, blockNext: -1, prevBlock: false,
@@ -1286,9 +1287,12 @@ export class RoundsGame extends Node3D {
       // Beetle: slow regeneration while hurt (never above the pool)
       if ((pstats.regen ?? 0) > 0 && m.hp < m.mhp) m.hp = Math.min(m.mhp, m.hp + pstats.regen * dt);
 
-      // poison chip damage, and sudden-death chip once the round timer ran out
-      if (m.poisonUntil > this.simT) {
-        m.hp -= POISON_DPS * dt;
+      // poison drain (REQ-028): the pool a poison round filled drips out at pool/time-remaining —
+      // vanilla delivery, no instant impact number — and sudden-death chip once the timer ran out
+      if ((m.poisonPool ?? 0) > 0) {
+        const r = poisonTick(m.poisonPool, m.poisonUntil, this.simT, dt);
+        m.poisonPool -= r.hp;
+        m.hp -= r.hp;
         m._dripT = (m._dripT ?? 0) - dt;
         if (m._dripT <= 0) { // throttled green droplets: "someone is poisoned" reads without spam
           m._dripT = 0.3;
@@ -1299,7 +1303,8 @@ export class RoundsGame extends Node3D {
         m.hp -= SUDDEN_DPS * dt;
       }
       if (m.hp <= 0) {
-        this._kill(id, this.sudden ? 'sudden death' : 'poison', null);
+        // poison kills name their source (the pool's last hitter); sudden death stays cause-only
+        this._kill(id, this.sudden ? 'sudden death' : 'poison', this.sudden ? null : m.poisonBy);
         continue;
       }
 
@@ -1620,7 +1625,7 @@ export class RoundsGame extends Node3D {
     m.mhp = m.stats.p.maxhp;
     m.x = sx; m.z = sz; m.y = 0;
     m.vy = 0; m.kb = [0, 0];
-    m.poisonUntil = -1;
+    m.poisonUntil = -1; m.poisonPool = 0; m.poisonBy = -1;
     m.fireCd = 0;
     m.prevJump = false;
     m.floorY = 0; // respawn lands on the ground plane; the pad cooldown resets too (no instant relaunch)
@@ -1683,12 +1688,20 @@ export class RoundsGame extends Node3D {
       dmg *= owner.stats.p.critMul ?? 1;
       crit = true;
     }
-    f.hp -= dmg;
+    if (b.poi) {
+      // Vanilla delivery (REQ-028): the round's damage IS the poison pool — no instant impact.
+      // It drips out over POISON_TIME (poisonTick); a fresh hit re-phases the drain and hands the
+      // kill feed its attribution (the pool's last poisoner).
+      f.poisonPool = (f.poisonPool ?? 0) + dmg;
+      f.poisonUntil = Math.max(f.poisonUntil, this.simT + POISON_TIME);
+      f.poisonBy = b.o;
+    } else {
+      f.hp -= dmg;
+    }
     const L = Math.hypot(b.vx, b.vz) || 1;
     const kres = f.stats.p.knockResist ?? 1; // Immovable Object: knockback taken shrinks toward zero
     f.kb[0] += (b.vx / L) * b.kn * kres;
     f.kb[1] += (b.vz / L) * b.kn * kres;
-    if (b.poi) f.poisonUntil = this.simT + POISON_TIME;
     if (owner && owner.stats.p.lifetap > 0) {
       owner.hp = Math.min(owner.mhp, owner.hp + owner.stats.p.lifetap);
     }
@@ -1697,7 +1710,7 @@ export class RoundsGame extends Node3D {
     const kb = (b.ex ? 1 : 0) | (b.hom ? 2 : 0) | (b.poi ? 4 : 0);
     this.vfx?.hitPop(b.x, b.y, b.z, kindColor(kb), dmg / WEAPON.dmg);
     this.diag.hitFx = (this.diag.hitFx ?? 0) + 1; // QA hook: harnesses prove hit juice fires
-    this.vfx?.number(f.x, f.y + PLAYER_H + 0.35, f.z, `-${Math.round(dmg)}`, crit ? '#ffe066' : (b.ex ? '#ff9a3c' : '#ffffff'));
+    if (!b.poi) this.vfx?.number(f.x, f.y + PLAYER_H + 0.35, f.z, `-${Math.round(dmg)}`, crit ? '#ffe066' : (b.ex ? '#ff9a3c' : '#ffffff')); // poison hits show no impact number — the drip ticks say it (REQ-028)
     const hitActor = this._actorFor(fid);
     hitActor.flash();
     hitActor.avatar?.playHit?.(); // the knockback sells the reaction — even mid-jog
@@ -1933,7 +1946,7 @@ export class RoundsGame extends Node3D {
       m.kb = [0, 0];
       m.vy = 0;
       m.y = 0;
-      m.poisonUntil = -1;
+      m.poisonUntil = -1; m.poisonPool = 0; m.poisonBy = -1;
       m.fireCd = 0;
       m.prevJump = false;
       m.blockCharges = m.stats.p.blockBank ?? BLOCK.bank;
@@ -2897,7 +2910,7 @@ export class RoundsGame extends Node3D {
       const m = this.pstate.get(0);
       if (!m) return;
       m.hp = m.mhp = m.stats.p.maxhp;
-      m.poisonUntil = -1;
+      m.poisonUntil = -1; m.poisonPool = 0; m.poisonBy = -1;
       this._renderSandbox();
     });
     $('sClear')?.addEventListener('click', () => {

@@ -20,7 +20,7 @@ export const CARD_POOL = [
   // Re-targeting needs a bounce first — grant one so the card works standalone (ricochet stacks on top).
   { id: 'targetbounce', name: 'Target Bounce', desc: '+1 bounce off pillars; each bounce re-aims at the nearest enemy', w: { homing: true, bounces: 1 } },
   { id: 'explosive', name: 'Explosive Bullets', desc: 'Bullets explode on impact — slower fire rate', w: { explosive: true, interval: 1.5 } },
-  { id: 'poison', name: 'Poison', desc: 'Bullets poison their target (damage over time) — +60% damage', w: { poison: true, dmg: 1.6 } },
+  { id: 'poison', name: 'Poison', desc: 'Bullets deal their damage over time instead of on impact — +60% damage', w: { poison: true, dmg: 1.6 } },
   { id: 'barrage', name: 'Barrage', desc: '+2 bullets per shot in a wide spread, -45% damage each', w: { count: 2, spread: 0.16, dmg: 0.55 } },
   { id: 'heavyrounds', name: 'Heavy Rounds', desc: '+50% damage, slower fire rate', w: { dmg: 1.5, interval: 1.35 } },
   { id: 'unstoppable', name: 'Unstoppable Force', desc: '+80% knockback dealt', w: { knock: 1.8 } },

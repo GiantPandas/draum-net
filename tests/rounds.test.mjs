@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { computeStats, CARD_POOL } from '../games/rounds3d/scripts/cards.js';
-import { angleDelta, WEAPON, HP, PLAYER_R, GUN_Y, padAimDistance, PAD_AIM_MIN, PAD_AIM_MAX, moveBasis } from '../games/rounds3d/scripts/level.js';
+import { angleDelta, WEAPON, HP, PLAYER_R, GUN_Y, padAimDistance, PAD_AIM_MIN, PAD_AIM_MAX, moveBasis, poisonTick, POISON_TIME } from '../games/rounds3d/scripts/level.js';
 import { straightAim, spreadAim, otsShotVelocity, OTS_AIM_MIN_FWD } from '../games/rounds3d/scripts/ballistics.js';
 import { LEVELS } from '../games/rounds3d/scripts/levels.js';
 
@@ -647,4 +647,46 @@ test('REQ-014: iso (camAz verbatim) and OTS (otsYaw + PI) look along opposite ho
   const otsW = moveBasis(0, 1, yaw + Math.PI); // OTS passes otsYaw + PI
   assert.ok(Math.abs(isoW[0] + Math.sin(yaw)) < 1e-9 && Math.abs(isoW[1] + Math.cos(yaw)) < 1e-9, 'iso W = -[sin,cos]');
   assert.ok(Math.abs(otsW[0] - Math.sin(yaw)) < 1e-9 && Math.abs(otsW[1] - Math.cos(yaw)) < 1e-9, 'OTS W = +[sin,cos]');
+});
+
+// ---- REQ-028: poison delivers the round's damage as a drip (vanilla Landfall shape) ----
+// The pool must drain linearly and land on zero exactly at the deadline: no waste (every point
+// reaches hp before expiry), no zombie pool, and a fresh hit re-phases the drain without dropping
+// damage. The old fixed-rate POISON_DPS tick could strand pool or over-deliver; these pin the new
+// contract the sim's tick loop relies on.
+
+test('REQ-028: poison pool drains fully by the deadline — zero waste, zero zombie pool', () => {
+  const deadline = 100 + POISON_TIME;
+  let pool = 80, hp = 0, now = 100;
+  const dt = 1 / 60;
+  while (now < deadline) {
+    const r = poisonTick(pool, deadline, now, dt);
+    hp += r.hp; pool -= r.hp; now += dt;
+  }
+  assert.ok(Math.abs(hp - 80) < 1e-6, `delivered ${hp} vs 80 — poison must deliver its whole pool`);
+  assert.ok(pool < 1e-6, `zombie pool ${pool} left after the deadline`);
+});
+
+test('REQ-028: a fresh hit mid-window re-phases the drain — total delivered stays the sum', () => {
+  let pool = 0, hp = 0, now = 100, deadline = -1;
+  const hit = (t) => { pool += 80; deadline = Math.max(deadline, t + POISON_TIME); };
+  const dt = 1 / 60;
+  hit(100); // first round lands
+  while (now < 101) { const r = poisonTick(pool, deadline, now, dt); hp += r.hp; pool -= r.hp; now += dt; }
+  hit(now); // second round lands 1s in — its 80 joins the pool, the window extends
+  while (now < deadline) { const r = poisonTick(pool, deadline, now, dt); hp += r.hp; pool -= r.hp; now += dt; }
+  assert.ok(Math.abs(hp - 160) < 1e-6, `delivered ${hp} vs 160 — re-phasing must not drop damage`);
+  assert.ok(pool < 1e-6, `zombie pool ${pool} left after the extended deadline`);
+});
+
+test('REQ-028: a dt that overshoots the deadline clamps to the pool — hp never over-delivers', () => {
+  const r = poisonTick(80, 104, 103.99, 1); // 1s step across a 0.01s window
+  assert.ok(Math.abs(r.hp - 80) < 1e-9 && r.pool === 0, `overshoot delivered ${r.hp}, pool ${r.pool}`);
+});
+
+test('REQ-028: an expired deadline dumps the remainder — never a zombie pool', () => {
+  const r = poisonTick(30, 100, 101, 1 / 60); // defensive: state corruption past the deadline
+  assert.ok(Math.abs(r.hp - 30) < 1e-9 && r.pool === 0, `expired dump delivered ${r.hp}, pool ${r.pool}`);
+  const z = poisonTick(0, 100, 99, 1 / 60); // empty pool ticks nothing
+  assert.equal(z.hp, 0);
 });
