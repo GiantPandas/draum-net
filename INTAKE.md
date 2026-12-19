@@ -63,11 +63,16 @@ red gate; `declined` entries are answers, not silences — the filing session re
   helper covering view↔canvas AND world→screen through the live camera retires the math in UI and
   gate code alike.
 - STATUS: plugin landed `3693042` (`packages/features/coords` — `canvasToView`/`viewToCanvas`/
-  `ndcToCanvas`, unit-tested ×4, README row shipped); **consumer adoption still open**: rounds3d's
-  pointermove reticle and the e2e `__screenOf` hook still hand-roll the math, so the ticket's
-  "retires the math in UI and gate code alike" goal needs the migration — that is games/* work,
-  left to the game session (no lane change). Board status was stale until this maintenance pass;
-  the README catalog had it right all along.
+  `ndcToCanvas`, unit-tested ×4, README row shipped); **consumer adoption landed `cafe9f5`**
+  (RaverRounds3D game session, 2026-12-18): rounds3d's pointermove reticle now calls `canvasToView`
+  and the e2e `__screenOf` hook calls `ndcToCanvas` — the hand-rolled `VIEW_W/VIEW_H` letterbox math
+  is retired, so the ticket's "retires the math in UI and gate code alike" goal is met. Gates: unit
+  147/147, `mp check` clean, coords e2e checks green (reticle-under-cursor in a letterboxed window,
+  pitched-shot-from-a-deck). Two honest notes: (1) the adoption rode into `cafe9f5` — the OTS
+  launch-offset commit — because it sat uncommitted in the same file; that commit's message names
+  only the OTS change. (2) The e2e client-prediction check is FLAKY (errMax swings ~2.4↔16 against a
+  <3 threshold; red on a clean tree with the machine idle), a pre-existing REQ-010-lane issue
+  unrelated to coords — it does not reflect on this adoption.
 
 ### BUG-002 | Stale engine/dist after a pull boots a dead page — no doc, no gate catches it
 - date: 2026-12-16
@@ -655,12 +660,55 @@ red gate; `declined` entries are answers, not silences — the filing session re
   and linear look-rate scaling (0.5x/1x/2x -> ratios 0.5/2.0). Gates: unit 138/138, e2e 55/55, check
   clean. v1 is lobby-only (menu slider); an in-game HUD entry for mid-match tuning is the natural follow-up.
 
+### BUG-010 | Closed tabs linger in the room — no liveness timeout; a rejoin stacks a duplicate member
+- date: 2026-12-18
+- from: RaverRounds3D game session
+- type: bug
+- detail: The authority's only member-removal path is the WebRTC DataConnection `close` event
+  (`packages/net/src/room.js`, `_accept` → `conn.on('close')` → delete member → `onPeerLeave`).
+  Tab-close does NOT reliably fire that event — a closed/slept/crashed tab often sends no clean
+  goodbye — so `close` can lag indefinitely and the closed player lingers in the roster. Author-
+  visible symptom: "when a player closes the window to leave the game they're still in the game."
+  The safety nets do not close the gap: the stale-input watchdog (rounds_game.js, >500 ms) only
+  WARNS (`[rr-desync]`, never removes), and `freshInput` expiry (250 ms) freezes the avatar without
+  removing the member. Compounding: reconnect tokens are per-tab sessionStorage, so a rejoin in a
+  new tab is always a NEW member — the duplicate roster entry (ghost + fresh) stacks until the old
+  one is finally reaped. The fix shape is already documented in the draum-net-master skill
+  (references/multiplayer-design.md §Leave detection): an authority-side liveness timeout reusing
+  the EXISTING 1 Hz ping heartbeat — track last-heard-from per member, and after ~5 s of silence
+  (≈5 missed pings, generous for lag hitches) treat them as disconnected and remove through the same
+  path conn-close uses. Verify against a real tab close; the threshold must survive host frame hitches
+  without false kicks. Netcode lane (`packages/net`) — the draum-net session's territory per board rules.
+- repro: Host a room (Create room). Have a client join (type the code → Join). The client closes their
+  window (or kills the tab). On the host the client is NOT removed from the roster — their avatar may
+  freeze (input expiry) but they stay a member indefinitely (WebRTC `close` never fires for a closed
+  tab). Have that client rejoin in a NEW tab: a SECOND member is created while the old one lingers →
+  duplicate roster entry. No failing gate exists today (the e2e never closes a tab mid-room); a repro
+  test would drop a client connection and assert `onPeerLeave` fires / the roster shrinks within the
+  liveness window.
+- STATUS: open
+
 ---
 
 ## Session log (progress handoff)
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-18 — **BUG-010 filed: the closed-tab liveness gap (RaverRounds3D game session).** Author
+  playtest report — "when a player closes the window to leave the game they're still in the game,"
+  plus accidental multiple joins. Root-caused in `packages/net/src/room.js`: the only member-removal
+  path is the WebRTC conn `close` event, which a closed tab does not reliably fire, so the player
+  lingers; the stale-input watchdog only warns and input-expiry only freezes, and a rejoin in a new
+  tab stacks a duplicate member (reconnect tokens are per-tab). Filed BUG-010 (netcode lane) with the
+  skill's §Leave-detection fix shape — an authority-side liveness timeout on the existing 1 Hz ping
+  (~5 s silence → remove via the conn-close path). Also recorded: the "room code never cycles" report
+  is NOT a generator bug — Create-room rolls a fresh random code every host and nothing persists it;
+  per the skill it is a link/rejoin question (a circulating `?room=`/`?host=` link, or joiners
+  reclaiming seats), to be settled game-side by logging the code AND its source at room start, not by
+  auditing the generator. Board hygiene in the same pass: REQ-001's consumer adoption is reconciled to
+  landed — it shipped in `cafe9f5` (it sat uncommitted in the same file as the OTS launch-offset fix,
+  so that commit carried both; verified unit 147/147 + coords e2e green).
 
 - 2026-12-18 — **REQ-010 landed `489cdfa` — client-side prediction, the board's biggest item
   (Hermes draum-net session).** The author's ask ("YOUR body renders instantly, corrected by the
