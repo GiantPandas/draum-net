@@ -128,3 +128,32 @@ export function resolveBaseState({
   if (mouth > talking) return 'idle_talking_loop_fit';
   return 'pistol_idle_loop_fit'; // armed idle — this arena always holds a weapon
 }
+
+/** Should a held BASE one-shot hand back to the resolver instead of holding?
+ *
+ *  The landing crouch (`jump_land_fit`, 1.27s) is full-body — it needs the legs, so it can't
+ *  ride the overlay channel. But holding the base for the clip's FULL duration is the exact
+ *  leg-freeze the REQ-011 overlay refactor removed for shoot/reload/hit: the player lands and
+ *  keeps running while the crouch pose slides across the ground for over a second (playtest:
+ *  "I slide around on the ground 'landing' until I can count to three before I run").
+ *
+ *  Contract: the landing crouch is an IMPACT BEAT, not a freeze. While the avatar is MOVING,
+ *  hand back to the resolver after `impactWin` seconds — the legs resume the jog within a few
+ *  frames of touchdown. A landing that comes to a STOP still plays the full crouch (that's a
+ *  landing flourish, not a slide). Evaluated every frame, so starting to move mid-crouch also
+ *  releases the hold. Only the landing one-shot hands back early; any other base one-shot (and
+ *  a stationary landing) holds exactly as before.
+ *
+ *  Pure decision (no mixer/three) so the unit lane can gate it browser-free.
+ *
+ *  @param {string}  state      the base state currently held (a one-shot clip name)
+ *  @param {boolean} walking    whether the avatar is moving (locomotion speed over threshold)
+ *  @param {number}  tSinceLand seconds since the one-shot started (>= 0)
+ *  @param {number}  impactWin  impact-beat window (s) before a MOVING landing hands back
+ *  @returns {boolean} true → the resolver takes over; false → keep holding the one-shot
+ */
+export function landHandoff(state, walking, tSinceLand, impactWin) {
+  if (state !== 'jump_land_fit') return false; // only the landing one-shot hands back early
+  if (!walking) return false; // a stop-landing plays its crouch out
+  return tSinceLand >= impactWin; // moving: hand back once the impact beat has played
+}

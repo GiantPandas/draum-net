@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import {
   isLowerBodyTrack, upperBodyTrackList, overlayWeight, blendWeight,
-  OVERLAY_BLEND, OVERLAY_PEAK_WEIGHT, OVERLAY_FADE, OverlayChannel, resolveBaseState,
+  OVERLAY_BLEND, OVERLAY_PEAK_WEIGHT, OVERLAY_FADE, OverlayChannel, resolveBaseState, landHandoff,
 } from '../packages/features/anim-layers/index.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -213,4 +213,44 @@ test('the no-leg-freeze property: an active overlay cannot change the resolved b
   }
   // and the tripwire mirror the runtime keeps: an overlay clip name never becomes the base
   assert.equal(OVERLAY_CLIPS.includes(resolveBaseState({ ...FLAGS, walking: true })), false);
+});
+
+// ---------------------------------------------------------------- 5. the landing impact beat (playtest #7)
+
+test('landHandoff: a MOVING landing hands back after the impact beat — the legs never slide', () => {
+  // The bug: the landing crouch (jump_land_fit) was held as a BASE one-shot for its FULL duration,
+  // so a player who landed and kept running slid across the ground in the crouch pose for over a
+  // second ("I can almost count to three before I run"). The handoff releases the hold once the
+  // impact beat has played, so the resolver (jog) takes the legs back within a few frames.
+  const IMPACT = 0.26;
+  // during the impact beat the crouch holds — the landing still reads as a landing
+  assert.equal(landHandoff('jump_land_fit', true, 0.0, IMPACT), false, 'impact-beat start holds');
+  assert.equal(landHandoff('jump_land_fit', true, 0.15, IMPACT), false, 'mid impact-beat holds');
+  // once the beat has played AND the player is moving, hand back so the jog resumes
+  assert.equal(landHandoff('jump_land_fit', true, IMPACT, IMPACT), true, 'hands back at the beat');
+  assert.equal(landHandoff('jump_land_fit', true, 0.5, IMPACT), true, 'hands back well past the beat');
+  // a landing that comes to a STOP plays the full crouch — a flourish, not a slide
+  assert.equal(landHandoff('jump_land_fit', false, 0.5, IMPACT), false, 'a stopped landing holds its crouch');
+  assert.equal(landHandoff('jump_land_fit', false, 99, IMPACT), false, 'stopped landing never hands back early');
+  // only the landing one-shot hands back early — every other base one-shot/loop holds as before
+  assert.equal(landHandoff('jump_start_fit', true, 99, IMPACT), false, 'jump_start holds');
+  assert.equal(landHandoff('pistol_idle_loop_fit', true, 99, IMPACT), false, 'a loop is not a held one-shot');
+});
+
+test('landHandoff: the moving-landing hold is bounded to the impact beat, not the full clip', () => {
+  // pin the playtest complaint numerically against the REAL library: a player moving on touchdown
+  // is back in the jog within the impact beat, not the crouch's full ~1.27s hold (+ 0.12s air lag)
+  const IMPACT = 0.26;
+  const land = clip('jump_land_fit');
+  assert.ok(land, 'jump_land_fit must exist in the library');
+  assert.ok(land.d > 1.0, `sanity: the landing crouch is a long clip (d=${land.d}s)`);
+  // sweep: the handoff fires exactly once, at the impact beat
+  let handoffT = null;
+  for (let t = 0; t <= land.d; t += 0.01) {
+    if (landHandoff('jump_land_fit', true, t, IMPACT)) { handoffT = t; break; }
+  }
+  assert.ok(handoffT !== null, 'a moving landing always hands back');
+  assert.ok(Math.abs(handoffT - IMPACT) < 0.011, `hands back at the impact beat (t=${handoffT})`);
+  assert.ok(handoffT < land.d * 0.35,
+    `the slide is bounded to the ${IMPACT}s beat, not the crouch's full ${land.d}s`);
 });

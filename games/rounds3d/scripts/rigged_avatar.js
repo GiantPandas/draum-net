@@ -38,13 +38,17 @@ import { loadSafe } from 'skap/runtime';
 import { charById } from './characters.js';
 import { PLAYER_H } from './level.js';
 import { isRootPositionTrack, flattenToFirstKey, jogTimeScale } from './clip_normalize.js';
-import { OverlayChannel, resolveBaseState, upperBodyTrackList, OVERLAY_FADE } from '../vendor/features/anim-layers/index.js';
+import { OverlayChannel, resolveBaseState, landHandoff, upperBodyTrackList, OVERLAY_FADE } from '../vendor/features/anim-layers/index.js';
 
 const POISON_GREEN = new THREE.Color('#2ee06a');
 const FADE = 0.18; // base-state crossfades: stance swaps read as transitions, not cuts
 const AIR_IN = 0.15; // airborne entry delta (noodle's knobs, now ground-relative)
 const AIR_OUT = 0.04; // airborne exit delta
 const AIR_HOLD = 0.12; // minimum airtime before the exit commits (interp y never strobes)
+// The landing crouch is an impact beat, not a freeze: a MOVING landing hands the base back to
+// the resolver after this window so the legs resume the jog instead of sliding in the crouch
+// (playtest #7). A landing that stops still plays the full crouch — see landHandoff().
+const LAND_IMPACT = 0.26;
 // REQ-011 overlay channel: the one-shots that ride the base instead of replacing it. Filtered to
 // above-waist tracks at build (anim_layers.js); fade windows live there too (OVERLAY_FADE).
 const OVERLAY_CLIPS = ['pistol_shoot_fit', 'pistol_reload_fit', 'hit_chest_fit'];
@@ -116,7 +120,8 @@ export class RiggedAvatar {
     this.mouthTarget = 0;
     this._t = 0;
     this._state = ''; // the BASE channel's state — overlays never write it (REQ-011)
-    this._baseHoldUntil = 0; // base one-shot (landing) expiry, clip-clock seconds
+    this._baseHoldUntil = 0; // base one-shot (landing) expiry, in clip clock seconds
+    this._landT0 = 0; // when the landing one-shot fired — impact-beat reference for landHandoff
     this._channel = new OverlayChannel(); // overlay one-shots: pure lifecycle (anim_layers.js)
     this._overlayAction = null; // the THREE action the envelope currently drives
     this._fading = []; // cancelled overlays finishing their crossfade-out before stop()
@@ -474,15 +479,23 @@ export class RiggedAvatar {
     }
 
     // the land one-shot on air exit — a BASE one-shot (full-body: a landing needs the legs)
-    if (this._wasAir && !this._air && !this._dead) this._baseOneShot('jump_land_fit', { fade: 0.1 });
+    if (this._wasAir && !this._air && !this._dead) {
+      this._landT0 = this._t; // impact-beat reference so a moving landing hands back fast
+      this._baseOneShot('jump_land_fit', { fade: 0.1 });
+    }
     this._wasAir = this._air;
 
     // desired base state: death holds; a base one-shot holds until it expires; otherwise the
     // resolver. Overlays are NOT an input here — that separation is the no-leg-freeze property.
     let desired;
     if (this._dead) desired = this._state || 'death01_fit';
-    else if (this._baseHoldUntil > 0 && this._t < this._baseHoldUntil) desired = this._state;
-    else desired = this._resolveBase();
+    else if (this._baseHoldUntil > 0 && this._t < this._baseHoldUntil) {
+      // a held one-shot holds — UNLESS it's the landing crouch and the player is moving, in
+      // which case the resolver takes over after the impact beat so the legs never slide (REQ-011)
+      desired = landHandoff(this._state, this._walking, this._t - this._landT0, LAND_IMPACT)
+        ? this._resolveBase()
+        : this._state;
+    } else desired = this._resolveBase();
     if (desired && desired !== this._state) this._setState(desired);
     // gate tripwire (REQ-011): a one-shot clip name as the base state IS the leg freeze —
     // it must never happen again; the harness asserts this counter stays 0
