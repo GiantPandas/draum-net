@@ -38,7 +38,7 @@ import { clone as skinClone } from 'three/addons/utils/SkeletonUtils.js';
 import { loadSafe } from 'skap/runtime';
 import { charById } from './characters.js';
 import { PLAYER_H } from './level.js';
-import { isRootPositionTrack, flattenToFirstKey, jogTimeScale } from './clip_normalize.js';
+import { isRootPositionTrack, flattenToFirstKey, jogTimeScale, isPositionTrack, scaleValues, rescaleFactor, SC_LIB_HEIGHT, AF_LIB_HEIGHT } from './clip_normalize.js';
 import { OverlayChannel, resolveBaseState, landHandoff, upperBodyTrackList, OVERLAY_FADE } from '../vendor/features/anim-layers/index.js';
 
 const POISON_GREEN = new THREE.Color('#2ee06a');
@@ -95,15 +95,19 @@ function clipLib() {
     import('../assets/import/austrim0.clips.js').catch(() => null), // optional: SpaceChad-only if absent
   ]).then(([sc, af]) => {
     const lib = playInPlace(sc.clips); // BUG-005: flatten SpaceChad's baked root motion
+    // BUG-014: tag each entry with its source rig's rest height so build() can rescale
+    // cross-family clips into the playing rig's bone space. SpaceChad's library was fit to
+    // the ~1.8m rig; the ActionForge bring-along to Austrim0's ~0.95m rig.
+    for (const e of Object.values(lib)) e.srcH = SC_LIB_HEIGHT;
     const afc = af?.clips;
     if (afc) {
       for (const [state, clipName, loop] of AF_ALIAS) {
         const e = afc[clipName];
-        if (e) lib[state] = { duration: e.duration, loop, clip: e.clip };
+        if (e) lib[state] = { duration: e.duration, loop, clip: e.clip, srcH: AF_LIB_HEIGHT };
       }
       // register the jump arc under a stable state name the resolver can target
       const j = afc[AF_JUMP_CLIP];
-      if (j) lib[AF_JUMP_CLIP] = { duration: j.duration, loop: false, clip: j.clip };
+      if (j) lib[AF_JUMP_CLIP] = { duration: j.duration, loop: false, clip: j.clip, srcH: AF_LIB_HEIGHT };
     }
     return lib;
   });
@@ -127,6 +131,38 @@ function playInPlace(lib) {
     );
   }
   return lib;
+}
+
+/** BUG-014: rescale one clip's POSITION tracks into `f`-scaled bone space. Quaternion/scale
+ *  tracks are unit-free and pass through by reference; only .position tracks get new scaled
+ *  arrays, so the allocation is bounded to translation data. Mirrors playInPlace's rebuild. */
+function scalePositionTracks(clip, f) {
+  return new THREE.AnimationClip(clip.name, clip.duration, clip.tracks.map((t) => {
+    if (!isPositionTrack(t.name)) return t;
+    const scaled = new t.values.constructor(scaleValues(t.values, f));
+    const nt = new THREE.VectorKeyframeTrack(t.name, t.times, scaled);
+    nt.setInterpolation(t.getInterpolation());
+    return nt;
+  }));
+}
+
+/** BUG-014: per-avatar view of the shared clip bank. The roster spans two rig-scale families
+ *  (five ~1.8m rigs + Austrim0's ~0.95m one) and clip position tracks are authored in their
+ *  SOURCE rig's units, so a cross-family clip must be rescaled by (own rig height / source rig
+ *  height) or the gun socket lands above the head (SC clip on Austrim0) / at the waist (AF clip
+ *  on the 1.8m rigs). Same-family and position-track-free entries pass through by reference —
+ *  the shared bank is never mutated. Pure math lives in clip_normalize.js (unit-gated). */
+function rescaleLibFor(shared, rigH) {
+  const out = {};
+  for (const [name, e] of Object.entries(shared)) {
+    const srcH = e.srcH ?? rigH;
+    const f = rescaleFactor(rigH, srcH);
+    const hasPos = e.clip.tracks.some((t) => isPositionTrack(t.name));
+    out[name] = (Math.abs(f - 1) < 1e-3 || !hasPos)
+      ? e
+      : { duration: e.duration, loop: e.loop, srcH, clip: scalePositionTracks(e.clip, f) };
+  }
+  return out;
 }
 
 export class RiggedAvatar {
@@ -191,6 +227,12 @@ export class RiggedAvatar {
     this.body = body;
     this.inner = inner;
     this.facing = facing;
+
+    // BUG-014: this rig's bone-space scale may differ from a clip's source rig (two families
+    // in the roster). Rescale this avatar's view of the shared bank so cross-family clips park
+    // the gun socket in THIS rig's hand space instead of above the head / at the waist. Runs
+    // before the mixer + overlay actions are built from this._lib below.
+    this._lib = rescaleLibFor(this._lib, this.rawHeight);
 
     // slot-colour ID ring at the feet: the imported materials carry no tintable names (the
     // cosmetics recipes key on the noodle's), so two players on the same character stay

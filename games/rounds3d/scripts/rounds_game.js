@@ -12,7 +12,7 @@ import {
   snapGround, padAt, PAD_V, PAD_CD, DECKS, PILLARS, moveBasis,
 } from './level.js';
 import { solveLaunch, samplePath, focusConvergedAim } from './ballistics.js'; // REQ-013 mortar solve + REQ-014 OTS focus convergence (pure module)
-import { stepMovement, reconcileAction, predErrBucket, PRED_RECON_T } from './movement.js'; // REQ-010: the shared movement step + reconciliation (pure module)
+import { stepMovement, reconcileAction, predErrBucket, hintOrigin, PRED_RECON_T } from './movement.js'; // REQ-010: the shared movement step + reconciliation (pure module); hintOrigin = BUG-015
 import { TrajHint, DOTS as HINT_DOTS } from './traj_hint.js'; // REQ-013: the dotted trajectory hint
 import { LEVELS, levelById } from './levels.js';
 import { CARD_POOL, computeStats } from './cards.js';
@@ -205,11 +205,16 @@ export class RoundsGame extends Node3D {
       // REQ-016: look-sensitivity multiplier (mouse + stick) applied live in OTS. Local setting —
       // never broadcast; each tab owns its own. Slider in the menu writes it, ?sens= overrides.
       sens: cfgFloat(params.get('sens') ?? savedCfg?.sens, 1, 0.4, 2.5),
+      // 2026-12-19: invert the vertical look axis (mouse AND right stick share it). Default off;
+      // `=== true` keeps it off for saved cfgs predating the key. Local-only, never broadcast —
+      // look input is the player's own; the authority never sees pitch sign.
+      invertY: params.get('invertY') != null ? params.get('invertY') !== '0' : (savedCfg?.invertY === true),
     };
     this.diag.wn = this.cfg.wins;
     this.diag.of = this.cfg.offers;
     this.diag.dft = this.cfg.draftT;
     this.diag.sens = this.cfg.sens;
+    this.diag.invertY = this.cfg.invertY;
     this.sandbox = false; // test range: solo authority, dummy targets, instant cards, no round flow
     this.shooterOn = false; // shooter dummy OFF by default (author call 2026-12-16) — the panel opts in
     window.__testDraft = null; // set in _sandboxStart: render real card faces without a live draft
@@ -258,7 +263,9 @@ export class RoundsGame extends Node3D {
       // REQ-016: cfg.sens scales both axes live (author: default felt spicy; menu slider adjusts it)
       const sens = OTS_SENS * (this.cfg?.sens ?? 1);
       this.otsYaw -= e.movementX * sens; // author playtest: mouse right must turn right (was reversed L-R)
-      this.otsPitch = Math.max(OTS_PITCH_MIN, Math.min(OTS_PITCH_MAX, this.otsPitch - e.movementY * sens));
+      // 2026-12-19: cfg.invertY flips the vertical axis (mouse + stick share the sign).
+      const pySign = this.cfg?.invertY ? -1 : 1;
+      this.otsPitch = Math.max(OTS_PITCH_MIN, Math.min(OTS_PITCH_MAX, this.otsPitch - pySign * e.movementY * sens));
     });
     this.canvas?.addEventListener('click', () => {
       // re-engage after ESC (the click that re-engages also fires one round — harmless)
@@ -389,6 +396,13 @@ export class RoundsGame extends Node3D {
       return;
     }
     const w = m.stats?.w ?? computeStats(m.cards ?? []).w;
+    // BUG-015: the arc must originate from where the character RENDERS. Client tabs draw the
+    // local player from prediction (leads the authoritative mirror by ~1 RTT); seeding the hint
+    // from the mirror (m.x/y/z) made the arch + bullet origin visibly trail the character on
+    // client tabs (P2 playtest). hintOrigin picks pred when prediction drives this member, else
+    // the mirror row (authority / fallback). State checks above stay on `m` (not position).
+    const src = hintOrigin(this.pred, m, this.youId === id);
+    const ox = src.x, oy = src.y + GUN_Y, oz = src.z;
     let hvx, hvy, hvz, tEnd;
     if (otsDirect) {
       // Preview the REAL launch — the horizontal yaw rides the SAME resolved aim the shot sends
@@ -407,11 +421,11 @@ export class RoundsGame extends Node3D {
       hvz = Math.cos(yaw) * cp * w.speed;
       tEnd = Math.max(0.15, Math.min(1.2, 14 / w.speed)); // ~14u of flight, clamped for slow/fast weapons
     } else {
-      const sol = solveLaunch(m.x, m.y + GUN_Y, m.z, ap[0], ap[1], ap[2], w.speed, BULLET_GRAV);
+      const sol = solveLaunch(ox, oy, oz, ap[0], ap[1], ap[2], w.speed, BULLET_GRAV);
       if (!sol) { hint.hide(); this.diag.hintDots = 0; return; }
       hvx = sol.vx; hvy = sol.vy; hvz = sol.vz; tEnd = sol.t / 3;
     }
-    hint.setPath(samplePath(m.x, m.y + GUN_Y, m.z, hvx, hvy, hvz, BULLET_GRAV, tEnd, HINT_DOTS));
+    hint.setPath(samplePath(ox, oy, oz, hvx, hvy, hvz, BULLET_GRAV, tEnd, HINT_DOTS));
     this.diag.hintDots = HINT_DOTS;
   }
 
@@ -452,7 +466,9 @@ export class RoundsGame extends Node3D {
       // REQ-016: same sens multiplier as the mouse — stick and mouse share one "look speed" setting
       const sens = OTS_STEER * (this.cfg?.sens ?? 1);
       this.otsYaw -= sv.x * sens * dt; // author playtest: stick right must turn right (was flipped, same as mouse)
-      this.otsPitch = Math.max(OTS_PITCH_MIN, Math.min(OTS_PITCH_MAX, this.otsPitch - sv.y * sens * dt));
+      // 2026-12-19: cfg.invertY flips the vertical axis (mouse + stick share the sign).
+      const pySign = this.cfg?.invertY ? -1 : 1;
+      this.otsPitch = Math.max(OTS_PITCH_MIN, Math.min(OTS_PITCH_MAX, this.otsPitch - pySign * sv.y * sens * dt));
     }
     // The camera tracks the actor's RENDERED position — on client tabs that is the ibuf-interpolated
     // pose the mesh is actually drawn at (INTERP_DELAY behind the newest snapshot), not the raw pstate
@@ -2656,6 +2672,18 @@ export class RoundsGame extends Node3D {
       });
       // arrows on a focused range adjust the slider — keep them off the movement bindings
       setSens.addEventListener('keydown', (e) => e.stopPropagation());
+    }
+    // 2026-12-19: invert vertical aim (mouse + stick) — same local-only write pattern as sens.
+    const setInvertY = $('setInvertY');
+    if (setInvertY) {
+      setInvertY.checked = !!this.cfg.invertY;
+      setInvertY.addEventListener('change', () => {
+        this.cfg = { ...this.cfg, invertY: setInvertY.checked };
+        this.diag.invertY = setInvertY.checked;
+        try { localStorage.setItem('rounds3d_cfg', JSON.stringify(this.cfg)); } catch { /* private mode */ }
+      });
+      // space/enter on a focused checkbox toggle it — keep them off the action bindings
+      setInvertY.addEventListener('keydown', (e) => e.stopPropagation());
     }
     // arena picker: every level in the data, named and described; the host's choice rules the room
     const arenaSel = $('setArena');

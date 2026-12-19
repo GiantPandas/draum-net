@@ -127,3 +127,19 @@ export function reconcileAction({ errXZ, errY, gap, snapped }) {
 export function predErrBucket({ gap }) {
   return gap > PRED_DEFER_GAP ? 'stale' : 'fresh';
 }
+
+/**
+ * BUG-015: which position source a local cosmetic (the trajectory hint) must draw from.
+ * Client tabs render the local player from PREDICTION (`pred`, stepped every frame), which
+ * leads the authoritative snapshot mirror (`pstate`) by ~1 RTT; drawing the hint from the
+ * mirror made the arc trail the rendered character (P2 playtest: "aim arch + bullet origin
+ * lagging behind the character"). The authority has no prediction (pred === null) and always
+ * uses its own mirror row. Pure so the unit lane can pin the choice.
+ * @param {object|null} pred    predicted movement state (client local player) or null
+ * @param {object}      mirror  authoritative member row (pstate) — authority source / fallback
+ * @param {boolean}     isLocal whether `mirror` is the predicted local player's row
+ * @returns {object} the position source to draw from: `pred` when prediction drives this member
+ */
+export function hintOrigin(pred, mirror, isLocal) {
+  return isLocal && pred ? pred : mirror;
+}

@@ -32,7 +32,7 @@ export const CHARACTERS = [
     load: () => import('../assets/import/raver-rest-pose-rigged.asset.js'),
   },
   {
-    id: 'beefytommy', name: 'Beefy Tommy', kind: 'rigged', emoji: '💪',
+    id: 'beefytommy', name: 'BeefyTommie', kind: 'rigged', emoji: '💪',
     blurb: 'Wide load, same 73 bones. Hits read harder on a bigger silhouette.',
     load: () => import('../assets/import/beefytommy-rest-pose-rigged.asset.js'),
   },
