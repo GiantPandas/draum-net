@@ -1124,10 +1124,56 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 ---
 
+### REQ-029 | Pause menu (ESC) with look + volume settings; main-menu overflow fix; card draft frees the mouse
+- date: 2026-12-19
+- from: RaverRounds3D game session (author menu-ergonomics pass + a playtest report)
+- type: feature
+- detail: Four author asks in one pass. (1) **Main-menu overflow** — the lobby card ran past the
+  viewport bottom (screenshot: the footer note was cut off); `#menu` gains `overflow-y:auto` +
+  `place-items:safe center`, so a tall card top-aligns and scrolls instead of clipping both edges
+  (centers outright when it fits). (2) **Pause menu** — Look sensitivity + Invert vertical aim move
+  OUT of the main menu into a new ESC overlay (`#pause`); the engine binds no action to ESC
+  (`input.ts` only preventDefaults *bound* keys), so a `window` keydown owns it, guarded to
+  HUD-up / no-draft-showing. It is a settings overlay, **not** a sim pause — the room lives in the
+  host's tab, so freezing locally would desync; the card says so on-screen. (3) **Volume sliders** —
+  Sound + Music volume join the pause menu; both write `cfg` (`rounds3d_cfg`, local-only, never on
+  the wire — invariant 5). SFX volume scales every `tree.playSound` live through a `ready()`-installed
+  wrapper (`tree.ts` traces a sound by *name* only and `habits.ts` checks are static source analysis,
+  so no e2e sound gate or the checker can break); the author's custom SFX drop into `game.js`'s table
+  and inherit the slider. The Music slider persists `cfg.musicVol` now and applies when the author's
+  track lands (the engine already ships `AudioStreamPlayer3D` + file-path `SoundTable` + `loop`;
+  nothing faked meanwhile). (4) **Card-pick bug** — third-person mouse users had to press ESC to pick
+  cards: OTS captures the pointer (`_requestLock`), and `_showDraft` never released it, so the
+  overlay's `.cf` card buttons were unreachable by click — ESC (the browser's lock-release) was the
+  only workaround, while digit keys and pad A still worked (hence "mouse users specifically").
+  `_showDraft` now calls `exitPointerLock()` when the draft shows, so a mouse pick works immediately.
+  Verified live (headless): menu scrolls + top-aligns, sens/invert gone from the lobby, ESC opens /
+  closes the pause menu, sliders persist to `rounds3d_cfg`, invert defaults off. The pointer-lock card
+  fix is code-verified (headless can't exercise pointer lock); e2e never presses ESC or locks, so the
+  handler can't interfere — 54/54.
+- STATUS: landed 96b9b14 — unit 179/179, check clean, e2e:rounds 54/54 ok:true.
+
+---
+
 ## Session log (progress handoff)
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-19 — **REQ-029 landed `96b9b14`: ESC pause menu + volume sliders, main-menu overflow fix,
+  card draft frees the mouse (RaverRounds3D game session, Hermes).** Author menu-ergonomics pass.
+  `#menu` now `overflow-y:auto` + `place-items:safe center` (a tall lobby card top-aligns + scrolls
+  instead of clipping its bottom). Look sensitivity + Invert vertical aim moved out of the main menu
+  into a new ESC **pause menu** (`#pause`) with **Sound + Music volume** sliders added — all local
+  (`rounds3d_cfg`, never on the wire). SFX volume scales every `tree.playSound` live via a
+  `ready()`-installed wrapper (safe: the engine traces sounds by name only); the music slider persists
+  for the author's track when it lands (engine already has `AudioStreamPlayer3D` + file-path
+  `SoundTable`; nothing faked). The "3rd-person mouse users must ESC to pick cards" report root-caused:
+  OTS pointer lock was never released when the draft showed, so the card buttons were unclickable —
+  `_showDraft` now `exitPointerLock()`s. Pause is a settings overlay, not a sim pause (host-tab room);
+  ESC is engine-unbound so a guarded window keydown owns it. Verified live in headless (menu scrolls,
+  sens/invert gone from lobby, ESC toggles pause, sliders persist); the pointer-lock fix is
+  code-verified (headless can't lock). Gates: unit 179/179, check clean, e2e:rounds 54/54 ok:true.
 
 - 2026-12-19 — **REQ-024 landed `dff6104`: cycling outer-space sky — 4 shader-authored dome
   scenes (RaverRounds3D game session, Hermes).** The author's "cool space scenes / nebula and event
