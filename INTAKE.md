@@ -848,12 +848,109 @@ red gate; `declined` entries are answers, not silences — the filing session re
   size is unchanged either way (the build normalizes to PLAYER_H).
 - STATUS: open — awaiting the author's design pick (A/B/C/D)
 
+### REQ-019 | Invert vertical aim — a local setting for mouse + controller
+- date: 2026-12-19
+- from: author via chat, recorded by the RaverRounds3D game session (Hermes)
+- type: feature
+- detail: Author asked for an option to invert mouse aim and controller aim. Added a local-only
+  "Invert vertical aim" checkbox to the settings menu (`ui.html` `setInvertY`); the mouse-look
+  handler (`rounds_game.js` mousemove) and the right-stick look handler (gamepad) share one
+  `cfg.invertY` and flip the pitch-delta sign via `pySign`. Persisted to `rounds3d_cfg`
+  (localStorage), applied live (no room restart), same pattern as the REQ-016 sensitivity slider —
+  including the `keydown` stopPropagation guard so space/enter on a focused checkbox don't get eaten
+  by the engine's action-key bindings. `?invertY=` URL param overrides (same precedence chain as
+  `sens`). Local-only — never broadcast; look input is the player's own and the authority never sees
+  pitch sign. Proven: unit 167/167, e2e:rounds 56/56, check clean.
+- STATUS: landed a820e4a — unit 167/167, e2e:rounds 56/56, check clean.
+
+### REQ-020 | BeefyTommy → BeefyTommie (display-name spelling)
+- date: 2026-12-19
+- from: author via chat, recorded by the RaverRounds3D game session (Hermes)
+- type: feature
+- detail: Author prefers the spelling "BeefyTommie". Changed the display `name` on the `beefytommy`
+  entry in `characters.js`. The `id` slug (`beefytommy`), the asset file names
+  (`beefytommy-rest-pose-rigged.asset.js`, source GLB `beefyTommy_rest_pose_rigged.glb`) and the
+  generated clip bank are deliberately left untouched — the slug is a stable key (the additive `ch`
+  snapshot field, tests, imports) and renaming it would churn for no user-facing gain. Display name
+  only. Proven: unit 167/167, e2e:rounds 56/56.
+- STATUS: landed a820e4a — unit 167/167, e2e:rounds 56/56.
+
+### BUG-014 | Gun floats above the head — cross-rig-scale clips park the gun socket at the wrong height
+- date: 2026-12-19
+- from: author via chat (screenshot: the gun detached and floating in mid-air behind the character),
+  recorded by the RaverRounds3D game session (Hermes)
+- type: bug
+- detail: The roster spans two rig-scale families — five original rigs are ~1.8m meshes, Austrim0's
+  ActionForge bring-along is ~0.95m (rest heights measured from the GLB POSITION accessors: 1.800 /
+  0.950). Clip position tracks are authored in their SOURCE rig's units: SpaceChad's
+  `pistol_shoot_fit` puts `ik_hand_gun` at y≈1.43 (SC bone space) while the AF clips put it at
+  y≈0.58–0.70 (AU bone space). Playing an SC-scale clip on the 0.95m Austrim0 rig parked the gun
+  bone — and the gun parented to it — above the head: the floating-gun screenshot. Fix:
+  `clip_normalize.js` now carries the two source heights (`SC_LIB_HEIGHT=1.8`, `AF_LIB_HEIGHT=0.95`)
+  + pure helpers (`isPositionTrack`, `scaleValues`, `rescaleFactor`); `rigged_avatar.js` tags each
+  bank entry with its source rig height and, in `build()`, rescales the avatar's view of the shared
+  bank by (own rig height / source rig height) before the mixer / overlay / gun-attach consume it —
+  position tracks only (quaternions pass by reference), shared bank never mutated, same-family clips
+  pass through untouched. Proven: `tests/rig-scale.test.mjs` pins both constants against the actual
+  GLB mesh heights and reproduces the bug at the data level (raw SC gun y 1.43 > AU head 0.95;
+  rescaled 0.76 lands in the 0.3–0.95 hand band); e2e "avatar rigs built in every slot, none failed".
+- repro: Pick Austrim0 (the 0.95m rig), equip the pistol, fire → the gun detaches and floats above /
+  behind the head. Root cause confirmed at the data level: `ik_hand_gun.position` in
+  `spacechad.clips.js` `pistol_shoot_fit` peaks at y≈1.43 (model units) while Austrim0's rest height
+  is 0.95 — the socket is driven ~0.5u above the head. (The mirror case — AF clips on the 1.8m rigs —
+  parked the gun at the waist.)
+- STATUS: landed a820e4a — rig-scale.test.mjs (4 new gates), e2e:rounds 56/56, check clean.
+
+### BUG-015 | Aim arch + bullet origin lag behind the character on a client (controller) tab
+- date: 2026-12-19
+- from: P2 playtest report via the author ("aiming arch visual and bullet origin is lagging behind
+  the character. Looks like maybe a smoothing is being applied to it?"), recorded by the
+  RaverRounds3D game session (Hermes)
+- type: bug
+- detail: P2 (controller, client tab) saw the trajectory hint (aim arch) trail the rendered character.
+  Root cause: two position sources diverged. Client tabs render the local player from client-side
+  prediction (`_predictTick` steps `pred` and writes `actor.predicted`; it leads the authoritative
+  snapshot mirror by ~1 RTT), but `_updateHint` seeded the arc from `pstate.get(youId)` — the
+  authoritative mirror — so the arch was drawn from a position ~1 RTT behind the rendered character.
+  (P2's "smoothing" hunch was close: the interp buffer smooths REMOTE actors, but the local-player
+  lag is prediction-vs-mirror, not interp.) Fix: `movement.js` adds pure `hintOrigin(pred, mirror,
+  isLocal)`; `_updateHint` now draws from the predicted position when prediction drives the local
+  member (the alive/spect/state checks stay on the mirror row). The bullet itself spawns
+  authority-side at the authoritative position (invariant 1 — the authority is truth) and is NOT
+  changed; its slight apparent offset from the predicted character is prediction's inherent cost, not
+  a hint defect. Proven: `hintOrigin` unit-gated in rig-scale.test.mjs; the e2e prediction check stays
+  bounded.
+- repro: Join as a non-authority client (P2), move + aim → the dotted aim arch starts behind the
+  rendered character and trails it while moving. (The authority/host tab is unaffected — it has no
+  prediction and renders its own actor exactly.)
+- STATUS: landed a820e4a — hintOrigin gate in rig-scale.test.mjs, e2e:rounds 56/56. Bullet-origin
+  offset is authority-side truth by design (invariant 1), noted above, not a pending item.
+
 ---
 
 ## Session log (progress handoff)
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-19 — **Playtest batch landed `a820e4a` — invert-aim, BeefyTommie rename, floating-gun
+  fix, aim-arch lag fix (RaverRounds3D game session, Hermes).** Four tickets from the author + a P2
+  playtest report. REQ-019: local-only "Invert vertical aim" checkbox (mouse + right stick share
+  `cfg.invertY`, persisted to `rounds3d_cfg`, live apply, keydown-guarded). REQ-020: Beefy Tommy →
+  BeefyTommie display name (id slug + asset provenance untouched). BUG-014: the gun floated above
+  the head — the roster spans two rig-scale families (five ~1.8m rigs + Austrim0's ~0.95m) and clip
+  position tracks are authored in their SOURCE rig's units, so an SC-scale clip parked `ik_hand_gun`
+  at y≈1.43 on the 0.95m rig (above the head); `clip_normalize.js` now carries the two source
+  heights + pure rescale helpers and `rigged_avatar.js` rescales each avatar's view of the shared
+  bank by (own rig height / source rig height) before the mixer consumes it (position tracks only,
+  shared bank never mutated). BUG-015: the aim arch trailed the character on client tabs —
+  `_updateHint` seeded from the authoritative mirror (`pstate`) while the local player renders from
+  prediction (~1 RTT ahead); `movement.js` `hintOrigin` now picks the predicted position (the bullet
+  stays authority-side truth, invariant 1). New gate file `tests/rig-scale.test.mjs` (constants
+  pinned against the GLB mesh heights + a data-level gun-band reproduction + the hintOrigin choice).
+  Gates: unit 167/167, e2e:rounds 56/56 ("avatar rigs built in every slot, none failed"), check
+  clean. **Board queue: BUG-013 (open), REQ-018 (open — awaiting the author's stride pick),
+  REQ-019/020 + BUG-014/015 (landed `a820e4a`).**
 
 - 2026-12-18 — **REQ-017 follow-ups: Austrim0 re-export arrived mesh-only (blocked) + jog-stride
   measured, REQ-018 filed (RaverRounds3D game session, Hermes).** The author's re-done
