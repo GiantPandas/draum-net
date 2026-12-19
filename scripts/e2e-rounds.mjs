@@ -14,6 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { rotLvAt, rotSeq, ROT_WATCHER } from './rot-probe.mjs'; // BUG-012: page-side rotation watcher + its pure reduction (unit-gated)
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, '..');
@@ -125,7 +126,7 @@ try {
   // authority's cfg, and a stale rounds3d_cfg in the browser profile (rotate unchecked in some
   // earlier manual session) would otherwise silently disable it and fail the gate through no
   // fault of the game. The authority governs rotation; clients inherit the arena via snapshots.
-  const ada = await open(`host=${ROOM}&name=Ada&auto=fight&draftT=45&rotate=1`);
+  const ada = await open(`host=${ROOM}&name=Ada&auto=fight&draftT=45&rotate=1`, [ROT_WATCHER]);
   await ada.page.waitForFunction(() => window.__rounds3d?.role === 'authority' && window.__rounds3d?.code, { timeout: 25000 });
   log(`Ada hosts room ${ROOM}`);
 
@@ -173,7 +174,6 @@ try {
   await ada.page.waitForFunction(() => window.__rounds3d?.phase === 'draft', { timeout: 150000 });
   a = await ada.page.evaluate(readDiag);
   const killedOk = a.kills >= 1;
-  const lvR1 = a.lv; // round-1 arena, captured during the draft — before round 2's rotation swaps it
 
   // picks are validated and applied: someone's build must have grown, then round 2 starts
   await ada.page.waitForFunction(
@@ -187,6 +187,14 @@ try {
   );
   // capture the moment the loop closed — later phases (another round ending) must not fail this check
   const closed = await ada.page.evaluate(readDiag);
+  // BUG-012: the rotation check reads the page-side watcher's transition log (10 Hz, in-page —
+  // harness-side probes drifted into the SAME round window under fast rounds + defer storms and
+  // reddened a healthy rotation). Reduction is per-round deterministic; unobserved rounds read
+  // null and the check fails loudly rather than passing vacuously.
+  const rotLog = await ada.page.evaluate(() => window.__rotLog ?? []);
+  const lvR1 = rotLvAt(rotLog, 1);
+  const lvR2 = rotLvAt(rotLog, 2);
+  const rotTrace = rotSeq(rotLog).map((s) => s.lv).join('→');
 
   // card faces: whoever LOST the round was dealt real offers and rendered them; faces stay in #drow
   // after the overlay hides (bots pick instantly, idle humans auto-pick at timeout), so at round-2
@@ -536,7 +544,10 @@ try {
     [`authority runs level '${a.lv}', Bob mirrors it`, a.lv !== null && b.lv === a.lv],
     // REQ-005: the arena rotates between rounds — round 2 runs a DIFFERENT level than round 1
     // (rotation is on by default; round 1 keeps the host's pick, every later round advances).
-    [`arena rotated between rounds (${lvR1} → ${closed.lv})`, lvR1 !== null && closed.lv !== null && lvR1 !== closed.lv],
+    // PROGRESSION AT DETERMINISTIC ROUND TRANSITIONS (BUG-012): both arenas come from the
+    // authority's in-page watcher log per roundN — no harness-side probe timing in the claim.
+    [`arena rotated between rounds (round1=${lvR1} → round2=${lvR2}; observed ${rotTrace})`,
+      lvR1 !== null && lvR2 !== null && lvR1 !== lvR2],
     // BUG-008: a CLIENT tab must reset avatar animation state on the round-start snap. The
     // authority resets every avatar in _startRound, but clients never re-ran that — so a rigged
     // body that died in the previous round stayed pinned in death01_fit on the other screens while
