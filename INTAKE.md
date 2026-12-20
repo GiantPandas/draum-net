@@ -1380,10 +1380,38 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 ---
 
+### REQ-037 | Footstep subtle pass — ×0.3 (70% less volume) on all three turf takes
+- date: 2026-12-19
+- from: RaverRounds3D game session (author playtest feedback)
+- type: feature
+- detail: Author auditioned the level-matched turf set (REQ-033/035/036): "they sound much
+  better, but still too loud. maybe 70% less volume, they should be subtle." Applied ×0.30
+  amplitude (≈ −10.5 dB) to all three footstep takes, both formats (mp3 + webm), staging + game
+  folder, plus the two staged alternates so they compare fairly. Peaks went −7.5/−8.0/−7.5 dB →
+  −18.0/−19.2/−18.5 dB (≈ −30 LUFS) — footsteps now sit under the combat mix instead of on top
+  of it. In-game effective level: call volume 0.25 × the subtle file (the file-gain single-lever
+  approach from the earlier passes, so the audition plays the levels the game plays). Process
+  note: the first attempt double-applied the gain to the game copies (staging was attenuated
+  in place, then the game copies were attenuated again FROM the already-attenuated staging) —
+  caught by peak measurement (−28.5 dB vs the expected −18), fixed by copying the correctly
+  attenuated staging files over the game folder with no extra gain; game == staging verified
+  afterwards. Asset-only: unit 188/188, check clean; e2e unaffected (headless makes no sound).
+- STATUS: landed 0905857 — unit 188/188, check clean.
+
+---
+
 ## Session log (progress handoff)
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-19 — **REQ-037 landed `0905857`: footstep subtle pass ×0.3 (RaverRounds3D game
+  session, Hermes).** Author: the turf set "sounds much better, but still too loud — they should
+  be subtle, maybe 70% less volume." Applied ×0.30 (≈ −10.5 dB) to all three takes + the two
+  staged alternates, mp3 + webm, staging + game: peaks −7.5/−8.0/−7.5 → −18.0/−19.2/−18.5 dB
+  (≈ −30 LUFS). First attempt double-applied the gain to the game copies (caught by peak
+  measurement, fixed by copying the correctly-attenuated staging files; game == staging
+  verified). Asset-only; unit 188/188, check clean; e2e unaffected.
 
 - 2026-12-19 — **REQ-036 landed `af4e91a`: footstep take 3 powder → grass (RaverRounds3D game
   session, Hermes).** Author rejected the step/powder take 3 ("if we had a snow level it would be
