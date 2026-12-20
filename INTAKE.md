@@ -1210,12 +1210,42 @@ red gate; `declined` entries are answers, not silences — the filing session re
   check "rigged gun rides the skinned hand, upright" asserts parent=hand_r + up.y>0.5 on the pad
   tab's rigged spacechad.
 
+### REQ-030 | Rounds leave the barrel — spawn + muzzle flash at the rigged gun's world muzzle
+- date: 2026-12-19
+- from: RaverRounds3D game session (author playtest report + screenshot)
+- type: feature
+- detail: author playtest — "would be cool if projectiles emitted from gun muzzle, currently they
+  come out of center of player mesh." The round spawn + ballistics origin + muzzle flash all used
+  the body centerline (`m.x/m.z + dir*0.6`, `GUN_Y`), while the gun rides the skinned `hand_r`
+  offset to the side — so tracers visibly detached from the weapon (the screenshot's orb floated by
+  the head). Fix: `rigged_avatar.muzzleWorld()` reports the barrel tip in world space (live
+  hand-bone pose × the 1.5 build scale, asset-local [0, 0.028, 0.285]); `_shoot` spawns each round,
+  solves the arc (`solveLaunch`/`otsShotVelocity`) and pops the muzzle flash from it. Additive +
+  degrading: noodle bodies / unbuilt guns fall back to the chest-forward point (old behavior); no
+  wire change, no protocol bump. Gate hook `diag.muzzleSpawns` counts barrel-spawned volleys.
+- STATUS: landed da86d89 — unit 188/188, check clean, e2e:rounds ok:true; the new check "rounds
+  leave the barrel, not the chest (muzzleSpawns=4)" asserts the rigged pad fighter's trigger volley
+  spawned at the muzzle.
+
 ---
 
 ## Session log (progress handoff)
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-19 — **REQ-030 landed `da86d89`: rounds leave the barrel — spawn + muzzle flash at the
+  rigged gun's world muzzle (RaverRounds3D game session, Hermes).** The author's playtest screenshot
+  caught tracers detaching from the weapon: the round spawn, ballistics origin and muzzle pop all
+  used the body centerline (`dir*0.6` forward at `GUN_Y`), while the pistol rides the skinned `hand_r`
+  bone offset to the side — so the orb visibly floated by the head instead of leaving the barrel.
+  `rigged_avatar.muzzleWorld()` now reports the barrel tip in world space (the live hand-bone pose ×
+  the 1.5 build scale, asset-local [0, 0.028, 0.285]), and `_shoot` spawns each round, solves its arc
+  (`solveLaunch` / `otsShotVelocity`) and pops the flash from that one point. It degrades safely
+  (invariant 6): noodle bodies / unbuilt guns fall back to the chest-forward point, and nothing
+  crosses the wire. Gate: `diag.muzzleSpawns` + an e2e check on the rigged pad fighter's trigger
+  volley ("rounds leave the barrel, not the chest", muzzleSpawns=4). Unit 188/188, check clean,
+  e2e:rounds ok:true.
 
 - 2026-12-19 — **REQ-023 landed `4f21ce8`: death launch/fling — the killing blow knocks the body
   flying (RaverRounds3D game session, Hermes).** The author's players asked for ragdoll on death;
