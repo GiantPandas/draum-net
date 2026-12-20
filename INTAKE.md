@@ -1608,7 +1608,7 @@ red gate; `declined` entries are answers, not silences — the filing session re
   are a NEW stat zone (impact in the top ~28% of the victim's capsule) — stat-only, no damage
   change; a headshot damage bonus is a balance call left to the author. Additive event kind, no
   version bump (invariant 6).
-- STATUS: in-progress — RaverRounds3D game session (Hermes), author batch 2026-12-20
+- STATUS: landed db2a246 — RaverRounds3D game session (Hermes), author batch 2026-12-20
 
 ---
 
@@ -1622,7 +1622,7 @@ red gate; `declined` entries are answers, not silences — the filing session re
   Render-only, derived from the existing `match_end` / `match_start` events plus each tab's own
   pstate mirror — zero wire change (round-flow juice lives in local cosmetics per the studio
   pattern). Hidden when the fresh match starts.
-- STATUS: in-progress — RaverRounds3D game session (Hermes), author batch 2026-12-20
+- STATUS: landed 1148611 — RaverRounds3D game session (Hermes), author batch 2026-12-20
 
 ---
 
@@ -1641,7 +1641,11 @@ red gate; `declined` entries are answers, not silences — the filing session re
   stall. Wire: additive `lobby` flag on `offer` + the existing `pick`/`pick_ack`/`picked` — no
   version bump (invariant 6). Starting cards accumulate with later draft picks (the catch-up
   engine continues from round 1).
-- STATUS: in-progress — RaverRounds3D game session (Hermes), author batch 2026-12-20
+- STATUS: landed ab0f8fc — RaverRounds3D game session (Hermes), author batch 2026-12-20. Shipped
+  slightly wider than filed: the joiner's deal rides the welcome baseline (additive `offer` field)
+  instead of an `offer`-event `lobby` flag — race-free, since a joiner's youId isn't known any
+  earlier. e2e:rounds VERDICT: PASS (lobby ended with two fighters; Bob's build carries his
+  starting card).
 
 ---
 
@@ -1653,7 +1657,7 @@ red gate; `declined` entries are answers, not silences — the filing session re
   name input persists to localStorage (`rounds3d_name`) whenever a room is created, joined, or the
   test range starts, and the input is prefilled from it on boot. Same private-mode-safe try/catch
   discipline as the existing `rounds3d_cfg` persistence.
-- STATUS: in-progress — RaverRounds3D game session (Hermes), author batch 2026-12-20
+- STATUS: landed 20c6489 — RaverRounds3D game session (Hermes), author batch 2026-12-20
 
 ---
 
@@ -1682,7 +1686,12 @@ red gate; `declined` entries are answers, not silences — the filing session re
   `_simBullets` pillar branch (flip without push-out → re-trigger every substep) and the surface
   branch (descending rounds always die; `b.b` never consulted). Fix ships unit gates:
   `pillarExit`/`pillarNormal` agreement + one-bounce-per-contact assertions.
-- STATUS: in-progress — RaverRounds3D game session (Hermes)
+- STATUS: landed dcb2657 — RaverRounds3D game session (Hermes). Scope note: the author's mid-build
+  call — "Anything that looks like a solid surface, including deck sides should stop bullets" —
+  widened the filed plan (deck sides were to stay non-blocking). Shipped as one pure 3-axis solver
+  `solidExit` (pillars AND decks as solid boxes, min-penetration face, exit-point push-out) + a
+  floor ricochet branch; the one-way deck grammar is now a PLAYER contract only. Unit-gated
+  (solidExit face/direction agreement, deck top/side, clear flights).
 
 ---
 
@@ -1701,7 +1710,7 @@ red gate; `declined` entries are answers, not silences — the filing session re
 - repro: Author playtest 2026-12-20. Deterministic geometry: main.scene.js pillar cap line —
   cap top y = (p.h − 0.15) + 0.15 = p.h = body top y. Verified after the fix by geometry (no
   coplanar face pair remains) + a sandbox visual check of a pillar top.
-- STATUS: in-progress — RaverRounds3D game session (Hermes)
+- STATUS: landed Cec955e — RaverRounds3D game session (Hermes), author batch 2026-12-20
 
 ---
 
@@ -1709,6 +1718,24 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-20 — **Author's six-item batch ALL LANDED (RaverRounds3D game session, Hermes, author
+  direct ask).** Filed six tickets up front (in-progress + pointers), then implemented and gated
+  each: **BUG-025 Cec955e** (pillar/wall cap rides 0.02 above the body top — the coplanar face pair
+  was the z-fight); **BUG-024 dcb2657** (ricochet now works on every solid surface — one pure 3-axis
+  `solidExit` solver treats pillars AND decks as solid boxes with exit-point push-out so one contact
+  spends exactly one bounce, plus a floor ricochet branch; the author's mid-build call "anything
+  that looks like a solid surface, including deck sides should stop bullets" widened the filed plan);
+  **REQ-044 20c6489** (name remembered in localStorage, prefilled on boot); **REQ-041 db2a246**
+  (between-round stats screen — authority-side per-round ledger, additive `round_stats` event, pure
+  `roundFacts` selector, facts panel with gold you-highlight; headshots stat-only, no damage change);
+  **REQ-042 1148611** (full-screen victory overlay — champion title, slot-colour glow, CSS confetti,
+  win tally + build chips; render-only from `match_end` + the local pstate mirror); **REQ-043
+  ab0f8fc** (lobby card-pick ready-up replaces the countdown — starting-card deal rides the welcome
+  baseline, picks run the same dedup-validated path, trickle grace re-arms for late joiners, 90s
+  anti-stall auto-pick; the solo wait is preserved). Gates throughout: npm test 201/201 (up from
+  194 — round_stats.test.mjs adds 7 + the solidExit gate), npm run check clean, test:e2e:rounds
+  VERDICT: PASS (lobby ended with two fighters; Bob's build carries his lobby starting card).
 
 - 2026-12-20 — **REQ-040 landed 44d371d: turnpike SFX all earshot + game-root asset paths (Hermes,
   draum-net dev session, owner ask).** The owner asked for every sound effect to become an earshot
