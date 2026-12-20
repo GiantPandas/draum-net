@@ -1315,10 +1315,42 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 ---
 
+### REQ-034 | Hardee's by the Turnpike — draum port landed in games/turnpike
+- date: 2026-12-19
+- from: draum-net dev session (owner-directed)
+- type: feature
+- detail: The owner asked for the finished standalone-draum port of HARDEE'S BY THE TURNPIKE
+  (OperationTurnpike/draum-port, the three.js neon-highway driving game) to land as a draum-net
+  game. Copied onto the in-tree engine into `games/turnpike/` — zero code changes were needed
+  (check and all playtests passed as-is); `npm run sync` vendored the bridge (the game is
+  single-player and never opens a room; mp check requires the vendor copy regardless). Gates:
+  `draum check` ok + `repeatable: yes`, 8/8 playtests, `npm test` 188/188, `mp check` clean for
+  all three games, staleness clean. Static site verified end-to-end: `GAME=turnpike npm run
+  build:site` + serve, driven in a real browser (full scene + HUD, accelerating past 60 MPH).
+  The port's own tuned bloom shader stayed local (the repo's `bloom` feature plugin is a reworked
+  variant with different dials). README rewritten for the new home. Lane note: game-side work
+  landed here on the owner's direct instruction, not from the queue. Pages workflow still deploys
+  rounds3d — deploying turnpike (`GAME=turnpike` in the workflow) is the author's call.
+- STATUS: landed 37b9395 — draum check ok, 8/8 playtests, unit 188/188, check clean, built site browser-verified.
+
+---
+
 ## Session log (progress handoff)
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-19 — **REQ-034 landed `37b9395`: Hardee's by the Turnpike ported into games/turnpike
+  (draum-net dev session, Hermes, owner-directed).** The owner asked to finish the
+  OperationTurnpike draum port as a draum-net game. 21 files copied from `OperationTurnpike/draum-port`
+  onto the in-tree engine with zero code changes — `draum check` (ok, `repeatable: yes`) and all 8
+  playtests passed as-is against the Dec-17 engine vendor. Bridge vendored via `npm run sync`
+  (single-player game; mp check requires vendor freshness for every game folder). Repo gates green:
+  unit 188/188, `mp check` clean for coin-rally/rounds3d/turnpike, staleness clean. `GAME=turnpike
+  npm run build:site` + `npm run serve` verified in a real browser: START ENGINE, drove past 60 MPH,
+  full neon scene + HUD rendering. Local tuned bloom shader kept (the `bloom` feature plugin is a
+  rework with different dials, not a drop-in). Pages workflow untouched (still `GAME: rounds3d`);
+  deploying turnpike is the author's call. Original port left in place in the OperationTurnpike repo.
 
 - 2026-12-19 — **REQ-033 landed `5dd4a93`: astroturf footsteps replace gravel (RaverRounds3D game
   session, Hermes).** Player feedback: the ground looks like turf, gravel felt off. No dedicated
