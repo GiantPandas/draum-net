@@ -1227,12 +1227,51 @@ red gate; `declined` entries are answers, not silences — the filing session re
   leave the barrel, not the chest (muzzleSpawns=4)" asserts the rigged pad fighter's trigger volley
   spawned at the muzzle.
 
+### REQ-031 | Test range rolls a random space scene on entry — no more "always Nebula in the test room"
+- date: 2026-12-19
+- from: RaverRounds3D game session (author request)
+- type: feature
+- detail: author — "Can we have random backgrounds? I always get Nebula in the test room." Sandbox
+  boots skip `_flashGo` (the one per-tab moment every round start reaches), so the dome never
+  advanced past the default variant 0 (nebula) — the test room was always Nebula. `_sandboxStart`
+  now calls `sky.random(0)` (hard cut on entry; new `SpaceSky.random()`). Live rounds keep the
+  synced `next()` cycle in `_flashGo` so players in a room never disagree about which scene is up
+  (invariant 5: the dome is render-only and never crosses the wire, so a per-tab roll is safe only
+  where there is no round flow to stay in lockstep with — the solo test range). The pick uses
+  `crypto.getRandomValues`, NOT `Math.random`: the engine swaps `Math.random` for a seeded
+  deterministic generator (lockstep/replay — `engine/src/engine/random.ts` `harnessRandom`), so a
+  Math.random pick is *reproducible* — the test room would show the SAME scene every visit. That is
+  the room-code "always MMAGZQ" bug class; that fix also routes through Web Crypto, untouched by the
+  engine. 256 % 4 === 0, so `byte % VARIANTS` is unbiased. Design fork flagged (clarify timed out):
+  only the test range is randomized; the round cycle stays deterministic/synced by design (REQ-024)
+  — randomizing rounds per-tab would desync which scene each player sees, a deliberate author call,
+  not a silent change.
+- STATUS: landed a59199f — unit 188/188, check clean, e2e:rounds 57/57 ok:true (the pad leg is
+  nosky, where `random()` is a safe no-op). Proof of the variation itself: `spike/sky-random.mjs`
+  boots the sandbox 8× with the sky ON — all four variants appear across entries
+  (`[2,0,3,0,1,1,2,2]`) and a 200-roll distribution is uniform `{0:57,1:42,2:49,3:52}`.
+
 ---
 
 ## Session log (progress handoff)
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-19 — **REQ-031 landed `a59199f`: the test range rolls a random space scene on entry —
+  "always Nebula in the test room" is gone (RaverRounds3D game session, Hermes).** Author request.
+  Sandbox boots skip `_flashGo`, so the sky never left the default variant 0 (nebula); `_sandboxStart`
+  now rolls `sky.random(0)` on entry (hard cut). The pick uses `crypto.getRandomValues`, NOT
+  `Math.random` — the engine seeds `Math.random` for lockstep/replay determinism (`engine random.ts`
+  `harnessRandom`), so a Math.random pick would be *reproducible* (the same scene every visit — the
+  room-code "always MMAGZQ" bug class); Web Crypto is untouched by the engine, the same reason
+  `roomCode()`/`ticket()` use it, and 256 % 4 === 0 keeps `byte % VARIANTS` unbiased. Live rounds
+  keep the synced `next()` cycle so tabs never disagree about which scene is up (the dome is
+  render-only, invariant 5); randomizing the round cycle per-tab would desync players, so it stays a
+  deliberate author call (flagged, clarify timed out). Proof: `spike/sky-random.mjs` boots the
+  sandbox 8× with the sky ON — all four variants appear (`[2,0,3,0,1,1,2,2]`), 200-roll distribution
+  uniform `{0:57,1:42,2:49,3:52}`. Unit 188/188, check clean, e2e:rounds 57/57 ok:true (pad leg is
+  nosky, where `random()` is a safe no-op).
 
 - 2026-12-19 — **REQ-030 landed `da86d89`: rounds leave the barrel — spawn + muzzle flash at the
   rigged gun's world muzzle (RaverRounds3D game session, Hermes).** The author's playtest screenshot
