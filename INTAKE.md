@@ -1594,6 +1594,117 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 ---
 
+### REQ-041 | Between-round stats screen with interesting facts
+- date: 2026-12-20
+- from: RaverRounds3D game session (author, direct ask — six-item batch)
+- type: feature
+- detail: Author: "Stats screen between rounds with interesting facts. Most jumps, most headshot,
+  highest damage dealt/taken ect." Authority-side per-round stat ledger on every member (jumps,
+  shots, hits, headshots, damage dealt/taken, kills, deaths, parries — authority is truth, clients
+  never claim stats) reset at round start; at round end a compact `round_stats` event carries the
+  rows and every tab renders a facts panel from round-end through the draft (hidden at round
+  start). Facts are picked by a pure selector (`scripts/round_stats.js`, unit-gated): top
+  performer per category with ties joined, only categories with a nonzero leader shown. Headshots
+  are a NEW stat zone (impact in the top ~28% of the victim's capsule) — stat-only, no damage
+  change; a headshot damage bonus is a balance call left to the author. Additive event kind, no
+  version bump (invariant 6).
+- STATUS: in-progress — RaverRounds3D game session (Hermes), author batch 2026-12-20
+
+---
+
+### REQ-042 | Juicier victory screen (match end)
+- date: 2026-12-20
+- from: RaverRounds3D game session (author, direct ask — six-item batch)
+- type: feature
+- detail: Author: "Juicier victory screen." The match-end moment (today: a banner + sting for
+  MATCH_RESET seconds) becomes a full per-tab victory overlay: champion title + winner name
+  scale-in, slot-color glow, CSS confetti rain, final win tally and the winner's build chips.
+  Render-only, derived from the existing `match_end` / `match_start` events plus each tab's own
+  pstate mirror — zero wire change (round-flow juice lives in local cosmetics per the studio
+  pattern). Hidden when the fresh match starts.
+- STATUS: in-progress — RaverRounds3D game session (Hermes), author batch 2026-12-20
+
+---
+
+### REQ-043 | Lobby: first card pick is the ready-up (replaces the countdown)
+- date: 2026-12-20
+- from: RaverRounds3D game session (author, direct ask — six-item batch)
+- type: feature
+- detail: Author: "Everyone picks a card to start. When players join before a game starts, instead
+  of count down, use first card pick as a 'ready up' button for the lobby." The lobby drops its
+  auto-start countdown: on lobby entry — and on every join while the lobby is open — each member is
+  dealt a starting-card offer (the draft's offer map + overlay reused; the host sees it locally,
+  clients via the additive `lobby` flag on `offer`). A pick applies the card as the member's FIRST
+  build card (stats recompute, heal cards heal) and marks them ready; when every present member has
+  picked, a short trickle grace elapses and the match begins. Late joiners are dealt offers and must
+  pick too. Bots auto-pick; a hidden fallback auto-picks stragglers and starts so a room can never
+  stall. Wire: additive `lobby` flag on `offer` + the existing `pick`/`pick_ack`/`picked` — no
+  version bump (invariant 6). Starting cards accumulate with later draft picks (the catch-up
+  engine continues from round 1).
+- STATUS: in-progress — RaverRounds3D game session (Hermes), author batch 2026-12-20
+
+---
+
+### REQ-044 | Remember the player's name between sessions
+- date: 2026-12-20
+- from: RaverRounds3D game session (author, direct ask — six-item batch)
+- type: feature
+- detail: Author: "Set a cookie or something so the game remebers the players name." The menu's
+  name input persists to localStorage (`rounds3d_name`) whenever a room is created, joined, or the
+  test range starts, and the input is prefilled from it on boot. Same private-mode-safe try/catch
+  discipline as the existing `rounds3d_cfg` persistence.
+- STATUS: in-progress — RaverRounds3D game session (Hermes), author batch 2026-12-20
+
+---
+
+### BUG-024 | Ricochet inconsistent — bounces burn inside pillars; floor/decks never bounce
+- date: 2026-12-20
+- from: RaverRounds3D game session (author playtest report, direct ask — six-item batch)
+- type: bug
+- detail: Author: "ricoche seems inconsistant. Sometimes doesn't bounce on hit. Please make ricoche
+  and bounce work on columns, walls, and the floor. All surfaces." Two distinct defects behind the
+  report. (1) The pillar bounce never pushes the round OUT of the box: `_simBullets` flips velocity
+  on a `pillarNormal` overlap but the position stays inside the pillar, so the next substep (fast
+  rounds move up to 0.35u each) re-fires the overlap test and spends ANOTHER bounce — a Ricochet
+  round (2 bounces) can burn both inside one pillar within 1-3 substeps and die mid-box, reading
+  as "no bounce". Fix: exit-point push-out along the minimum-penetration normal (new pure
+  `pillarExit` helper in level.js, unit-gated to agree with `pillarNormal`), so one contact spends
+  exactly one bounce. (2) The floor/deck surface block kills descending rounds outright
+  (`b.dead = true`) without ever consulting `b.b` — floors never ricochet. Fix: rounds with bounces
+  left reflect off deck tops and the island floor (vy flipped, speed damped by `bounceKeep` — the
+  same rule as the pillar bounce), chip + homing re-target like any bounce; explosives still
+  detonate on any surface (existing design). Scope note: deck SIDES stay non-blocking for bullets
+  (documented: "cover stays pillars' job") — the author's list maps to pillar boxes (incl. the
+  canyon walls), the island floor and deck tops; making deck sides ricochet is a cover-design
+  change, a separate ask if wanted.
+- repro: Author playtest 2026-12-20 ("sometimes doesn't bounce on hit"; "make bounce work on
+  columns, walls, and the floor"). Root causes are deterministic in code: rounds_game.js
+  `_simBullets` pillar branch (flip without push-out → re-trigger every substep) and the surface
+  branch (descending rounds always die; `b.b` never consulted). Fix ships unit gates:
+  `pillarExit`/`pillarNormal` agreement + one-bounce-per-contact assertions.
+- STATUS: in-progress — RaverRounds3D game session (Hermes)
+
+---
+
+### BUG-025 | Z-fighting on the tops of pillars/walls
+- date: 2026-12-20
+- from: RaverRounds3D game session (author playtest report, direct ask — six-item batch)
+- type: bug
+- detail: Author: "Tops of walls have z-fighting." Every pillar box — including the canyon level's
+  literal "walls" — renders a light-stone cap box whose TOP face is exactly coplanar with the
+  pillar body's top face: `main.scene.js` puts the cap at `position y = p.h - 0.15` with height
+  0.3 (top = p.h) over a body of height p.h centered at p.h/2 (top = p.h). Coplanar faces z-fight
+  on every pillar/wall top, worst at grazing camera angles. Fix: raise the cap by a small epsilon
+  (top at p.h + 0.02) so no face pair is coplanar; the ~2cm foot-sink on a landable top is
+  imperceptible and the "landable" light-stone signal stays legible. Deck caps are already offset
+  (cap top d.h vs body top d.h − 0.16) — untouched.
+- repro: Author playtest 2026-12-20. Deterministic geometry: main.scene.js pillar cap line —
+  cap top y = (p.h − 0.15) + 0.15 = p.h = body top y. Verified after the fix by geometry (no
+  coplanar face pair remains) + a sandbox visual check of a pillar top.
+- STATUS: in-progress — RaverRounds3D game session (Hermes)
+
+---
+
 ## Session log (progress handoff)
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
