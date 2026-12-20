@@ -1464,6 +1464,99 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 ---
 
+### BUG-022 | Non-host players sometimes see each other half-sunk in the ground (intermittent, client-side render path)
+- date: 2026-12-19
+- from: RaverRounds3D game session (author playtest report + screenshot of the live session)
+- type: bug
+- detail: Author: "non host players sometimes see each other half way in the ground." Intermittent
+  and reported from the NON-HOST tabs — the authority tab (which renders its own sim truth directly)
+  has not reported it, so the asymmetry points at the client render path, not the sim. Clients draw
+  remote actors from the snapshot mirror through the interp buffer (`player_actor.js` — ibuf sampled
+  INTERP_DELAY behind the newest pair; the local player additionally rides prediction), while the
+  host writes authoritative positions straight onto the actor. Candidates to run down (none proven):
+  (1) the REQ-023 death-fling cosmetic offset — `stepLaunch` measures from the death spot captured
+  at arm time and clamps the offset ≥ 0 relative to it, but a body flung off a deck edge lands on
+  the clamp plane, not the surface below; (2) interp between two samples that straddle a fall or a
+  respawn before `clearPose` lands; (3) the warm-up fallback chase (`target`, `k = dt*12`) while the
+  buffer refills after a snap — it can undershoot the ground on the way to a deck-top target;
+  (4) the BUG-008 class — a death pose on a client that never re-runs the authority's per-round
+  avatar reset. The author's screenshot (night sky, 3 players, two bodies prone on the platform)
+  does NOT capture the sink — both prone bodies lie on top of the slab — so a runtime repro is
+  required before any fix. Repro protocol: 3-tab e2e (authority + 2 clients); clients jump, fall,
+  die near deck edges; a render-only diag logs each remote actor's rendered y against its
+  authoritative row so the sink is caught numerically, not by eye.
+- repro: not yet isolated — intermittent on live client tabs. Repro gate owed before a fix (board
+  rule: bugs get a reproducing test first).
+- STATUS: open
+
+---
+
+### BUG-023 | Host tab backgrounded → the room freezes for every client; on the host's return players are locked to the spawn circle
+- date: 2026-12-19
+- from: RaverRounds3D game session (author playtest report)
+- type: bug
+- detail: Author: "When host's browser is in the background on their desktop, the game freezes for
+  other players. On tab back in, players are locke to their spawn circle." Two halves, different
+  states of proof. FREEZE half — mechanism PROVEN in code: the authority sim runs only inside the
+  engine's rAF-driven loop (`engine.ts` live loop → `tree.process` → the game's `process(dt)` →
+  `_tickAuthority`); a hidden tab gets its rAF paused by the browser, so `_tickAuthority` stops,
+  snapshots stop, and every client tab renders its last-held frames (the interp plugin holds at the
+  buffer end, never extrapolates — `vendor/features/interp`). The engine's return spike is NOT the
+  problem: `elapsed = min((now-last)/1000, 0.25)` + the 8-tick cap absorb it cleanly. SPAWN-LOCK
+  half — root cause NOT yet pinned; candidate paths to chase in the repro: (a) phase-gated movement
+  — `_tickAuthority` only simulates in the `round` phase, so players standing through a frozen
+  `intro`/`draft` window cannot move when it resumes (looks like a spawn-circle lock but resolves
+  at GO); (b) the round-start snap — `round_start` arms `_respawnSnap` and the next snapshot snaps
+  every actor to its authoritative spawn row (`rounds_game.js` ~2455); (c) prediction snap-back —
+  during the freeze a client's prediction keeps integrating its own body while the authority truth
+  stands still; the first snapshot after return snaps it back (a correction, not a lock — unless it
+  chains); (d) a kick-and-rejoin cycle (see BUG-024/REQ-038): a liveness-reaped client that
+  rejoins lands on the spawn ring. Repro owed: e2e with a real hidden host tab (Playwright
+  `bringToFront` on a sibling tab — the harness anti-throttling flags must NOT be passed for this
+  leg) + clients observing.
+- repro: host tab backgrounded (real browser visibility, not a synthetic flag) mid-round → all
+  client tabs freeze (no snapshots); host tab returns → sim resumes but players sit locked at the
+  spawn circle. Freeze half reproducible on demand; spawn-lock half pending isolation.
+- STATUS: open
+
+---
+
+### REQ-038 | Keep the game running in background tabs — host sim AND client liveness (author ask)
+- date: 2026-12-19
+- from: RaverRounds3D game session (author, direct ask after the BUG-023 playtest)
+- type: feature
+- detail: Author: "players are ooted if they tab away from the game. Can we keep it running in
+  background tabs for host and player?" Two mechanisms proven in code, one fix shape: (1) CLIENT
+  tab-away → KICK: a client's only liveness signal is its `input` messages, sent from
+  `_tickClient` inside the rAF-driven `process(dt)`; a hidden tab's rAF pauses → inputs stop →
+  the authority's liveness sweep (`room.js` `_sweepLiveness`, 1 s setInterval — it keeps running
+  while the host tab is hidden) reaps the member after `LIVENESS_TIMEOUT_MS = 5_000` of silence →
+  `_removeMember` (the BUG-010 fix doing its job against a tab that is merely hidden, not dead).
+  `RoomSession.startPing()` (1 Hz setInterval ping — timers survive background throttling) EXISTS
+  in the bridge but the game never calls it; wiring it keeps `lastHeardAt` fresh and stops the
+  kick. (2) HOST tab-away → EVERYONE freezes: the authority sim only runs in the rAF loop (BUG-023).
+  Fix shape: a game-side keep-alive while `document.hidden` — a `setInterval` watchdog (habits-lint
+  clean: the draft-pad timer is the precedent; `animation-loop` is a warning rule and fires on
+  rAF, not timers) that (a) on the authority drives `_tickAuthority` in bounded sub-steps so the
+  sim advances in real time while hidden (snapshots keep flowing, clients stay live), with the
+  host's own local input neutralised (a key held while tabbing away must not walk the host's body
+  forever — hidden tabs get no keyup) and `_snap` throttled to one broadcast per callback;
+  (b) on clients starts the ping (and optionally keeps prediction fed with the last input so the
+  body does not slide — note the authority reads `lastInput` latest-wins and `freshInput(250ms)`
+  in the bridge is currently unused by the game, so a tabbed-away player slides on its last input
+  until reaped; the keep-alive should expire it instead). Lane: this is `games/*` code — the
+  filing game session owns and lands it. An engine-level "loop survives hidden" fix (draum-net
+  lane) would serve every game, but the game-side watchdog ships now; file an engine-ask follow-up
+  only if the author wants it studio-wide.
+- repro: n/a (feature). Proof gates owed: a hidden-tab e2e leg (real visibility via
+  `bringToFront`, harness anti-throttling flags off for that leg) showing (a) a hidden client tab
+  survives past the 5 s liveness window (no `_removeMember`), (b) a hidden host tab keeps
+  broadcasting snapshots (clients' `interpMax`/snapshot counter advances), (c) on return no
+  spawn-circle lock (ties into BUG-023's repro).
+- STATUS: open
+
+---
+
 ## Session log (progress handoff)
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
