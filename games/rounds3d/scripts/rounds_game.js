@@ -2936,6 +2936,15 @@ export class RoundsGame extends Node3D {
     // the engine prevents default for bound action keys on window keydown — without stopPropagation,
     // typing a name eats Space/WASD/Q/E. Same fix as pointer-events (see coin-rally _wireMenu).
     for (const id of ['name', 'code']) $(id).addEventListener('keydown', (e) => e.stopPropagation());
+    // REQ-044: remember the player's name between sessions (localStorage, same private-mode-safe
+    // discipline as rounds3d_cfg). Prefill only — a ?name= URL param already started the game
+    // before _wireMenu runs, so shared-link names are never clobbered or stored.
+    try { const savedName = localStorage.getItem('rounds3d_name'); if (savedName) $('name').value = savedName; } catch { /* private mode */ }
+    // store the name the player actually used; a blank field never overwrites a saved one
+    const rememberName = () => {
+      const n = $('name').value.trim();
+      if (n) { try { localStorage.setItem('rounds3d_name', n); } catch { /* private mode */ } }
+    };
     // match settings the host picks before creating: rounds-to-win + draft offer count. The room
     // broadcasts them to everyone; joiners get whatever their host chose, so these inputs are
     // authority-side only (the join flow ignores them).
@@ -2997,11 +3006,11 @@ export class RoundsGame extends Node3D {
       this.diag.of = this.cfg.offers;
       this.diag.dft = this.cfg.draftT;
     };
-    $('create').addEventListener('click', () => { readCfg(); void this._startAuthority(null, $('name').value.trim()); });
-    $('joinBtn').addEventListener('click', () => void this._startClient($('code').value.trim(), $('name').value.trim()));
-    $('testBtn')?.addEventListener('click', () => { readCfg(); void this._startAuthority(undefined, $('name').value.trim() || 'Tester', { sandbox: true }); });
+    $('create').addEventListener('click', () => { rememberName(); readCfg(); void this._startAuthority(null, $('name').value.trim()); });
+    $('joinBtn').addEventListener('click', () => { rememberName(); void this._startClient($('code').value.trim(), $('name').value.trim()); });
+    $('testBtn')?.addEventListener('click', () => { rememberName(); readCfg(); void this._startAuthority(undefined, $('name').value.trim() || 'Tester', { sandbox: true }); });
     $('code').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') void this._startClient($('code').value.trim(), $('name').value.trim());
+      if (e.key === 'Enter') { rememberName(); void this._startClient($('code').value.trim(), $('name').value.trim()); }
     });
   }
 
