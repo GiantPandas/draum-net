@@ -977,8 +977,17 @@ red gate; `declined` entries are answers, not silences — the filing session re
   straight-shot revert (REQ-021) first. Design open question: launch direction source (killer→victim
   vector vs. blow direction) and whether the launch velocity rides the additive `die` event or is
   derived locally per tab.
-- STATUS: open — direction confirmed (death launch/fling); awaiting implementation after the author's
-  playtest of REQ-021.
+- STATUS: landed 4f21ce8 — death launch/fling, the closest thing to ragdoll this kinematic engine
+  allows. A shot/explosive kill launches the body along a knock-back vector solved authority-side in
+  `_kill` — away from the attacker along the killer→victim line, upward bias, boom carries harder
+  and pops higher — riding the additive `die` event (`lx/ly/lz`; invariant 6 degrades safely to the
+  old in-place fall). Render-only (invariant 5). Fall/poison/sudden deaths solve to null; a
+  degenerate geometry (self / point-blank) pops straight up. The offset is measured from the death
+  spot captured at arm time and SET (not accumulated) each frame — the authority tick skips dead
+  members, so an additive offset would drift at the integral on the host tab. Tuning: `level.js`
+  `LAUNCH_*`. Gates: unit 188/188 (pure solver `death_launch.js` + `tests/death-launch.test.mjs`),
+  check clean, e2e:rounds ok:true (`launches` counter on the fight leg's blow kill), visual proof
+  `spike/fling-proof.mjs`.
 
 ### REQ-024 | Outer-space sky — starfield, planets, nebula, black hole; island arena floats in the void
 - date: 2026-12-19
@@ -1207,6 +1216,28 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-19 — **REQ-023 landed `4f21ce8`: death launch/fling — the killing blow knocks the body
+  flying (RaverRounds3D game session, Hermes).** The author's players asked for ragdoll on death;
+  true ragdoll is impossible here (draum ships kinematic `CharacterBody3D` only — no `RigidBody`,
+  no joints), so the author picked a death launch: the closest feasible thing to a ragdoll feel. A
+  shot or explosive kill now launches the victim's body along a cosmetic knock-back vector solved
+  authority-side in `_kill` — away from the attacker along the killer→victim line, with an upward
+  bias; boom carries harder and pops higher. The vector rides the additive `die` event (`lx/ly/lz`)
+  — invariant 6: an old peer ignores the unknown fields and degrades to the old in-place fall. 
+  Render-only (invariant 5): every tab offsets the dead body's mesh for the death window; the sim
+  position, hitboxes and round flow never see it. Fall / poison / sudden deaths solve to null (no
+  launch); a degenerate geometry (self-kill, point-blank) pops straight up. The offset is integrated
+  from the launch velocity (gravity arcs it down, ground friction settles the slide) and measured
+  from the death spot captured at arm time — SET, not accumulated, each frame; that matters because
+  the authority tick skips dead members, so an additive offset would drift at the integral on the
+  host tab (the render-layer bug the noodle-only fight leg could not catch). Tuning knobs are
+  `level.js` `LAUNCH_*`; playtest decides the feel. Gates: the pure solver `death_launch.js` is
+  unit-gated browser-free (`tests/death-launch.test.mjs` — away-from-killer direction, normalised
+  carry, boom>shot, degenerate pops, non-blow causes null); the e2e asserts the authority-side
+  `launches` counter on the fight leg's blow kill; `spike/fling-proof.mjs` is the visual proof (a
+  rigged body arcs up, carries away from the killer, lands without sinking, no authority-tab drift).
+  Unit 188/188, check clean, e2e:rounds ok:true.
 
 - 2026-12-19 — **BUG-019 landed `dd8fade`: the rigged weapon rides the skinned hand upright — no
   more upside-down pistol floating by the head while firing/reloading (RaverRounds3D game session,
