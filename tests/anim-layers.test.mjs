@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import {
-  isLowerBodyTrack, upperBodyTrackList, overlayWeight, blendWeight,
+  isLowerBodyTrack, upperBodyTrackList, withoutBoneTracks, overlayWeight, blendWeight,
   OVERLAY_BLEND, OVERLAY_PEAK_WEIGHT, OVERLAY_FADE, OverlayChannel, resolveBaseState, landHandoff,
   gaitFromMoveDir,
 } from '../packages/features/anim-layers/index.js';
@@ -56,6 +56,40 @@ test('upperBodyTrackList: pure, order-preserving, strips exactly the lower body'
   assert.notEqual(out, tracks, 'must return a new array');
   assert.deepEqual(out.map((t) => t.name),
     ['spine_02.quaternion', 'upperarm_r.quaternion', 'Head.quaternion', 'hand_l.quaternion']);
+});
+
+test('withoutBoneTracks: pure, order-preserving, drops exactly the named bones', () => {
+  const tracks = [
+    { name: 'spine_02.quaternion' }, { name: 'upperarm_r.quaternion' }, { name: 'spine_03.position' },
+    { name: 'Head.quaternion' }, { name: 'ik_hand_gun.quaternion' }, { name: 'hand_l.quaternion' },
+  ];
+  const snapshot = tracks.map((t) => t.name);
+  const out = withoutBoneTracks(tracks, ['spine_02', 'spine_03']);
+  assert.deepEqual(tracks.map((t) => t.name), snapshot, 'input must not be mutated');
+  assert.notEqual(out, tracks, 'must return a new array');
+  assert.deepEqual(out.map((t) => t.name),
+    ['upperarm_r.quaternion', 'Head.quaternion', 'ik_hand_gun.quaternion', 'hand_l.quaternion']);
+});
+
+test('BUG-020: gun overlays shed the torso twist but keep the arms + the gun socket', () => {
+  // the game policy (rigged_avatar.js OVERLAYS_STRIP_TORSO): pistol_shoot_fit / pistol_reload_fit
+  // drop spine_02/03 so the body stays on the aim yaw; hit_chest_fit keeps its torso (impact
+  // flinch, not a sustained aim state). Asserted against the REAL clips, browser-free.
+  const TORSO = ['spine_02', 'spine_03'];
+  const boneSet = (tracks) => new Set(tracks.map((t) => t.name.slice(0, t.name.lastIndexOf('.'))));
+  for (const name of ['pistol_shoot_fit', 'pistol_reload_fit']) {
+    const upper = upperBodyTrackList(clip(name).tracks);
+    assert.ok(boneSet(upper).has('spine_02') && boneSet(upper).has('spine_03'),
+      `${name}: the waist filter keeps the torso (this test is about the game policy on top)`);
+    const gun = boneSet(withoutBoneTracks(upper, TORSO));
+    assert.ok(!gun.has('spine_02') && !gun.has('spine_03'), `${name}: torso stripped`);
+    for (const b of ['clavicle_l', 'clavicle_r', 'upperarm_l', 'upperarm_r', 'lowerarm_l', 'lowerarm_r',
+                     'hand_l', 'hand_r', 'ik_hand_gun', 'neck_01', 'Head']) {
+      assert.ok(gun.has(b), `${name}: policy must keep ${b} — the shot pose + gun would be empty`);
+    }
+  }
+  const hit = boneSet(upperBodyTrackList(clip('hit_chest_fit').tracks));
+  assert.ok(hit.has('spine_02') && hit.has('spine_03'), 'hit_chest_fit: the flinch keeps the torso');
 });
 
 test('the real overlay clips keep the gun socket and lose every lower-body track', () => {

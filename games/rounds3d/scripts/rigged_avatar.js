@@ -40,7 +40,7 @@ import { loadSafe } from 'skap/runtime';
 import { charById } from './characters.js';
 import { PLAYER_H } from './level.js';
 import { isRootPositionTrack, flattenToFirstKey, jogTimeScale, isPositionTrack, scaleValues, rescaleFactor, SC_LIB_HEIGHT, AF_LIB_HEIGHT } from './clip_normalize.js';
-import { OverlayChannel, resolveBaseState, landHandoff, upperBodyTrackList, OVERLAY_FADE, LOCOMOTION_GAIT, gaitFromMoveDir } from '../vendor/features/anim-layers/index.js';
+import { OverlayChannel, resolveBaseState, landHandoff, upperBodyTrackList, withoutBoneTracks, OVERLAY_FADE, LOCOMOTION_GAIT, gaitFromMoveDir } from '../vendor/features/anim-layers/index.js';
 
 const POISON_GREEN = new THREE.Color('#2ee06a');
 const FADE = 0.12; // base-state crossfades: quick blends, not cuts — a stop reads settled inside the decel window
@@ -54,6 +54,14 @@ const LAND_IMPACT = 0.26;
 // REQ-011 overlay channel: the one-shots that ride the base instead of replacing it. Filtered to
 // above-waist tracks at build (anim_layers.js); fade windows live there too (OVERLAY_FADE).
 const OVERLAY_CLIPS = ['pistol_shoot_fit', 'pistol_reload_fit', 'hit_chest_fit'];
+// BUG-020: gun overlays must not twist the torso. The body's facing yaw tracks the aim
+// (rotation.y), so the shoot/reload poses' spine_02/spine_03 twist reads as "turning sideways
+// off the target" mid-combat. Strip the upper-spine tracks from the GUN overlays only — the hit
+// flinch keeps its torso (a momentary impact reaction, not a sustained aim state). The base
+// channel still plays the full-body originals, so the torso comes through from the base while the
+// arms + ik_hand_gun socket (the gun's parent) keep the shot pose.
+const OVERLAYS_STRIP_TORSO = new Set(['pistol_shoot_fit', 'pistol_reload_fit']);
+const TORSO_BONES = ['spine_02', 'spine_03'];
 
 // parsed-template cache: one loadSafe+parse per character id per tab; players clone from it
 const templateCache = new Map();
@@ -301,7 +309,8 @@ export class RiggedAvatar {
     for (const name of OVERLAY_CLIPS) {
       const entry = this._lib[name];
       if (!entry) continue;
-      const tracks = upperBodyTrackList(entry.clip.tracks);
+      let tracks = upperBodyTrackList(entry.clip.tracks);
+      if (OVERLAYS_STRIP_TORSO.has(name)) tracks = withoutBoneTracks(tracks, TORSO_BONES);
       // a distinct clip object even when nothing was stripped, so the overlay action can never
       // alias the base channel's action for the same clip
       const clip = new THREE.AnimationClip(entry.clip.name, entry.clip.duration, tracks);

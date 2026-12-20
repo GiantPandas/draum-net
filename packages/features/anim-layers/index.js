@@ -48,6 +48,19 @@ export function upperBodyTrackList(tracks) {
   return tracks.filter((t) => !isLowerBodyTrack(t.name));
 }
 
+/** Pure track-list filter -> everything EXCEPT the named bones' tracks. Composes after
+ *  upperBodyTrackList when a game's overlay policy has to shed more than the waist line: the
+ *  waist filter keeps the spine, but a torso twist baked into a one-shot reads as "turning
+ *  sideways off the aim" whenever the body's facing yaw tracks the target (rounds3d gun
+ *  overlays, BUG-020). Never mutates the input; same track-shape contract as above. */
+export function withoutBoneTracks(tracks, boneNames) {
+  const drop = boneNames instanceof Set ? boneNames : new Set(boneNames);
+  return tracks.filter((t) => {
+    const dot = t.name.lastIndexOf('.');
+    return !drop.has(dot < 0 ? t.name : t.name.slice(0, dot));
+  });
+}
+
 /** Godot-style filtered blend amount at overlay peak (see the header math). */
 export const OVERLAY_BLEND = 0.85;
 
