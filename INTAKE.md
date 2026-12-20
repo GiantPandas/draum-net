@@ -1335,10 +1335,44 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 ---
 
+### REQ-035 | Footstep level pass — normalization verified, all three turf takes halved in volume
+- date: 2026-12-19
+- from: RaverRounds3D game session (author playtest feedback)
+- type: feature
+- detail: Author playtested the REQ-033 turf takes: two landed well, one (turf_3 / step/powder)
+  read as "rustling leaves"; they first asked for a short replacement take similar to the two
+  good ones, then redirected mid-task to a level pass: "make sure all three footsteps are
+  normalized then reduce their volume to half." Normalization VERIFIED (not assumed): all three
+  had been loudnorm'd I=−14/TP−1.5 in the REQ-033 pass — peaks −1.5/−1.6/−3.1 dB and ebur128
+  −14.9 on turf_3 confirm it; the −70/−20 ebur128 readings on turf_2/turf_1 are gating artifacts
+  of sub-0.4 s files (volumedetect shows turf_2 clearly audible, mean −20.1 dB — it is not
+  silent). Then −6 dB (half amplitude) applied to all three takes, both formats (mp3 + webm),
+  in place: final peaks −7.5/−8.0/−9.0 dB, integrated ≈ −20 LUFS; game-folder copies
+  (footstep_1/2/3.{mp3,webm}) and staging updated, audition page rebuilt with corrected notes.
+  The replacement-take ask was withdrawn mid-task by the author — still available as a follow-up
+  (earshot `make --n` renders multiple takes of one design). Asset-only: unit 188/188, check
+  clean; e2e unaffected (headless makes no sound). Numbering note: filed locally as REQ-034 in
+  the same window the draum-net session filed its own REQ-034 (Hardee's); renumbered on rebase —
+  the asset commit message still says REQ-034, this ticket is the board truth.
+- STATUS: landed 9416dea — unit 188/188, check clean.
+
+---
+
 ## Session log (progress handoff)
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-19 — **REQ-035 landed `9416dea`: footstep level pass — normalization verified, volume
+  halved (RaverRounds3D game session, Hermes).** Author playtest: two turf takes landed, turf_3
+  (step/powder) read as rustling leaves; a short replacement take was requested then redirected
+  mid-task to "make sure all three are normalized then reduce their volume to half." Verified the
+  REQ-033 loudnorm actually held (peaks −1.5/−1.6/−3.1 dB; ebur128's −70/−20 on the sub-0.4 s
+  files are gating artifacts — volumedetect confirms turf_2 audible, not silent), then applied
+  −6 dB to all three takes in both formats: final peaks −7.5/−8.0/−9.0 dB ≈ −20 LUFS. Game folder
+  + staging updated in place, audition page rebuilt. Replacement-take option stays open. Filed as
+  REQ-034 in the same window the draum-net session filed its REQ-034 (Hardee's); renumbered on
+  rebase. Unit 188/188, check clean; e2e unaffected.
 
 - 2026-12-19 — **REQ-034 landed `37b9395`: Hardee's by the Turnpike ported into games/turnpike
   (draum-net dev session, Hermes, owner-directed).** The owner asked to finish the
