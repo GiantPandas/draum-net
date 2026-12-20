@@ -17,6 +17,9 @@ if (!fs.existsSync(path.join(gameDir, 'game.js'))) {
   process.exit(1);
 }
 const gameHeader = (await import(pathToFileURL(path.join(gameDir, 'game.js')).href)).game;
+// SITE_TITLE overrides the generated page title (a deploy site can brand itself differently
+// from the studio default); the workflow of a mirror repo sets it, local builds keep the default.
+const siteTitle = process.env.SITE_TITLE ?? `${gameHeader.name ?? gameName} — draum-net`;
 const draumDir = process.env.DRAUM_DIR ?? path.join(root, 'engine');
 // vendor/engine mirrors the server's URL space (lib/, node_modules/, skap/); a bare dist/lib copy
 // serves only engine chunks, which is enough when the game imports nothing else.
@@ -109,7 +112,7 @@ const page = `<!doctype html>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>${gameHeader.name ?? gameName} — draum-net</title>
+    <title>${siteTitle}</title>
     <style>html,body{background:#0e0f11;height:100%;margin:0;overflow:hidden}#stage{position:absolute;top:0;left:0}</style>
     <script type="importmap">${importMap}</script>
     ${boot}
