@@ -1294,10 +1294,42 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 ---
 
+### REQ-033 | Footsteps: gravel → astroturf — the ground looks like turf, players said gravel feels off
+- date: 2026-12-19
+- from: RaverRounds3D game session (player feedback relayed by the author)
+- type: feature
+- detail: Player feedback — "gravel feels off for the footsteps since the ground looks like
+  astroturf." The catalogue has no dedicated artificial-turf design, so three candidates were
+  rendered from the grass family: `footstep_turf_1` = step/lawn ("a footstep on a grass lawn",
+  0.73 s), `turf_2` = step/grass ("a soft crunchy footstep in dry grass", 0.33 s), `turf_3` =
+  step/powder ("a footstep in fresh snow", 0.86 s, soft attack — the muffled thud closest to
+  astroturf over a shock pad). The three rendered 6 dB apart (−20/−14/−14 LUFS) and the game
+  rotates takes 1–3 per stride, so all were loudnorm'd to −14 LUFS (TP −1.5, ffmpeg) — otherwise
+  the footstep cadence would pulse in level. `games/rounds3d/sfx/footstep_1/2/3.{mp3,webm}` were
+  replaced IN PLACE: zero code change (same table entries; `_sfxTake('footstep', 3)` now rotates
+  the turf takes), gravel originals stay in git history + the staging audition. The audition page
+  was rebuilt with all 28 sounds annotated (Movement section shows gravel vs turf side by side for
+  the A/B); the flavor pick is the author's — swapping a favorite in is one file copy or one table
+  line. Asset-only change: unit 188/188 + check clean; e2e unaffected (headless makes no sound).
+- STATUS: landed 5dd4a93 — unit 188/188, check clean.
+
+---
+
 ## Session log (progress handoff)
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-19 — **REQ-033 landed `5dd4a93`: astroturf footsteps replace gravel (RaverRounds3D game
+  session, Hermes).** Player feedback: the ground looks like turf, gravel felt off. No dedicated
+  artificial-turf design exists in the catalogue, so three grass-family candidates were rendered
+  (step/lawn 0.73 s, step/grass 0.33 s, step/powder 0.86 s soft-attack — the muffled one closest
+  to turf-over-shock-pad), loudnorm'd together to −14 LUFS (they rendered 6 dB apart and the game
+  rotates takes per stride — uneven LUFS would pulse the cadence), and copied over
+  `sfx/footstep_1/2/3.{mp3,webm}` IN PLACE: zero code change, `_sfxTake('footstep', 3)` now
+  rotates the turf takes. Audition page rebuilt (28 sounds, gravel vs turf side by side under
+  Movement) — flavor pick is the author's, swap is one file copy or one table line. Gravel stays
+  in git history. Unit 188/188, check clean; e2e unaffected (headless makes no sound).
 
 - 2026-12-19 — **REQ-032 landed `b14ba99`: the earshot SFX library is wired in — rendered sounds
   live for combat, shield, movement and vitals (RaverRounds3D game session, Hermes).** Author
