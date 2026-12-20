@@ -818,6 +818,10 @@ export class RoundsGame extends Node3D {
     this.phase = 'round';
     this.roundN = 1;
     this.roundT = 999999; // no round timer: _simRound guards sudden death in sandbox
+    // REQ-031: the test range rolls a RANDOM space scene on entry — there is no round flow to stay
+    // in lockstep with, so "always Nebula in the test room" is gone. Hard cut (fade 0); render-only,
+    // never on the wire. Live rounds keep the synced `next()` cycle in _flashGo.
+    this.sky?.random(0);
     for (let i = 2; i <= 6; i++) {
       const dm = this._newMember(`Dummy ${i - 1}`);
       dm.dummy = true;

@@ -5,8 +5,12 @@
 // paints its own dome from the same round number, so they never disagree about WHICH scene is up).
 //
 // Cycle: RoundsGame advances the variant on every round start (the _flashGo hook — the one per-tab
-// moment every round start reaches, authority AND clients), crossfading over ~2.5 s. The lobby and
-// sandbox show variant 0. `window.__testSky(i)` hard-cuts a variant for art/QA screenshots.
+// moment every round start reaches, authority AND clients), crossfading over ~2.5 s — so players in
+// a room always see the SAME scene each round (they never disagree about WHICH scene is up). The
+// lobby sits on variant 0; the test range (solo sandbox) rolls a RANDOM scene on entry
+// (`_sandboxStart` -> `sky.random(0)`, REQ-031) — there is no round flow to stay in lockstep with,
+// so "always Nebula in the test room" is gone. `window.__testSky(i)` hard-cuts a variant for
+// art/QA screenshots.
 //
 // Dome geometry: radius 900 inside the Camera3D far plane (2000), camera orbits ~42 u from centre,
 // so the dome always encloses the view. BackSide + depthWrite:false + renderOrder -1000 → drawn
@@ -349,5 +353,22 @@ export class SpaceSky extends Node3D {
   /** Advance the cycle by one — called on every round start, on every tab (render-only, no wire). */
   next() {
     this.setVariant((this._fade < 1 ? this._to : this._variant) + 1);
+  }
+
+  /** Roll a RANDOM scene (REQ-031) — `fadeS <= 0` hard-cuts (test-range entry), else crossfades.
+   *  Render-only and per-tab: the dome never crosses the wire, so this is safe anywhere there is no
+   *  round flow to stay in lockstep with (the solo test range). NOT used on round start — rounds keep
+   *  `next()` so every tab shows the same scene.
+   *  crypto.getRandomValues, NOT Math.random: the engine swaps Math.random for a seeded, deterministic
+   *  generator (lockstep/replay — see engine random.ts harnessRandom), so a Math.random pick is
+   *  reproducible — the test range would show the SAME scene every visit. This pick must be UNPREDICTABLE
+   *  (variety per entry), not reproducible; Web Crypto is untouched by the engine (same reason roomCode()
+   *  and ticket() use it). 256 % VARIANTS === 0 for VARIANTS=4, so byte % VARIANTS is uniform (no bias). */
+  random(fadeS = FADE_S) {
+    const b = new Uint8Array(1);
+    crypto.getRandomValues(b);
+    const i = b[0] % VARIANTS;
+    if (fadeS <= 0) this.instant(i);
+    else this.setVariant(i, fadeS);
   }
 }
