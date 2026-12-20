@@ -325,6 +325,18 @@ try {
   // game behavior); a global floor would read that suicide as "the bubble bit the catcher".
   const pad = await open('sandbox=1&level=ring&name=Padder&char=spacechad'); // ring pinned: the rim math below assumes it, and the sandbox leg's panel swap persists cfg.level for later boots. char pinned: the REQ-011 anim leg needs a RIGGED body (noodle has no animation channels); every other pad proof here is character-agnostic (sim-driven movement, aim, voice)
   await pad.page.waitForFunction(() => window.__rounds3d?.phase === 'round' && (window.__rounds3d?.dummies ?? 0) >= 4, { timeout: 25000 });
+  // BUG-019 regression read: the weapon must ride the SKINNED hand (`hand_r`), solved upright — not
+  // the `ik_hand_gun` IK control bone, which rolled the gun upside-down AND floated it off the hand
+  // under the shoot/reload overlays (probe spike/gun-orient.mjs: socket y≈1.37 vs hand y≈1.17 mid-
+  // reload, gun up-axis pointing world-DOWN). Player is idle at spawn here — the neutral pose.
+  await pad.page.waitForFunction(() => { const a = window.__actorOf?.(0); return a?.avatar?.built && a.avatar.gun; }, { timeout: 20000 });
+  const gunDiag = await pad.page.evaluate(() => {
+    const gun = window.__actorOf(0).avatar.gun;
+    gun.updateWorldMatrix(true, false);
+    const m = gun.matrixWorld.elements; // col-major: [4..6] = the Y (up) basis column
+    const l = Math.hypot(m[4], m[5], m[6]) || 1;
+    return { parent: gun.parent?.name ?? null, upY: m[5] / l };
+  });
   // verticality leg: one-way decks catch falls from above and launch pads fire a grounded player
   // straight up. __testPlace drops my fighter with zero velocity so real gravity resolves the
   // landing/pad contact — no mocks. This page is human-input: nobody walks off geometry mid-proof.
@@ -608,6 +620,10 @@ try {
     [`moving avatar stays in locomotion while one-shots play (base mid-hold=${animMid?.base}, moving-fire overlays=${anim?.shotMoving}, freeze tripwire=${anim?.freeze})`,
       ['jog_fwd_loop_fit', 'jog_back_loop_fit', 'jog_strafe_l_loop_fit', 'jog_strafe_r_loop_fit'].includes(animMid?.base)
         && (anim?.shotMoving ?? 0) >= 1 && anim?.freeze === 0],
+    // BUG-019: the weapon rides the skinned hand upright — not the ik_hand_gun IK control bone,
+    // which rolled it upside-down and floated it off the hand under the shoot/reload overlays.
+    [`rigged gun rides the skinned hand, upright (parent=${gunDiag?.parent}, up.y=${gunDiag?.upY?.toFixed(2)})`,
+      gunDiag?.parent === 'hand_r' && gunDiag?.upY > 0.5],
     // faces: every pool card renders a chip in the sandbox panel; clients render full card faces on offers
     [`every pool card renders a face chip (${chips})`, chips >= 27],
     [`draft overlays render full card faces (${bobFaces} svg on the drafted tab's page, drafted=[${JSON.stringify(drafted)}])`, bobFaces >= 1],

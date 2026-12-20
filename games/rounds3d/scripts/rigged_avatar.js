@@ -11,17 +11,18 @@
 // when the voice level rises; the dance loop through the end/draft phases) and an OVERLAY channel
 // where shoot/reload/hit one-shots ride as upper-body-filtered clips with a weight envelope —
 // legs keep cycling through them, they cancel on trigger, and they never freeze or strand the
-// base. Hit reactions are always live (the knockback sells them); the gun rides the `ik_hand_gun`
-// bone through every clip, overlay included.
+// base. Hit reactions are always live (the knockback sells them); the gun rides the SKINNED hand
+// through every clip, overlay included.
 //
 // Air detection is RELATIVE to the surface underfoot (`groundY`, the sim's floorY — -999 while
 // airborne): an absolute y threshold plays the jump pose on every deck (h 0.7–1.4). The noodle
 // got the same fix; the value rides an additive `fy` snapshot field (invariant-6 policy: render-
 // only, no version bump).
 //
-// The gun is a child of the `ik_hand_gun` bone — every clip in the library animates that socket
-// (locomotion tucks it, death and dance carry it), so the weapon rides the hand through all of
-// it. The scene's floating gun node stays the noodle's; the actor hides it while rigged.
+// The gun is parented to the SKINNED hand (`hand_r`), solved upright at build (`_tuneGunToHand`,
+// BUG-019): the old `ik_hand_gun` IK control bone desynced from the skinned hand under the
+// shoot/reload overlays, rolling the gun upside-down and floating it off the hand. The scene's
+// floating gun node stays the noodle's; the actor hides it while rigged.
 //
 // Height: every character renders at PLAYER_H. The build measures the rest-pose bounding box and
 // scales an inner group so the head lands at 1.6u and the feet at y=0 — "all the same height" is
@@ -315,6 +316,7 @@ export class RiggedAvatar {
     // drop the inner group so the DISPLAYED feet land at y=0, not just the rest-pose ones
     this.mixer.update(0.016);
     this._groundToPose();
+    this._tuneGunToHand(); // weapon rides the SKINNED hand, not the IK control bone (BUG-019)
     this.built = true;
   }
 
@@ -371,8 +373,9 @@ export class RiggedAvatar {
     return new THREE.Box3(min, max);
   }
 
-  /** The weapon rides the gun socket — every clip animates it, so it survives every state.
-   *  The skap blaster pistol (assets/gun.asset.js): barrel +Z, origin at the grip top (the fist). */
+  /** Loads the weapon and parks it on the gun socket as a TEMPORARY anchor — `_tuneGunToHand`
+   *  (run from build once the idle pose is sampled) re-parents it onto the skinned hand. The skap
+   *  blaster pistol (assets/gun.asset.js): barrel +Z, origin at the grip top (the fist). */
   async _attachGun() {
     const inst = await loadSafe(() => import('../assets/gun.asset.js'), {});
     if (inst.status !== 'ok') console.warn('gun asset not ok:', inst.problems);
@@ -387,6 +390,45 @@ export class RiggedAvatar {
     gun.rotation.x = -Math.PI / 2;
     gun.scale.setScalar(1.5); // chunky at third-person distance (the old slab gun was 0.75u long)
     gun.position.set(0, 0.015, 0.03);
+  }
+
+  /** Re-parent the weapon onto the SKINNED hand (`hand_r`) and bake an upright grip — BUG-019.
+   *  `ik_hand_gun` is an IK *control* bone on its own hierarchy (`ik_hand_root <- root`), never
+   *  part of the arm that skinning deforms; the runtime doesn't solve the rig's IK, and the
+   *  shoot/reload overlays drive the control bone's tracks separately from the arm's, so a gun
+   *  parented to it both rolls upside-down (the static -90° X tilt + socket frame) and drifts off
+   *  the hand mid-one-shot (probe: socket rose to y≈1.37 while hand_r fell to y≈1.17). Parenting to
+   *  `hand_r` — the bone the fist is skinned to — keeps the weapon in the grip through every clip.
+   *  The local transform is solved ONCE here, in the sampled idle pose: keep the socket's aim
+   *  (barrel) direction, roll the gun upright (world-up), and hold the grip at the socket's current
+   *  world point. The hand's idle frame is rig-independent (the solved quaternion matches across
+   *  the roster) but the grip offset is not, so it's solved per-rig, not hardcoded. */
+  _tuneGunToHand() {
+    const gun = this.gun;
+    if (!gun) return;
+    const hand = this.body.getObjectByName('hand_r');
+    if (!hand) return; // no skinned hand on this rig: leave the gun on its socket anchor
+    gun.updateWorldMatrix(true, false);
+    hand.updateWorldMatrix(true, false);
+    const Mgun = gun.matrixWorld.clone();
+    const Mhand = hand.matrixWorld.clone();
+    // desired world orientation: barrel along the socket's current aim, rolled upright (world-up)
+    const zA = new THREE.Vector3(Mgun.elements[8], Mgun.elements[9], Mgun.elements[10]).normalize();
+    const upW = new THREE.Vector3(0, 1, 0);
+    const yA = upW.clone().sub(zA.clone().multiplyScalar(upW.dot(zA))).normalize();
+    const xA = new THREE.Vector3().crossVectors(yA, zA);
+    const qDesired = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(xA, yA, zA));
+    const posDesired = new THREE.Vector3().setFromMatrixPosition(Mgun); // grip stays where the socket holds it
+    const scaleCur = new THREE.Vector3().setFromMatrixScale(Mgun); // preserve the gun's world scale
+    const Mlocal = Mhand.clone().invert().multiply(new THREE.Matrix4().compose(posDesired, qDesired, scaleCur));
+    hand.add(gun);
+    const pL = new THREE.Vector3();
+    const qL = new THREE.Quaternion();
+    const sL = new THREE.Vector3();
+    Mlocal.decompose(pL, qL, sL);
+    gun.position.copy(pL);
+    gun.quaternion.copy(qL);
+    gun.scale.copy(sL);
   }
 
   /** Rest-pose AABB in body space, SKINNING AWARE. Box3.setFromObject reads the base geometry and
