@@ -8,7 +8,7 @@ import {
   SPEED, GRAV, BULLET_GRAV, JUMP_V, PLAYER_R, PLAYER_H, GUN_Y, AIM_PLANE_Y, KILL_Y, HP, WEAPON,
   ROUND_TIME, WINS_NEEDED, OFFERS_DEFAULT, INTRO_TIME, END_TIME, DRAFT_TIME, MATCH_RESET, SUDDEN_DPS, SOLO_WAIT,
   POISON_TIME, poisonTick, EXPLODE_R, BLOCK,
-  SNAP_HZ, INPUT_HZ, MAX_BULLETS, CAM_DIST, CAM_HEIGHT, CAM_SPEED, SPAWNS, slotColor, onIsland, resolveSolids, pillarNormal, setActiveLevel, padAimDistance,
+  SNAP_HZ, INPUT_HZ, MAX_BULLETS, CAM_DIST, CAM_HEIGHT, CAM_SPEED, SPAWNS, slotColor, onIsland, resolveSolids, solidExit, setActiveLevel, padAimDistance,
   snapGround, padAt, PAD_V, PAD_CD, DECKS, PILLARS, moveBasis,
 } from './level.js';
 import { solveLaunch, samplePath, focusConvergedAim, straightAim, otsShotVelocity, surfaceAimPoint } from './ballistics.js'; // REQ-013 mortar solve + REQ-014 OTS focus convergence + straight-trajectory re-aim + OTS crosshair aim + BUG-021 surface aim point (pure module)
@@ -1581,27 +1581,37 @@ export class RoundsGame extends Node3D {
         // crazy over powered anyway" (author). Rounds now re-target only at bounce moments (see
         // the pillar-bounce block below → _retargetHoming), so movers can dodge between bounces.
 
-        // pillar collision: bounce, explode, or die — the flight's own height decides whether
-        // the box is in the way (shots lobbed over a short pillar pass; BUG-006 prep)
-        const nrm = pillarNormal(b.x, b.z, b.r, b.y);
-        if (nrm) {
+        // Solid-box collision — pillars AND decks, every face (BUG-024; author scope call:
+        // "Anything that looks like a solid surface, including deck sides should stop bullets").
+        // solidExit measures penetration on all three axes, reflects the minimum-penetration
+        // face and hands back the exit point: the round is pushed clear of the face it left, so
+        // one contact spends exactly one bounce (the old flip-without-push-out re-fired the
+        // overlap inside the same box every substep and burned all bounces mid-pillar — the
+        // "sometimes doesn't bounce on hit" report). Shots lobbed over short cover still pass:
+        // a sphere clearing a box top never collides (BUG-006 prep).
+        const ex = solidExit(b.x, b.y, b.z, b.r);
+        if (ex) {
           if (b.ex) {
             this._explode(b);
+            if (ex.kind === 'deck') this.diag.boomsGround += 1; // deck faces count as ground (gate hook)
             b.dead = true;
             break;
           }
           if (b.b > 0) {
             b.b -= 1;
-            if (nrm[0] !== 0) b.vx = -b.vx;
-            else b.vz = -b.vz;
-            b.vx *= b.kp;
-            b.vz *= b.kp;
+            // Reflect the winning face; damping matches the old pillar bounce: the normal
+            // component flips AND damps, the tangential components damp (kp = bounceKeep — the
+            // "half speed per bounce" contract). Vertical faces also damp the horizontal pair.
+            if (ex.axis === 0) { b.vx = -b.vx * b.kp; b.vz *= b.kp; }
+            else if (ex.axis === 1) { b.vy = -(b.vy ?? 0) * b.kp; b.vx *= b.kp; b.vz *= b.kp; }
+            else { b.vz = -b.vz * b.kp; b.vx *= b.kp; }
+            b.x = ex.x; b.y = ex.y; b.z = ex.z; // stand clear of the face — no re-trigger inside the box
             // REQ-013: bounce-triggered re-target (replaces the old homT steering window) — the
             // round re-solves a fresh arc at the nearest living foe, no leading (dodgeable).
             if (b.hom) this._retargetHoming(b);
             this._bulletChips(b); // a ricochet sparks off the surface — bounces stop being silent
           } else {
-            this._bulletChips(b, true); // no bounce left: pop where the round dies instead of vanishing into the pillar
+            this._bulletChips(b, true); // no bounce left: pop where the round dies instead of vanishing into the box
             b.dead = true;
             break;
           }
@@ -1610,24 +1620,26 @@ export class RoundsGame extends Node3D {
         // REQ-013 gate fold: the highest rise any ballistic round reached (e2e reads diag.arcRise)
         if (b.oy0 !== undefined) this.diag.arcRise = Math.max(this.diag.arcRise ?? 0, (b.ry ?? b.y) - b.oy0);
 
-        // surface collision: the deck top it crosses downward, or the island/satellite floor below
-        // it — pop like any other impact. Straight-trajectory era: only DESCENDING rounds (vy<0,
-        // i.e. aimed at a point below the muzzle) land here; flat and upward rounds fly past the
-        // floor and are culled by the life lease / world bound instead. Ascending rounds still pass
-        // through one-way decks (py >= h gate below).
-        if ((b.vy ?? 0) < 0) {
-          for (const dk of DECKS) {
-            if (py >= dk.h && b.y <= dk.h && Math.abs(b.x - dk.x) <= dk.hw + b.r && Math.abs(b.z - dk.z) <= dk.hd + b.r) {
-              // author playtest 2026-12-17: explosive rounds detonate on ANY surface — deck tops
-              // used to only chip (pillars and players always exploded; the ground never did)
-              if (b.ex) { this._explode(b); this.diag.boomsGround += 1; }
-              this._bulletChips(b, true);
-              b.dead = true;
-              break;
-            }
-          }
-          if (!b.dead && onIsland(b.x, b.z) && py >= 0 && b.y <= 0) {
-            if (b.ex) { this._explode(b); this.diag.boomsGround += 1; } // island/satellite floor — same rule
+        // Floor: the island/satellite top at y=0 (decks joined the solid-box solver above —
+        // BUG-024). Straight-trajectory era: only DESCENDING rounds (vy<0, i.e. aimed at a point
+        // below the muzzle) land here; flat and upward rounds fly past the floor and are culled
+        // by the life lease / world bound instead. Ascending rounds still pass through one-way
+        // decks for PLAYERS — the box solver above is bullet-only semantics. The `!ex` guard
+        // keeps one contact = one bounce: a round that already reflected off a box this substep
+        // can't also spend a bounce on the floor plane underneath it.
+        if (!ex && !b.dead && (b.vy ?? 0) < 0 && onIsland(b.x, b.z) && py >= 0 && b.y <= 0) {
+          if (b.ex) { this._explode(b); this.diag.boomsGround += 1; } // island/satellite floor — same rule as decks
+          else if (b.b > 0) {
+            // BUG-024: the floor ricochets too — reflect up, damp by bounceKeep (the same rule
+            // as every other surface), stand the round clear so the next substep can't re-trigger
+            b.b -= 1;
+            b.y = 0.02;
+            b.vy = -b.vy * b.kp;
+            b.vx *= b.kp;
+            b.vz *= b.kp;
+            if (b.hom) this._retargetHoming(b);
+            this._bulletChips(b);
+          } else {
             this._bulletChips(b, true);
             b.dead = true;
           }

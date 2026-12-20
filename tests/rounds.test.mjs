@@ -583,6 +583,55 @@ test('bullets bounce off pillar sides only when their flight overlaps the box (B
   assert.ok(L.pillarNormal(p.x, p.z, r), 'omitting y defaults to ground-level flight');
 });
 
+test('solidExit: every solid face reflects, one contact spends one bounce (BUG-024)', async () => {
+  const L = await import('../games/rounds3d/scripts/level.js');
+  const { LEVELS } = await import('../games/rounds3d/scripts/levels.js');
+  const lv = LEVELS[0]; // ring: pillars + deck stairs
+  const r = 0.22; // WEAPON.radius
+  const p = lv.pillars[0];
+
+  // 1. Pillar side hit at gun height: horizontal face, exit stands clear of the side, and the
+  //    face + push direction agree with the long-standing pillarNormal (same min-penetration axis).
+  const nrm = L.pillarNormal(p.x - (p.hw + r - 0.1), p.z, r, L.GUN_Y);
+  const hit = L.solidExit(p.x - (p.hw + r - 0.1), L.GUN_Y, p.z, r);
+  assert.ok(hit, 'gun-height side flight must collide');
+  assert.equal(hit.kind, 'pillar');
+  assert.equal(hit.axis, nrm[0] !== 0 ? 0 : 2, 'solidExit must agree with pillarNormal on the face');
+  assert.equal(hit.sign, nrm[0] !== 0 ? nrm[0] : nrm[1], '...and on the push direction');
+  assert.ok(Math.abs(hit.x - p.x) >= p.hw + r || Math.abs(hit.z - p.z) >= p.hd + r,
+    'the exit point must stand the round clear of the box');
+
+  // 2. One contact, one bounce: after the push-out the very next overlap test is clean — the
+  //    old flip-without-push-out re-fired inside the box every substep and burned every bounce
+  //    there ("sometimes doesn't bounce on hit").
+  assert.equal(L.solidExit(hit.x, hit.y, hit.z, r), null,
+    'a round pushed to its exit point must not re-collide with the same box');
+
+  // 3. Deck TOP hit (descending round, centred over the deck): the VERTICAL face wins — the
+  //    round bounces UP off the platform instead of being shoved out through its side.
+  const d = lv.decks[0];
+  const top = L.solidExit(d.x, d.h + r - 0.05, d.z, r);
+  assert.ok(top, 'a descending round must meet the deck top');
+  assert.equal(top.kind, 'deck');
+  assert.equal(top.axis, 1, 'deck tops reflect vertically');
+  assert.equal(top.sign, 1, '...upward');
+  assert.ok(top.y >= d.h + r, 'the exit stands the round above the surface');
+
+  // 4. Deck SIDE hit — author scope call: "anything that looks like a solid surface, including
+  //    deck sides should stop bullets". Decks block rounds now; the one-way grammar is for players.
+  const side = L.solidExit(d.x - (d.hw + r - 0.1), d.h * 0.5, d.z, r);
+  assert.ok(side, 'deck sides must stop bullets');
+  assert.equal(side.kind, 'deck');
+  assert.notEqual(side.axis, 1, 'a side hit reflects horizontally, not vertically');
+
+  // 5. Flights that clear the box pass: a round whose sphere is above the top never collides —
+  //    short cover stays honest for lobbed shots (BUG-006 prep).
+  assert.equal(L.solidExit(d.x, d.h + r + 0.2, d.z, r), null,
+    'a round flying clear over a deck must pass');
+  assert.equal(L.solidExit(p.x, p.h + r + 0.1, p.z, r), null,
+    'a round flying clear over a pillar must pass');
+});
+
 test('the render delay stays in the smooth window around the snapshot rate (REQ-009)', async () => {
   const L = await import('../games/rounds3d/scripts/level.js');
   // The interp buffer must hold ~1.2–2 snapshot intervals of depth: below that a single late

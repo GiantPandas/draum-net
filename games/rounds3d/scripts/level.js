@@ -136,7 +136,7 @@ let active = LEVELS[0];
 export let ISLAND = active.island; // main walkable circle
 export let SATS = active.sats;     // jump-only satellites
 export let PILLARS = active.pillars; // solid boxes: bullets bounce, players push out (below h); TOPS ARE LANDABLE (BUG-006) — one-way catch like decks, sides solid below the top
-export let DECKS = active.decks ?? [];   // platforms: ONE-WAY tops — jump up through, land on top when falling from above (stairs are stacked decks). Sides are SOLID walls for grounded/falling players (BUG-007); rising players pass through the side zone, which is what keeps stair hops alive. No bullet blocking — cover stays pillars' job.
+export let DECKS = active.decks ?? [];   // platforms: ONE-WAY tops — jump up through, land on top when falling from above (stairs are stacked decks). Sides are SOLID walls for grounded/falling players (BUG-007); rising players pass through the side zone, which is what keeps stair hops alive. Bullets see decks as SOLID BOXES too (BUG-024, author: "anything that looks like a solid surface, including deck sides should stop bullets") — the one-way grammar is a PLAYER contract only.
 export let PADS = active.pads ?? [];     // launch circles on the ground: a grounded player touching one fires straight up
 export let SPAWNS = active.spawns;   // ring slots; ids map modulo the list length
 
@@ -277,6 +277,67 @@ export function pillarNormal(x, z, r, y = 0) {
     const pz = p.hd + r - Math.abs(dz);
     if (px <= 0 || pz <= 0) continue;
     return px < pz ? [dx < 0 ? -1 : 1, 0] : [0, dz < 0 ? -1 : 1];
+  }
+  return null;
+}
+
+/**
+ * BUG-024 (author playtest 2026-12-20: "ricoche seems inconsistant. Sometimes doesn't bounce
+ * on hit" — scope call mid-fix: "Anything that looks like a solid surface, including deck sides
+ * should stop bullets"): the bullet-vs-solid solver. EVERY box that reads solid to the eye —
+ * pillar bodies AND deck bodies — reflects rounds, with penetration measured on all THREE axes
+ * and the minimum-penetration face winning: a round dropping onto a deck TOP bounces UP, a round
+ * flying into a deck SIDE bounces back (the old horizontal-only pillarNormal pushed a top-struck
+ * round out through the side, and decks never blocked bullets at all).
+ *
+ * Two bugs this closes at once:
+ *  1. the old bounce flipped velocity WITHOUT moving the round, so the next substep (fast rounds
+ *     cover up to 0.35u each) re-fired the overlap inside the same box and spent ANOTHER bounce —
+ *     a Ricochet round could burn every bounce mid-pillar and die there ("sometimes doesn't
+ *     bounce"). The exit point below stands the round 0.02u clear of the face it left: one
+ *     contact, exactly one bounce.
+ *  2. decks were bullet-transparent ("cover stays pillars' job") — superseded by the author's
+ *     all-surfaces call; the one-way grammar below stays a PLAYER contract, bullets see a box.
+ *
+ * The vertical gate comes for free: a round whose sphere clears a box top (oy <= 0) never
+ * collides — shots lobbed over short cover still pass (BUG-006 prep). Unit-gated against
+ * `pillarNormal` on shared cases + the one-bounce-per-contact property (tests/rounds.test.mjs).
+ *
+ * @param {number} x,y,z  sphere centre (the round)
+ * @param {number} r      sphere radius
+ * @returns {{axis:number, sign:number, kind:string, x:number, y:number, z:number}|null}
+ *   axis 0=x / 1=y / 2=z (the face to reflect), sign = push direction on that axis,
+ *   kind 'pillar'|'deck' (which box — diag semantics), x/y/z = the exit point just
+ *   outside the face; null when nothing overlaps.
+ */
+export function solidExit(x, y, z, r) {
+  const EPS = 0.02;
+  const test = (bx, by, bz, hw, hh, hd, kind) => {
+    const dx = x - bx; const dy = y - by; const dz = z - bz;
+    const ox = hw + r - Math.abs(dx);
+    if (ox <= 0) return null;
+    const oy = hh + r - Math.abs(dy);
+    if (oy <= 0) return null;
+    const oz = hd + r - Math.abs(dz);
+    if (oz <= 0) return null;
+    if (ox <= oy && ox <= oz) {
+      const s = dx < 0 ? -1 : 1; // tie-break order x → y → z: deterministic, matches pillarNormal's x-first
+      return { axis: 0, sign: s, kind, x: bx + s * (hw + r + EPS), y, z };
+    }
+    if (oy <= oz) {
+      const s = dy < 0 ? -1 : 1;
+      return { axis: 1, sign: s, kind, x, y: by + s * (hh + r + EPS), z };
+    }
+    const s = dz < 0 ? -1 : 1;
+    return { axis: 2, sign: s, kind, x, y, z: bz + s * (hd + r + EPS) };
+  };
+  for (const p of PILLARS) {
+    const hit = test(p.x, p.h / 2, p.z, p.hw, p.h / 2, p.hd, 'pillar');
+    if (hit) return hit;
+  }
+  for (const d of DECKS) {
+    const hit = test(d.x, d.h / 2, d.z, d.hw, d.h / 2, d.hd, 'deck');
+    if (hit) return hit;
   }
   return null;
 }

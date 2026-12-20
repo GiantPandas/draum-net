@@ -16,9 +16,9 @@ export const CARD_POOL = [
   // (REQ-027, author call 2026-12-19).
   { id: 'fastball', name: 'Fastball', desc: '+150% bullet speed, half fire rate', w: { speed: 2.5, interval: 2 } },
   { id: 'bigbullet', name: 'Big Bullet', desc: 'Much bigger bullets — easier to land hits', w: { radius: 2.2 } },
-  { id: 'ricochet', name: 'Ricochet', desc: '+2 bounces off pillars (half speed per bounce)', w: { bounces: 2 } },
+  { id: 'ricochet', name: 'Ricochet', desc: '+2 bounces off any surface (half speed per bounce)', w: { bounces: 2 } },
   // Re-targeting needs a bounce first — grant one so the card works standalone (ricochet stacks on top).
-  { id: 'targetbounce', name: 'Target Bounce', desc: '+1 bounce off pillars; each bounce re-aims at the nearest enemy', w: { homing: true, bounces: 1 } },
+  { id: 'targetbounce', name: 'Target Bounce', desc: '+1 bounce; each bounce re-aims at the nearest enemy', w: { homing: true, bounces: 1 } },
   { id: 'explosive', name: 'Explosive Bullets', desc: 'Bullets explode on impact — slower fire rate', w: { explosive: true, interval: 1.5 } },
   { id: 'poison', name: 'Poison', desc: 'Bullets deal their damage over time instead of on impact — +60% damage', w: { poison: true, dmg: 1.6 } },
   { id: 'barrage', name: 'Barrage', desc: '+2 bullets per shot in a wide spread, -45% damage each', w: { count: 2, spread: 0.16, dmg: 0.55 } },
