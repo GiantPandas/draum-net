@@ -28,6 +28,11 @@ import { padDraftStep } from './draft_pad.js';
 const BUBBLE_GEO = new THREE.SphereGeometry(1, 28, 18);
 const BUBBLE_MAT = new THREE.MeshBasicMaterial({ color: '#9fd8ff', transparent: true, opacity: 0.3, depthWrite: false });
 
+// Footstep stride (REQ-032): world units of grounded travel per footfall. A character's stride at
+// run speed is ~2.2u — smaller reads choppy, larger drags. Used by both movement-sound sites
+// (the authority's sim step and the client's prediction tick) so cadence matches everywhere.
+const FOOTSTEP_STRIDE = 2.2;
+
 // REQ-014 over-the-shoulder rig tuning. The OTS camera is a local cosmetic branch (per-tab, never
 // networked): aim keeps flowing through the same additive aimP/aim fields, so invariant 5 holds.
 const OTS_DIST = 4.6;         // camera sits this far BEHIND the player (u)
@@ -387,6 +392,7 @@ export class RoundsGame extends Node3D {
       }
       if (this.role === 'authority') this._tickAuthority(dt);
       else if (this.role === 'client') this._tickClient(dt);
+      this._vitalsWatch(); // REQ-032: heal pings, poison bubbles, low-HP heartbeat — local tab only
       this._updateHint(); // REQ-013: the dotted trajectory hint — per frame, local per tab
     } catch (e) {
       if (this.errors.length < 8) this.errors.push(`tick: ${e?.message ?? e}`);
@@ -1248,6 +1254,10 @@ export class RoundsGame extends Node3D {
       const sp = SPEED * pstats.speedMul * (m.hp < m.mhp * 0.5 ? (pstats.lowHpSpeed ?? 1) : 1);
       const px0 = m.x;
       const pz0 = m.z;
+      // movement SFX capture (REQ-032): the step consumes prevJump/floorY, so the jump/land edges
+      // must be read BEFORE it — same conditions movement.js itself uses for the jump impulse.
+      const wasAir = m.floorY <= -900;
+      const jumpEdge = jump && !m.prevJump && m.floorY > -900 && this.phase === 'round';
       const mvRes = stepMovement(m, { move, jump }, dt, {
         sp, gravMul: pstats.gravMul ?? 1, jumpMul: pstats.jumpMul ?? 1,
         round: this.phase === 'round', now: this.simT,
@@ -1272,6 +1282,24 @@ export class RoundsGame extends Node3D {
         this.diag.padFires = (this.diag.padFires ?? 0) + 1;
         this.tree.playSound('pad', { at: [m.x, m.y, m.z], volume: 0.5 });
         this.host.broadcast({ t: 'event', kind: 'pad', x: R2(m.x), y: R2(m.y), z: R2(m.z) });
+      }
+      // local movement SFX (REQ-032): the authority's OWN member only — this tab is member 0 (no
+      // youId here); client tabs hear their own body from prediction in _predictTick instead.
+      // Other players' jumps/footsteps stay visual in v1: per-step wire events are spam for little
+      // gain. Render-only — nothing here is sent (invariant 5).
+      if (id === (this.youId ?? 0) && this.phase === 'round' && m.alive && !m.spect) {
+        if (jumpEdge && !mvRes.padFired) {
+          this.tree.playSound('jump', { at: [m.x, m.y, m.z], volume: 0.4 });
+        } else if (wasAir && m.floorY > -900 && !mvRes.padFired) {
+          this.tree.playSound('land', { at: [m.x, m.y, m.z], volume: 0.4 });
+        }
+        if (m.floorY > -900) { // grounded strides: distance-accumulator, not a timer — sprinting and
+          m._stepAcc = (m._stepAcc ?? 0) + Math.hypot(m.x - px0, m.z - pz0); // walking get their true cadence
+          if (m._stepAcc >= FOOTSTEP_STRIDE) {
+            m._stepAcc = 0;
+            this.tree.playSound(this._sfxTake('footstep', 3), { at: [m.x, m.y, m.z], volume: 0.25 });
+          }
+        }
       }
 
       if (aim) {
@@ -1750,6 +1778,12 @@ export class RoundsGame extends Node3D {
     const hitActor = this._actorFor(fid);
     hitActor.flash();
     hitActor.avatar?.playHit?.(); // the knockback sells the reaction — even mid-jog
+    // impact sound (REQ-032): clients never simulate bullets, so the thwack rides the wire like
+    // `die`/`boom` do — additive `hit` kind, authority plays its own locally (it never hears its
+    // own broadcast). Killer Instinct crits get the heavier crack. Poison impacts included: it is
+    // a physical hit even when the damage story is told by the drip.
+    this.tree.playSound(crit ? 'hit_crit' : 'hit', { at: [f.x, f.y + 1, f.z], volume: crit ? 0.45 : 0.4 });
+    this.host.broadcast({ t: 'event', kind: 'hit', x: R2(f.x), y: R2(f.y + 1), z: R2(f.z), crit });
     // floor hp across the session for MY fighter only — QA/e2e reads this to prove "nothing ever
     // hit the player". Scoped to member 0 deliberately: dummies dying (e.g. to their own parried
     // round) must not pollute the assertion with somebody else's damage ledger.
@@ -1853,7 +1887,7 @@ export class RoundsGame extends Node3D {
       this.phase = 'matchend';
       this.phaseT = MATCH_RESET;
       this.host.broadcast({ t: 'event', kind: 'match_end', id: this.winnerId, name: w.name });
-      this.tree.playSound('win', { volume: 0.55 });
+      this.tree.playSound(this.winnerId === 0 ? 'win' : 'defeat', { volume: 0.55 }); // the champion hears the fanfare, the host-tab loser hears the descent (REQ-032)
       this._banner(`${w.name} WINS THE MATCH! New match starting…`);
       if (this.winnerId === 0) this._awardBucks(MATCH_BUCKS); // the host tab won the match
     } else {
@@ -2244,6 +2278,15 @@ export class RoundsGame extends Node3D {
         }
         break;
       }
+      case 'hit': {
+        // body impact (REQ-032): additive kind — old peers ignore it safely (protocol policy).
+        // The authority plays its own locally in _hitPlayer; every tab hears the thwack, or the
+        // heavier Killer Instinct crack, where the round actually landed.
+        if (typeof msg.x === 'number') {
+          this.tree.playSound(msg.crit ? 'hit_crit' : 'hit', { at: [msg.x, msg.y ?? 0, msg.z], volume: msg.crit ? 0.45 : 0.4 });
+        }
+        break;
+      }
       case 'pad': {
         // a launch pad fired somewhere — every tab hears the whoosh at the pad (the arc itself is
         // authority-simulated and rides snapshots)
@@ -2316,7 +2359,7 @@ export class RoundsGame extends Node3D {
       case 'match_end':
         this._banner(`${msg.name} WINS THE MATCH! New match starting…`);
         if (msg.id === this.youId) this._awardBucks(MATCH_BUCKS);
-        this.tree.playSound('win', { volume: 0.55 });
+        this.tree.playSound(msg.id === this.youId ? 'win' : 'defeat', { volume: 0.55 }); // champion hears the fanfare, everyone else the descent (REQ-032)
         break;
       case 'match_start':
         for (const m of this.pstate.values()) {
@@ -2387,6 +2430,8 @@ export class RoundsGame extends Node3D {
     if (p.id === this.youId) {
       this.diag.spect = m.spect;
       if (!this.diag.movedFrom) this.diag.movedFrom = [p.x, p.z];
+      this._selfPo = !!p.po; // poison bit mirror for the vitals watch (REQ-032) — the client's
+      // pstate rows carry no poisonPool/poisonUntil (authority-only fields), so the watch reads this
     }
 
     const actor = this._actorFor(p.id);
@@ -2443,6 +2488,57 @@ export class RoundsGame extends Node3D {
     // REQ-010: the local player's row reconciles the prediction (hard rows re-seed from truth)
     if (p.id === this.youId) this._reconcilePred(p, jump);
     actor.visible = true;
+  }
+
+  /**
+   * Random take of a multi-take sound ('shoot' + 3 → 'shoot_1'|'shoot_2'|'shoot_3'): rapid repeats
+   * stop sounding machine-gunned. The engine seeds Math.random for lockstep, but audio is
+   * render-only juice, not a gameplay truth — the sky pick needed crypto (REQ-031), footsteps
+   * don't. The static habits lint skips non-literal names; every take is a real table entry, so
+   * the runtime _soundKnown gate is happy too.
+   */
+  _sfxTake(base, n) {
+    return n > 1 ? `${base}_${1 + Math.floor(Math.random() * n)}` : base;
+  }
+
+  /**
+   * Vitals feedback (REQ-032): heal pings, poison-drip bubbles, low-HP heartbeat. Pure render-side
+   * — reads the local tab's OWN member row (authority truth on the host tab, the 20 Hz snapshot
+   * mirror on clients) and plays unpositioned stings; touches neither sim nor wire.
+   *
+   * Thresholds are deliberate. Only BIG heals ping (Mending Reload +10, Extra Health +25):
+   * Lifetap's +2-per-hit and Beetle's slow regen would machine-gun a sound under autofire, so they
+   * stay quiet by design. Poison bubbles ride the drip-tick steps only (hp drop ≤ 3 — the same
+   * heuristic the client damage numbers use) and only while actually poisoned, so sudden-death
+   * chip never false-fires. The heartbeat re-triggers the 1 s lub-dub once a second under 30% hp:
+   * tree.playSound hands back no node to stop, so a periodic one-shot is honest where a loop would
+   * need lifecycle management — and headless traces stay truthful (unknown/looping sounds aside).
+   */
+  _vitalsWatch() {
+    if (this.phase !== 'round' && !this.sandbox) { this._vit = null; return; }
+    const me = this.pstate.get(this.youId ?? 0);
+    if (!me || !me.alive || me.spect) { this._vit = null; return; } // death/respawn/spectate resets the baseline
+    const v = this._vit ?? (this._vit = { hp: me.hp, healAt: -9, poisAt: -9, beatAt: -9 });
+    const dHp = me.hp - v.hp;
+    v.hp = me.hp;
+    if (dHp < -0.01 && dHp >= -3) {
+      // small drip steps = poison ticks; gate on actual poison state (authority reads its own
+      // fields, clients the mirrored `po` bit) so chip damage never sounds like bubbles
+      const poisoned = this.role === 'authority'
+        ? ((me.poisonPool ?? 0) > 0 && me.poisonUntil > this.simT)
+        : !!this._selfPo;
+      if (poisoned && this.simT - v.poisAt > 1.2) {
+        v.poisAt = this.simT;
+        this.tree.playSound('poison', { volume: 0.3 }); // the green numbers already say drip; this is the bubble under them
+      }
+    } else if (dHp >= 5 && this.simT - v.healAt > 1) {
+      v.healAt = this.simT;
+      this.tree.playSound('heal', { volume: 0.45 });
+    }
+    if (me.hp < me.mhp * 0.3 && this.simT - v.beatAt >= 1) {
+      v.beatAt = this.simT;
+      this.tree.playSound('low_health', { volume: 0.35 });
+    }
   }
 
   _tickClient(dt) {
@@ -2559,10 +2655,27 @@ export class RoundsGame extends Node3D {
       r.dz *= 1 - k;
       if (Math.hypot(r.dx, r.dy, r.dz) < 0.01) this.predRecon = null;
     }
-    stepMovement(pred, this._lastSend ?? { move: [0, 0], jump: false }, dt, {
+    const inp = this._lastSend ?? { move: [0, 0], jump: false };
+    // movement SFX (REQ-032): the predicted body IS your body on this tab, so jump/land/stride
+    // sound instantly from prediction. Render-only — nothing is sent (invariant 5); the authority
+    // tab's own body sounds from its sim step instead, and other players stay visual in v1.
+    const wasAir = pred.floorY <= -900;
+    const jumpEdge = !!inp.jump && !pred.prevJump && pred.floorY > -900;
+    const px0 = pred.x;
+    const pz0 = pred.z;
+    stepMovement(pred, inp, dt, {
       sp, gravMul: pstats.gravMul ?? 1, jumpMul: pstats.jumpMul ?? 1,
       round: true, now: this.simT,
     });
+    if (jumpEdge) this.tree.playSound('jump', { at: [pred.x, pred.y, pred.z], volume: 0.4 });
+    else if (wasAir && pred.floorY > -900) this.tree.playSound('land', { at: [pred.x, pred.y, pred.z], volume: 0.4 });
+    if (pred.floorY > -900) { // grounded strides: distance accumulator, same as the authority's site
+      pred._stepAcc = (pred._stepAcc ?? 0) + Math.hypot(pred.x - px0, pred.z - pz0);
+      if (pred._stepAcc >= FOOTSTEP_STRIDE) {
+        pred._stepAcc = 0;
+        this.tree.playSound(this._sfxTake('footstep', 3), { at: [pred.x, pred.y, pred.z], volume: 0.25 });
+      }
+    }
     this.diag.pred.steps += 1;
     actor.predicted = [pred.x, pred.y, pred.z];
   }
@@ -3080,6 +3193,8 @@ export class RoundsGame extends Node3D {
    *  never user input, so innerHTML here is safe by construction. */
   _showDraft(cards) {
     const $ = (id) => document.getElementById(id);
+    // the deal (REQ-032): cards fanning onto the table — every tab that shows an offer hears it once
+    this.tree.playSound('card_deal', { volume: 0.5 });
     // defensive: a re-show without a hide in between must not stack listeners
     if (this._draftKey) {
       window.removeEventListener('keydown', this._draftKey);

@@ -36,7 +36,11 @@ export const input = {
   mute: ['pad:select'],
 };
 
-// ZzFX parameter lists (https://killedbyapixel.github.io/ZzFX/) — short blips for v1 juice.
+// ZzFX parameter lists (https://killedbyapixel.github.io/ZzFX/) — short blips for v1 juice, PLUS
+// earshot-rendered file entries (REQ-032, 2026-12-19): file paths pass through the normalizer
+// untouched (vendor/features/sounds), resolved from the game root, so sfx/*.mp3|webm live beside
+// game.js. Rendered levels are FIRST PASS — the pause-menu sfxVol slider + the author's playtest
+// are the tuning knobs. Names stay semantic: swapping a take or a shield flavor is one line here.
 // Normalized loudness: param 0 is the buffer volume and the engine builds via buildSamples(),
 // which skips ZzFX's 0.3 master scale, so effective peak ≈ param0 × play volume. Measured offline
 // (ZzFX.buildSamples in node) — combat sounds land ~0.20 eff peak as tight transients (60–165ms,
@@ -45,25 +49,33 @@ export const input = {
 // every kill and must never dominate. The old tables chirped UP (positive slide) and sustained
 // ~0.26 eff RMS for 100–450ms: that bloom was the "blooy and harsh" report; do not reintroduce it.
 export const sounds = {
-  // FPS gun: 1ms attack, powder crackle, 800Hz one-shot drop, body at 70%, LP 4.2k — 61ms crunch
-  shoot: [0.48, , 1300, 0.001, 0, 0.06, , 1, -3, , -800, 0.005, , 0.03, , , , 0.7, , 4200],
-  // impact thwack (called at pitch 0.6 → lands ~120ms meatier than designed)
-  hit: [0.5, , 520, 0.003, 0, 0.07, , 1, -2.5, , -260, 0.006, , 0.03, , , , 0.7, , 2600],
+  // --- earshot renders (REQ-032) ---------------------------------------------------------------
+  shoot: 'sfx/shoot_1.mp3',         // + shoot_2/3: _sfxTake() rolls a random take per shot so
+  shoot_2: 'sfx/shoot_2.mp3',       //   autofire never machine-guns one sample
+  shoot_3: 'sfx/shoot_3.mp3',
+  hit: 'sfx/hit.mp3',               // body impact — now fires at PLAYER hits too, via the
+  hit_crit: 'sfx/hit_crit.mp3',     //   additive `hit` event (Killer Instinct crits crack heavier)
+  reload: 'sfx/reload.mp3',         // magazine click + slide rack
+  boom: 'sfx/explosion.mp3',        // Explosive Bullets detonation
+  block: 'sfx/shield_deploy_3.mp3', // bubble DEPLOY: zap→hum sting (deploy flavors 1/2 staged in sfx/)
+  catch: 'sfx/shield_deflect.mp3',  // shield DEFLECT: the reward thunk-and-shimmer
+  jump: 'sfx/jump.mp3',             // own body only: prediction on clients, sim step on the host
+  land: 'sfx/land.mp3',
+  footstep_1: 'sfx/footstep_1.mp3', // gravel strides, _sfxTake() rolls per step
+  footstep_2: 'sfx/footstep_2.mp3',
+  footstep_3: 'sfx/footstep_3.mp3',
+  heal: 'sfx/heal.mp3',             // big heals ping (Mending Reload, Extra Health); +2 drips stay quiet
+  defeat: 'sfx/defeat.mp3',         // the loser's match-end sting — `win` is the champion's now
+  low_health: 'sfx/low_health.webm', // heartbeat under 30% hp; .webm keeps a future true loop seam-safe
+  poison: 'sfx/poison.mp3',         // bubbles under the green drip numbers while poisoned
+  card_deal: 'sfx/card_deal.mp3',   // the offer fan onto the draft table
+  // --- ZzFX blips that stay (author-tuned; no rendered counterpart chosen yet) ------------------
   // death: quietest combat-adjacent sound — short fall-off, no bloom (was 450ms at eff 0.30)
   die: [0.35, , 480, 0.006, 0, 0.17, , 1, -1.5, , -240, 0.02, , , , , , 0.55, , 2000],
-  // explosive detonation: low weight thump without the old 460ms swell
-  boom: [0.45, , 200, 0.004, 0, 0.16, , 1, -3, , -120, 0.02, , 0.03, , , , 0.5, , 1800],
-  // block catch: the reward clang — a metallic ring (was a 67ms tok; author 2026-12-16 asked for
-  // "a clang sound for a successful block"). Sits in the sting band on purpose: it is the payoff.
-  catch: [0.5, , 1350, 0.002, 0.04, 0.14, 1, 1.1, , , -70, 0.004, , 0.03, , , , 0.65, , 5200],
-  // bubble activation: a pressurised pop falling into place
-  block: [0.45, , 600, 0.002, 0, 0.08, , 1, -4, , -350, 0.008, , 0.02, , , , 0.65, , 3000],
   // stings: musical, unchanged — they sit just above combat sounds by design
   round: [0.5, , 1046, , 0.03, 0.18, 1, 1.4, , , 520, 0.05],
   win: [0.5, , 784, , 0.04, 0.25, 1, 1.2, , , 392, 0.06],
   pick: [0.5, , 660, , 0.02, 0.12, 1, 1.5, , , 880, 0.04],
-  // magazine refill: a dry mechanical clack
-  reload: [0.42, , 380, 0.002, 0.01, 0.05, , 1, -2, , -140, 0.006, , 0.02, , , , 0.6, , 2200],
   // round striking a wall/pillar: a quiet 26ms click (author 2026-12-16: impacts were silent).
   // Deliberately the softest sound in the game — ricochets fire it per bounce under autofire.
   tick: [0.25, , 800, 0.001, 0, 0.025, , 1, , , -250, 0.003, , 0.06, , , , 0.35, , 5000],

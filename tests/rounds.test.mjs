@@ -3,6 +3,7 @@
 // seconds instead of needing a live match.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url'; // REQ-032: file-path sound entries must resolve to real assets (existsSync comes from the hoisted node:fs import below)
 import { computeStats, CARD_POOL } from '../games/rounds3d/scripts/cards.js';
 import { angleDelta, WEAPON, HP, PLAYER_R, GUN_Y, padAimDistance, PAD_AIM_MIN, PAD_AIM_MAX, moveBasis, poisonTick, POISON_TIME } from '../games/rounds3d/scripts/level.js';
 import { straightAim, spreadAim, otsShotVelocity, OTS_AIM_MIN_FWD } from '../games/rounds3d/scripts/ballistics.js';
@@ -352,21 +353,37 @@ test('sound table stays normalized and bloom-free', async () => {
   const { soundTableProblems } = await import('../games/rounds3d/vendor/features/sounds/index.js');
   // warnAbove 0.6: param0 above that at the game's play volumes (~0.5) is unnormalized territory
   assert.deepEqual(soundTableProblems(sounds, 0.6), []);
-  const combat = ['shoot', 'hit', 'die', 'boom', 'block', 'catch', 'reload', 'tick'];
+  // REQ-032: the table mixes two layers — ZzFX arrays (param0 lint below) and earshot-rendered
+  // file paths (LUFS-normalized renders; levels are playtest-tuned, param0 does not apply).
+  // The structural lint only speaks ZzFX; file entries get their own existence gate underneath.
+  const zz = (name) => (Array.isArray(sounds[name]) ? sounds[name] : null);
+  const combat = ['shoot', 'hit', 'die', 'boom', 'block', 'catch', 'reload', 'tick'].filter((n) => zz(n));
   for (const name of combat) {
-    const p = sounds[name];
+    const p = zz(name);
     // slide (param 8) must never be positive: that is the rising chirp that read as "bloomy"
     assert.ok(!(p[8] > 0), `sounds.${name} has a positive slide (${p[8]}) — rising chirp, the bloom mechanism`);
     // deltaSlide (param 9) likewise
     assert.ok(!(p[9] > 0), `sounds.${name} has a positive deltaSlide (${p[9]}) — accelerating chirp`);
   }
-  // die stays deliberately quieter than every loud combat sound (it also plays at a lower call
-  // volume; both layers normalize together) — except tick, the deliberate wall-click floor below it
+  // die stays deliberately quieter than every remaining loud ZzFX combat sound (it also plays at a
+  // lower call volume; both layers normalize together) — except tick, the deliberate wall-click
+  // floor below it. After REQ-032 moved combat to renders, the loud-array set may be empty; the
+  // comparison stays meaningful for whatever ZzFX arrays remain.
   const loud = combat.filter((n) => n !== 'die' && n !== 'tick');
-  assert.ok(sounds.die[0] < Math.min(...loud.map((n) => sounds[n][0])),
-    'sounds.die must stay the quietest loud combat sound');
+  if (loud.length) {
+    assert.ok(sounds.die[0] < Math.min(...loud.map((n) => zz(n)[0])),
+      'sounds.die must stay the quietest loud combat sound');
+  }
   // and the impact click stays quieter still: ricochets fire it per bounce under autofire
   assert.ok(sounds.tick[0] < sounds.die[0], 'sounds.tick must sit below die — it is per-bounce');
+  // REQ-032: every file-path entry must resolve to a real asset under games/rounds3d/ — a typo or
+  // a missing copy fails here, not as a silent console.warn at boot (the engine degrades softly).
+  const fileEntries = Object.entries(sounds).filter(([, v]) => typeof v === 'string');
+  assert.ok(fileEntries.length >= 18, 'the earshot render set should be wired into the table');
+  for (const [name, v] of fileEntries) {
+    assert.ok(existsSync(fileURLToPath(new URL(`../games/rounds3d/${v}`, import.meta.url))),
+      `sounds.${name} points at a missing file: ${v}`);
+  }
 });
 
 // Verticality lane: deck landings are one-way physics — jump up through, catch when falling from
