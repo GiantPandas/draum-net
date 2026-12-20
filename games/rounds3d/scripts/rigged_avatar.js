@@ -431,6 +431,24 @@ export class RiggedAvatar {
     gun.scale.copy(sL);
   }
 
+  /** World-space muzzle tip — the business end of the barrel — or null when no rigged weapon is
+   *  built. The authority spawns rounds HERE (not the body center) so projectiles visibly leave the
+   *  weapon the player is holding (author playtest 2026-12-19: "projectiles ... come out of center
+   *  of player mesh"). Asset-local barrel end is [0, 0.028, 0.285] (assets/gun.asset.js: the muzzle
+   *  brake protrudes past the slide); matrixWorld carries the hand-bone pose + the 1.5 build scale.
+   *  Gated on `built` so a disposed avatar (gun detached) never reports a stale muzzle. */
+  muzzleWorld() {
+    if (!this.built || !this.gun) return null;
+    this.gun.updateWorldMatrix(true, false);
+    const e = this.gun.matrixWorld.elements;
+    const LY = 0.028, LZ = 0.285; // asset-local muzzle tip (barrel end), see assets/gun.asset.js
+    return [
+      e[12] + e[4] * LY + e[8] * LZ,
+      e[13] + e[5] * LY + e[9] * LZ,
+      e[14] + e[6] * LY + e[10] * LZ,
+    ];
+  }
+
   /** Rest-pose AABB in body space, SKINNING AWARE. Box3.setFromObject reads the base geometry and
    *  ignores bones, which anchors some rigs (the duck) above the ground; this samples the skinned
    *  surface through each mesh's skeleton so the feet land where they render. Run at build time with

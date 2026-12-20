@@ -89,6 +89,7 @@ const readDiag = () => {
     countTicks: d.countTicks ?? 0, countGo: d.countGo ?? 0, feed: d.feed ?? 0,
     arcShots: d.arcShots ?? 0, arcRise: d.arcRise ?? 0, // REQ-013 gate hooks (authority-only)
     launches: d.launches ?? 0, // REQ-023 gate hook: deaths that armed a death-fling (authority-only)
+    muzzleSpawns: d.muzzleSpawns ?? 0, // gate hook: volleys spawned at the rigged gun's muzzle (authority-only)
     hintDots: d.hintDots ?? 0, // REQ-013: trajectory-hint dots rendered on THIS tab
     viewMode: d.viewMode ?? 'iso', otsLocked: d.otsLocked ?? false, // REQ-014: camera mode + pointer-lock state
     movedFrom: d.movedFrom, positions: d.positions ?? null, spect: d.spect, talkers: d.talkers, cos: d.cos, bucks: d.bucks,
@@ -613,6 +614,10 @@ try {
     [`pitched shots hit grounded targets from a deck (note #5, target ${tgt?.k} hp ${hpBefore}→hit=${pitchHit})`, pitchHit === true],
     // gamepad: fake-hardware stub drives the real input path — bindings, twin-stick aim mapping, voice shim
     [`pad left stick moves and trigger fires (${padMoved.toFixed(2)}u, bullets=${p.bulletsFired})`, padMoved > 0.5 && p.bulletsFired >= 1],
+    // author playtest 2026-12-19 ("projectiles ... come out of center of player mesh"): rounds must
+    // leave the BARREL. The rigged pad fighter's trigger volley is the muzzle-spawn proof — the noodle
+    // fight leg falls back to the chest, so only this leg can observe the barrel spawn.
+    [`rounds leave the barrel, not the chest (muzzleSpawns=${p.muzzleSpawns})`, p.muzzleSpawns >= 1],
     [`right stick swings the authority aim vector (dot=${aimDot})`, aimDot !== null && aimDot < 0],
     [`pad talk/mute drives the voice gate (talk ${vBefore.talk}→${talkHeld}→${vAfter.talk}, mute flipped)`, talkHeld === true && vAfter.talk === false && vAfter.muted !== vBefore.muted],
     // REQ-003: draft-overlay pad navigation — the stick cycled the highlight one step and A

@@ -157,6 +157,7 @@ export class RoundsGame extends Node3D {
       boomsGround: 0, // gate hook: explosive rounds that detonated on a GROUND surface (deck/floor)
       // — the author playtest caught them chipping silently there while pillars/players exploded
       launches: 0, // REQ-023 gate hook: deaths that armed a death-fling knock-back (authority-only)
+      muzzleSpawns: 0, // gate hook (author playtest 2026-12-19): volleys spawned at the rigged gun's world muzzle, not the body center (authority-only)
       viewMode: 'iso', otsLocked: false, // REQ-014 gate hooks: the active camera mode + pointer-lock state
       spect: null, pickAckOk: 0, pickAckNo: 0, rigsBuilt: 0, rigsFailed: 0, rigsLastError: null, talkers: {}, cos: {}, chars: {}, bucks: 0, warpMax: 0, interpMax: 0, roundStartResets: 0, movedPath: {}, sandbox: false, dummies: 0, errors: this.errors,
       // REQ-007/008 gates: the draft timer actually started at the configured time (authority),
@@ -1363,18 +1364,26 @@ export class RoundsGame extends Node3D {
     // no authority-side re-convergence. The old baseD chased the ground-hit point (aimPt), which
     // lands behind the player below the horizon and swung the shot sideways; bots / old clients
     // send a plain aim and fly parallel exactly as before.
+    // The round leaves the BARREL, not the body center (author playtest 2026-12-19): a rigged
+    // weapon's world muzzle is the spawn + ballistics origin; the noodle body / unbuilt gun falls
+    // back to the body center (the old behavior). Solved once per volley — the spread fans the
+    // velocity, not the origin — read from the live hand-bone pose so the arc starts at the barrel.
+    const mz = this._actorFor(id).avatar?.muzzleWorld?.() ?? null;
+    if (mz) this.diag.muzzleSpawns += 1; // gate hook: this volley left the barrel, not the chest
     let sol = null;
     if (aimPt && !direct) {
-      sol = solveLaunch(m.x, m.y + GUN_Y, m.z, aimPt[0], aimPt[1], aimPt[2], w.speed, BULLET_GRAV);
+      sol = solveLaunch(mz ? mz[0] : m.x, mz ? mz[1] : m.y + GUN_Y, mz ? mz[2] : m.z,
+        aimPt[0], aimPt[1], aimPt[2], w.speed, BULLET_GRAV);
       if (sol) this.diag.arcShots += 1; // gate hook: the ballistic path is live
     }
     for (let i = 0; i < w.count; i++) {
       const off = w.count > 1 ? w.spread * (i / (w.count - 1) - 0.5) * 2 : 0;
       const ang = base + off; // OTS direct fire: `base` is the client's focus-converged yaw
       const dir = [Math.sin(ang), Math.cos(ang)];
-      const ox = m.x + dir[0] * 0.6;
-      const oy = m.y + GUN_Y;
-      const oz = m.z + dir[1] * 0.6;
+      // spawn at the barrel (muzzle) when a rigged weapon is built; else the chest-forward point
+      const ox = mz ? mz[0] : m.x + dir[0] * 0.6;
+      const oy = mz ? mz[1] : m.y + GUN_Y;
+      const oz = mz ? mz[2] : m.z + dir[1] * 0.6;
       let vx, vy, vz;
       if (direct) {
         // 2026-12-19 (author playtest → BUG-017 player report): fly to WHERE THE CROSSHAIR
@@ -1423,9 +1432,11 @@ export class RoundsGame extends Node3D {
     this.diag.bulletsFired += w.count;
     m.ammo = Math.max(0, m.ammo - w.count); // a volley drains its own count (rejected shots never load)
     this.tree.playSound('shoot', { at: [m.x, m.y + GUN_Y, m.z], volume: 0.45 });
-    // muzzle pop tinted by what the card fires (kind bits match the snapshot `k` layout)
+    // muzzle pop tinted by what the card fires (kind bits match the snapshot `k` layout) — popped
+    // at the barrel (muzzle) so the flash and the round share one origin
     const kb = (w.explosive ? 1 : 0) | (w.homing ? 2 : 0) | (w.poison ? 4 : 0);
-    this.vfx?.muzzle(m.x + aim[0] * 0.6, m.y + GUN_Y, m.z + aim[1] * 0.6, aim[0], aim[1], kindColor(kb));
+    this.vfx?.muzzle(mz ? mz[0] : m.x + aim[0] * 0.6, mz ? mz[1] : m.y + GUN_Y,
+      mz ? mz[2] : m.z + aim[1] * 0.6, aim[0], aim[1], kindColor(kb));
     this._actorFor(id).recoil();
     this._actorFor(id).avatar?.playShot?.(); // the shoot pose when standing (moving: flash + sound carry it)
     // one event per volley so every tab can play the shot sound at the owner's position
