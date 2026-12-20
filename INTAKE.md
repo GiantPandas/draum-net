@@ -1358,10 +1358,40 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 ---
 
+### REQ-036 | Footstep take 3: step/powder → step/grass — the snow sound is off-surface for the turf rotation
+- date: 2026-12-19
+- from: RaverRounds3D game session (author playtest feedback)
+- type: feature
+- detail: Author auditioned the three turf takes (REQ-033/035) and rejected take 3 (step/powder,
+  the 0.86 s soft muffled thud): "if we had a snow level or something, it would be fine, but these
+  three play on a loop rather than responding to the surface we're walking on, so it's
+  disjointing to hear." The footstep rotator (`_sfxTake('footstep', 3)`) plays all three takes on
+  any surface, so a snow sound over astroturf reads as disjointing. Replaced take 3 with a fresh
+  `step/grass` take — `earshot make --sound step/grass --n 3` renders three distinct takes of the
+  design the author already liked (peaks at 0.02/0.03/0.04 s, all clean at −14 LUFS); cand_1
+  (0.33 s, peak −7.5 dB — level-matched to the set) won, same −6 dB half-volume pass applied.
+  Game `footstep_3.{mp3,webm}` + staging `footstep_turf_3` replaced in place; powder retired (it
+  lives on in git history). Two alternate grass takes are staged as `footstep_turf3_alt2/3.mp3`
+  (audition only, NOT wired) in case the author prefers a different variation — swapping is one
+  file copy. The set is now lawn (0.73 s) + grass (0.33 s) + grass-take-2 (0.33 s), all ≈ −20
+  LUFS / peaks −7.5…−8 dB. Asset-only: unit 188/188, check clean; e2e unaffected (headless makes
+  no sound).
+- STATUS: landed af4e91a — unit 188/188, check clean.
+
+---
+
 ## Session log (progress handoff)
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-19 — **REQ-036 landed `af4e91a`: footstep take 3 powder → grass (RaverRounds3D game
+  session, Hermes).** Author rejected the step/powder take 3 ("if we had a snow level it would be
+  fine… disjointing to hear" — the rotator plays all three on any surface). Replaced with a fresh
+  step/grass take (`--n 3` renders distinct takes of the design the author liked; the 0.33 s /
+  −7.5 dB one won), same −6 dB half-volume pass; game + staging replaced in place, powder retired
+  to git history. Two alternate grass takes staged (audition only) as swap candidates. Set is now
+  lawn + grass + grass, all ≈ −20 LUFS. Unit 188/188, check clean; e2e unaffected.
 
 - 2026-12-19 — **REQ-035 landed `9416dea`: footstep level pass — normalization verified, volume
   halved (RaverRounds3D game session, Hermes).** Author playtest: two turf takes landed, turf_3
