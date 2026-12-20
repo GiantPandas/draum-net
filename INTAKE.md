@@ -1400,10 +1400,47 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 ---
 
+### BUG-020 | Firing turned the character sideways off the aim — the gun-overlay torso twist
+- date: 2026-12-19
+- from: RaverRounds3D game session (author playtest + two screenshots)
+- type: bug
+- detail: Author: "Idle gun angle aims at target. When firing, the character turns to the side a
+  bit and looks weird." Screenshots confirmed it — idle aim tracked the target, but on firing the
+  torso rotated off the aim line. Root cause: the shoot/reload overlay clips (`pistol_shoot_fit`,
+  `pistol_reload_fit`) are full-body poses carrying a `spine_02`/`spine_03` torso twist. The
+  overlay filter (`upperBodyTrackList`) strips only below-the-waist tracks, so the twist survived
+  and blended at ~85% peak weight (`OVERLAY_BLEND`) — the upper body swung sideways on every shot
+  while the facing yaw (which tracks the aim) stayed correct. Fix: a pure `withoutBoneTracks`
+  primitive in `packages/features/anim-layers`, applied in `rigged_avatar.js` to the GUN overlays
+  only (`OVERLAYS_STRIP_TORSO`); the hit flinch keeps its torso (impact reaction, not an aim
+  state). The base channel still plays the full-body originals, so the torso comes through
+  aim-facing while the arms + `ik_hand_gun` socket (the gun's parent) keep the shot pose. Proven
+  browser-free against the real clips: two new regression tests in `tests/anim-layers.test.mjs`
+  (the waist filter keeps the torso; the gun policy sheds it but keeps arms + gun socket). Gates:
+  unit 190/190, `npm run check` clean, `e2e:rounds` 57/57 VERDICT: PASS.
+- repro: play rounds3d as the rigged character, aim at a target, fire — the torso rotates
+  sideways off the aim line on each shot (idle aim is correct; the deviation appears only while
+  the shoot overlay plays). Fixed by the overlay torso strip; verified by the new unit tests +
+  e2e (the moving-avatar overlay test and "rigged gun rides the skinned hand" stay green).
+- STATUS: landed 9f75122 — unit 190/190, check clean, e2e:rounds 57/57 PASS.
+
+---
+
 ## Session log (progress handoff)
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-19 — **BUG-020 landed `9f75122`: firing no longer turns the character sideways
+  (RaverRounds3D game session, Hermes).** Author playtest + screenshots: idle aim tracked the
+  target, but firing rotated the torso off the aim line. Root cause: the shoot/reload overlay
+  clips carry a `spine_02`/`spine_03` torso twist that the above-waist overlay filter kept, so
+  it blended at ~85% peak weight and swung the upper body sideways on every shot. Added a pure
+  `withoutBoneTracks` primitive to `anim-layers` and stripped the torso from the GUN overlays
+  only (hit flinch keeps it); the base channel still supplies the aim-facing torso while the arms
+  + `ik_hand_gun` socket keep the shot pose. Two new browser-free regression tests against the
+  real clips. Unit 190/190, check clean, e2e:rounds 57/57 PASS. Author to playtest — if the arms
+  read stiff or the head looks off with the torso pinned, the strip set is one line to tune.
 
 - 2026-12-19 — **REQ-037 landed `0905857`: footstep subtle pass ×0.3 (RaverRounds3D game
   session, Hermes).** Author: the turf set "sounds much better, but still too loud — they should
