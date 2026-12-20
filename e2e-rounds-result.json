@@ -10,15 +10,15 @@
       true
     ],
     [
-      "Bob traveled 8.93u under authority integration",
+      "Bob traveled 23.11u under authority integration",
       true
     ],
     [
-      "authority fired bullets (bulletsFired=29)",
+      "authority fired bullets (bulletsFired=34)",
       true
     ],
     [
-      "Bob mirrors bullets in snapshots (maxBulletsSeen=4)",
+      "Bob mirrors bullets in snapshots (maxBulletsSeen=5)",
       true
     ],
     [
@@ -50,7 +50,7 @@
       true
     ],
     [
-      "card picks applied to builds ({\"0\":[\"lifetap\"],\"1\":[\"explosive\",\"secondwind\"]})",
+      "card picks applied to builds ({\"1\":[\"vengeance\",\"secondwind\"]})",
       true
     ],
     [
@@ -74,11 +74,11 @@
       true
     ],
     [
-      "epic countdown ticks on every tab (ticks 10/13, GO 3/3)",
+      "epic countdown ticks on every tab (ticks 9/12, GO 3/3)",
       true
     ],
     [
-      "authority runs level 'highlands', Bob mirrors it",
+      "authority runs level 'maze', Bob mirrors it",
       true
     ],
     [
@@ -90,7 +90,7 @@
       true
     ],
     [
-      "Cleo's seating mirrors the authority's join decision (spectator · joined in 'round')",
+      "Cleo's seating mirrors the authority's join decision (spectator · joined in 'end')",
       true
     ],
     [
@@ -114,7 +114,7 @@
       true
     ],
     [
-      "bullet views never warp on the client tab (warpMax=0.45u/hop)",
+      "bullet views never warp on the client tab (warpMax=0.44u/hop)",
       true
     ],
     [
@@ -122,7 +122,7 @@
       true
     ],
     [
-      "client prediction live + bounded (steps=537, errMax=2.01, staleErrMax=0.91, snap/blend/defer=5/711/388)",
+      "client prediction live + bounded (steps=558, errMax=1.07, staleErrMax=2, snap/blend/defer=5/724/2)",
       true
     ],
     [
@@ -142,7 +142,7 @@
       true
     ],
     [
-      "OTS toggle flips view + swaps crosshair + camera drops to the shoulder rig (view=ots, cross=true, reticleHidden=true, camDist=4.7u)",
+      "OTS toggle flips view + swaps crosshair + camera drops to the shoulder rig (view=ots, cross=true, reticleHidden=true, camDist=5.2u)",
       true
     ],
     [
@@ -166,7 +166,7 @@
       true
     ],
     [
-      "pad left stick moves and trigger fires (2.13u, bullets=7)",
+      "pad left stick moves and trigger fires (2.00u, bullets=7)",
       true
     ],
     [
@@ -186,7 +186,7 @@
       true
     ],
     [
-      "moving avatar stays in locomotion while one-shots play (base mid-hold=jog_fwd_loop_fit, moving-fire overlays=4, freeze tripwire=0)",
+      "moving avatar stays in locomotion while one-shots play (base mid-hold=jog_fwd_loop_fit, moving-fire overlays=3, freeze tripwire=0)",
       true
     ],
     [
@@ -198,7 +198,7 @@
       true
     ],
     [
-      "draft overlays render full card faces (3 svg on the drafted tab's page, drafted=[[0]])",
+      "draft overlays render full card faces (3 svg on the drafted tab's page, drafted=[[1]])",
       true
     ],
     [
@@ -237,41 +237,38 @@
       "youId": null,
       "connected": true,
       "memberCount": 3,
-      "phase": "intro",
-      "roundN": 4,
+      "phase": "matchend",
+      "roundN": 3,
       "wins": {
-        "0": 2,
-        "1": 1,
+        "0": 3,
+        "1": 0,
         "2": 0
       },
       "hp": {
-        "0": 54,
+        "0": 50,
         "1": 0,
         "2": 100
       },
       "builds": {
-        "0": [
-          "lifetap"
-        ],
         "1": [
-          "explosive",
+          "vengeance",
           "secondwind"
         ]
       },
       "kills": 3,
-      "bulletsFired": 29,
+      "bulletsFired": 34,
       "maxBulletsSeen": 0,
       "seesBaseline": 0,
       "caught": 0,
       "blocks": 1,
-      "reloads": 5,
-      "lastJoinPhase": "round",
+      "reloads": 6,
+      "lastJoinPhase": "end",
       "wn": 3,
       "of": 3,
-      "lv": "highlands",
+      "lv": "maze",
       "dft": 45,
       "draftStartT": 45,
-      "countTicks": 10,
+      "countTicks": 9,
       "countGo": 3,
       "feed": 3,
       "arcShots": 0,
@@ -287,18 +284,18 @@
       ],
       "positions": {
         "0": [
-          8.17,
-          3.38,
-          0
+          12.14,
+          15.39,
+          -0.01
         ],
         "1": [
-          3.38,
-          8.17,
+          15.95,
+          10.71,
           0
         ],
         "2": [
-          -3.38,
-          8.17,
+          -5.53,
+          13.35,
           0
         ]
       },
@@ -311,13 +308,13 @@
         "1": "melon:cap",
         "2": "classic:-"
       },
-      "bucks": 200,
+      "bucks": 550,
       "warpMax": 0,
       "interpMax": 0,
       "roundStartResets": 0,
       "movedPath": {
-        "0": 62.87,
-        "1": 60.4
+        "0": 66.12,
+        "1": 64.3
       },
       "pred": {
         "steps": 0,
@@ -340,22 +337,19 @@
       "youId": 1,
       "connected": true,
       "memberCount": 3,
-      "phase": "intro",
-      "roundN": 4,
+      "phase": "matchend",
+      "roundN": 3,
       "wins": {},
       "hp": {},
       "builds": {
-        "0": [
-          "lifetap"
-        ],
         "1": [
-          "explosive",
+          "vengeance",
           "secondwind"
         ]
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 4,
+      "maxBulletsSeen": 5,
       "seesBaseline": 2,
       "caught": 0,
       "blocks": 0,
@@ -363,10 +357,10 @@
       "lastJoinPhase": null,
       "wn": 3,
       "of": 3,
-      "lv": "highlands",
+      "lv": "maze",
       "dft": 45,
       "draftStartT": null,
-      "countTicks": 13,
+      "countTicks": 12,
       "countGo": 3,
       "feed": 3,
       "arcShots": 0,
@@ -382,16 +376,16 @@
       ],
       "positions": {
         "0": [
-          8.17,
-          3.38
+          12.14,
+          15.39
         ],
         "1": [
-          3.38,
-          8.17
+          15.95,
+          10.71
         ],
         "2": [
-          -3.38,
-          8.17
+          -5.53,
+          13.35
         ]
       },
       "spect": false,
@@ -403,18 +397,18 @@
         "1": "melon:cap",
         "2": "classic:-"
       },
-      "bucks": 600,
-      "warpMax": 0.45,
+      "bucks": 500,
+      "warpMax": 0.44,
       "interpMax": 3,
       "roundStartResets": 6,
       "movedPath": {},
       "pred": {
-        "steps": 537,
-        "errMax": 2.01,
-        "errMaxStale": 0.91,
+        "steps": 558,
+        "errMax": 1.07,
+        "errMaxStale": 2,
         "snaps": 5,
-        "blends": 711,
-        "defers": 388
+        "blends": 724,
+        "defers": 2
       },
       "sandbox": false,
       "dummies": 0,
@@ -429,16 +423,14 @@
       "youId": 2,
       "connected": true,
       "memberCount": 3,
-      "phase": "round",
+      "phase": "end",
       "roundN": 3,
       "wins": {},
       "hp": {},
       "builds": {
-        "0": [
-          "lifetap"
-        ],
         "1": [
-          "explosive"
+          "vengeance",
+          "secondwind"
         ]
       },
       "kills": 0,
@@ -470,12 +462,12 @@
       ],
       "positions": {
         "0": [
-          1.59,
-          7.43
+          12.14,
+          15.39
         ],
         "1": [
-          4.67,
-          14.87
+          15.95,
+          10.71
         ],
         "2": [
           -5.53,
@@ -490,8 +482,8 @@
         "2": "classic:-"
       },
       "bucks": 0,
-      "warpMax": 0.43,
-      "interpMax": 3,
+      "warpMax": 0,
+      "interpMax": 0,
       "roundStartResets": 0,
       "movedPath": {},
       "pred": {
