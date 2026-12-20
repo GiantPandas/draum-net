@@ -1,0 +1,455 @@
+<!-- ui.html — the HUD and overlays, drawn over the game.
+     Everything is scoped under #tp so the styles cannot leak into the host
+     page (the studio). Positions are absolute inside the stage, not fixed. -->
+<style>
+#tp {
+  --magenta: #ff2bd6;
+  --cyan: #00e5ff;
+  --gold: #ffc400;
+  --bg: #05010d;
+  position: absolute; inset: 0;
+  overflow: hidden;
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  color: #eae6ff;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+#tp * { margin: 0; padding: 0; box-sizing: border-box; }
+#tp button, #tp input, #tp .tbtn, #tp .overlay { pointer-events: auto; }
+
+.hidden { display: none !important; }
+
+/* ================= HUD ================= */
+#hud { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+
+#nearPanel {
+  position: absolute; top: 18px; left: 50%; transform: translateX(-50%);
+  padding: 7px 16px; border-radius: 9px;
+  font-size: 13px; letter-spacing: 2px; font-weight: 700;
+  color: #7dffce;
+  background: rgba(4, 24, 18, 0.62);
+  border: 1px solid rgba(125, 255, 206, 0.45);
+  text-shadow: 0 0 8px rgba(125, 255, 206, 0.7);
+  backdrop-filter: blur(6px);
+  white-space: nowrap;
+}
+#nearPanel.pop { animation: nearPop 0.45s ease-out; }
+@keyframes nearPop {
+  0% { transform: translateX(-50%) scale(1); color: #ffffff; border-color: #ffffff; }
+  30% { transform: translateX(-50%) scale(1.25); }
+  100% { transform: translateX(-50%) scale(1); }
+}
+
+#finishBanner {
+  position: absolute; top: 26%; left: 50%; transform: translateX(-50%) scale(0.8);
+  font-size: 56px; font-weight: 900; letter-spacing: 6px;
+  color: #ffc400;
+  text-shadow: 0 0 24px rgba(255, 196, 0, 0.9), 0 0 60px rgba(255, 43, 214, 0.6);
+  opacity: 0;
+  transition: opacity 0.4s, transform 0.4s;
+  white-space: nowrap;
+}
+#finishBanner.show { opacity: 1; transform: translateX(-50%) scale(1.12); }
+
+#boostVignette {
+  position: absolute; inset: 0;
+  background: radial-gradient(ellipse at center,
+    transparent 52%,
+    rgba(255, 122, 26, 0.22) 82%,
+    rgba(255, 43, 214, 0.34) 100%);
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+
+#lyricPanel {
+  position: absolute; top: 18px; left: 18px;
+  max-width: 420px;
+  padding: 10px 16px;
+  background: linear-gradient(135deg, rgba(20,4,40,.72), rgba(40,4,60,.55));
+  border: 1px solid rgba(255,43,214,.45);
+  border-left: 4px solid var(--magenta);
+  border-radius: 10px;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 0 24px rgba(255,43,214,.25);
+}
+#lyricTag {
+  font-size: 11px; letter-spacing: 3px; color: var(--cyan);
+  text-shadow: 0 0 8px var(--cyan);
+  margin-bottom: 4px; font-weight: 700;
+}
+#lyricLine {
+  font-size: 16px; font-style: italic; color: #ffe9fb;
+  text-shadow: 0 0 10px rgba(255,43,214,.6);
+  line-height: 1.35;
+  transition: opacity .4s;
+}
+
+#scorePanel {
+  position: absolute; top: 18px; right: 18px;
+  text-align: right;
+  padding: 10px 16px;
+  background: linear-gradient(135deg, rgba(4,20,40,.72), rgba(4,40,60,.55));
+  border: 1px solid rgba(0,229,255,.45);
+  border-right: 4px solid var(--cyan);
+  border-radius: 10px;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 0 24px rgba(0,229,255,.22);
+}
+#score {
+  font-size: 26px; font-weight: 800; color: var(--gold);
+  text-shadow: 0 0 12px rgba(255,196,0,.8);
+  font-variant-numeric: tabular-nums;
+}
+#counts { font-size: 14px; color: #cfe9ff; margin-top: 2px; }
+#counts span { font-weight: 700; }
+
+#fuelWrap {
+  position: absolute; left: 18px; bottom: 18px; width: 240px;
+}
+#fuelLabel {
+  font-size: 11px; letter-spacing: 3px; color: #ff8fae;
+  text-shadow: 0 0 8px rgba(255,51,85,.8);
+  margin-bottom: 5px; font-weight: 700;
+}
+#fuelBar {
+  height: 14px; border-radius: 7px;
+  background: rgba(10,2,20,.75);
+  border: 1px solid rgba(255,43,214,.5);
+  overflow: hidden;
+  box-shadow: 0 0 16px rgba(255,43,214,.25);
+}
+#fuelFill {
+  height: 100%; width: 100%;
+  background: linear-gradient(90deg, #ff3355, #ff2bd6, #00e5ff);
+  box-shadow: 0 0 12px rgba(255,43,214,.9);
+  transition: width .25s;
+}
+#fuelFill.low { animation: pulse .5s infinite alternate; }
+@keyframes pulse { from { filter: brightness(1); } to { filter: brightness(1.9); } }
+
+#drivePanel {
+  position: absolute; right: 18px; bottom: 18px; text-align: right;
+}
+#speed {
+  font-size: 34px; font-weight: 800; color: var(--cyan);
+  text-shadow: 0 0 14px rgba(0,229,255,.9);
+  font-variant-numeric: tabular-nums;
+}
+#speed span { font-size: 13px; letter-spacing: 2px; color: #9fdcff; }
+#distance {
+  font-size: 14px; color: #ffd9a0; margin-top: 2px;
+  text-shadow: 0 0 8px rgba(255,196,0,.6);
+  letter-spacing: 1px;
+}
+
+#toast {
+  position: absolute; top: 22%; left: 50%; transform: translateX(-50%);
+  font-size: 30px; font-weight: 800; letter-spacing: 2px;
+  color: var(--gold);
+  text-shadow: 0 0 18px rgba(255,196,0,.9), 0 0 40px rgba(255,43,214,.5);
+  opacity: 0; transition: opacity .35s, transform .35s;
+  text-align: center; white-space: pre-line;
+}
+#toast.show { opacity: 1; transform: translateX(-50%) scale(1.05); }
+
+#boostBadge {
+  position: absolute; top: 12%; left: 50%; transform: translateX(-50%);
+  font-size: 18px; font-weight: 800; letter-spacing: 3px;
+  color: #7dffce; text-shadow: 0 0 14px rgba(60,255,180,.9);
+  animation: pulse .4s infinite alternate;
+}
+
+/* ================= TOUCH ================= */
+#touch { position: absolute; inset: 0; pointer-events: none; z-index: 6; }
+.tbtn {
+  position: absolute; bottom: 24px;
+  width: 74px; height: 74px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 20px; font-weight: 800; color: var(--cyan);
+  background: rgba(10,4,30,.55);
+  border: 2px solid rgba(0,229,255,.55);
+  box-shadow: 0 0 18px rgba(0,229,255,.3);
+  pointer-events: auto;
+}
+.tbtn:active { background: rgba(0,229,255,.25); }
+#tLeft { left: 20px; }
+#tRight { left: 110px; }
+#tGas { right: 110px; color: #7dffce; border-color: rgba(125,255,206,.55); }
+#tBrake { right: 20px; color: #ff8fae; border-color: rgba(255,51,85,.55); }
+
+/* ================= OVERLAYS ================= */
+.overlay {
+  position: absolute; inset: 0; z-index: 10;
+  display: flex; align-items: center; justify-content: center;
+  overflow-y: auto;
+  background: radial-gradient(ellipse at 50% 40%, rgba(30,4,60,.55), rgba(3,0,10,.88));
+  backdrop-filter: blur(3px);
+}
+.overlay.gone { display: none; }
+
+.panel {
+  margin: auto; /* centers when it fits, scrolls cleanly when it doesn't */
+  text-align: center;
+  max-width: 640px; width: calc(100% - 40px);
+  padding: 34px 40px;
+  border-radius: 18px;
+  background: linear-gradient(160deg, rgba(24,4,52,.92), rgba(8,2,24,.94));
+  border: 1px solid rgba(255,43,214,.5);
+  box-shadow: 0 0 60px rgba(255,43,214,.28), inset 0 0 40px rgba(0,229,255,.06);
+}
+.kicker {
+  font-size: 12px; letter-spacing: 5px; color: var(--cyan);
+  text-shadow: 0 0 10px var(--cyan); margin-bottom: 14px; font-weight: 700;
+}
+.panel h1 {
+  font-size: 54px; line-height: .95; font-weight: 900; letter-spacing: 2px;
+  color: var(--gold);
+  text-shadow: 0 0 24px rgba(255,196,0,.75), 0 0 70px rgba(255,43,214,.5);
+  margin-bottom: 18px;
+}
+.panel h1 span {
+  display: block; font-size: 20px; letter-spacing: 8px; color: var(--magenta);
+  text-shadow: 0 0 14px var(--magenta); margin: 6px 0;
+}
+.panel h2 { font-size: 34px; color: var(--gold); text-shadow: 0 0 18px rgba(255,196,0,.7); margin-bottom: 12px; }
+.winTitle span { display: block; font-size: 17px; color: var(--cyan); text-shadow: 0 0 10px var(--cyan); margin-top: 8px; letter-spacing: 2px; }
+.loseTitle { color: #ff5d7e !important; text-shadow: 0 0 18px rgba(255,51,85,.8) !important; }
+
+.introLyrics {
+  font-style: italic; color: #ffd9f4; font-size: 16px; line-height: 1.55;
+  text-shadow: 0 0 8px rgba(255,43,214,.45);
+  margin-bottom: 18px;
+}
+.controls {
+  display: inline-block; text-align: left;
+  font-size: 14px; color: #bfe9ff; line-height: 1.9;
+  border-top: 1px solid rgba(0,229,255,.3);
+  border-bottom: 1px solid rgba(0,229,255,.3);
+  padding: 10px 4px; margin-bottom: 16px;
+}
+.controls b { color: var(--cyan); text-shadow: 0 0 6px rgba(0,229,255,.7); }
+.goal { font-size: 14px; color: #cbb8ff; margin-bottom: 22px; line-height: 1.6; }
+
+.volRow {
+  display: flex; align-items: center; justify-content: center;
+  gap: 12px; margin-bottom: 16px;
+  font-size: 12px; letter-spacing: 3px; color: #9fdcff; font-weight: 700;
+}
+.volRow input[type="range"] { width: 220px; accent-color: var(--magenta); }
+#volVal {
+  color: var(--gold); min-width: 44px; text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============ leaderboard ============ */
+.boardWrap { margin-bottom: 18px; }
+.nameInput {
+  width: 220px; margin-bottom: 12px;
+  background: rgba(10, 4, 30, 0.6);
+  border: 1px solid rgba(0, 229, 255, 0.4);
+  border-radius: 8px; color: #eae6ff;
+  font-family: inherit; font-size: 14px; letter-spacing: 2px;
+  text-align: center; padding: 8px 10px;
+}
+.nameInput:focus {
+  outline: none; border-color: var(--cyan);
+  box-shadow: 0 0 12px rgba(0, 229, 255, 0.4);
+}
+.lbUrl {
+  width: 100%; margin: 10px 0 0; font-size: 12px; letter-spacing: 0;
+}
+.boardBox {
+  text-align: left;
+  border: 1px solid rgba(255, 43, 214, 0.4);
+  border-radius: 10px;
+  background: rgba(10, 2, 24, 0.55);
+  padding: 10px 14px;
+  margin-bottom: 16px;
+}
+.boardHead {
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: 11px; letter-spacing: 3px; color: var(--magenta);
+  font-weight: 700; margin-bottom: 6px;
+}
+.boardRow { display: flex; }
+.boardCol { flex: 1; min-width: 0; }
+/* vertical rule splitting the two leaderboards inside the one panel */
+.boardCol + .boardCol {
+  border-left: 1px solid rgba(255, 43, 214, 0.55);
+  margin-left: 18px; padding-left: 18px;
+}
+.boardChip {
+  font-size: 10px; letter-spacing: 2px; padding: 2px 8px;
+  border-radius: 6px; border: 1px solid;
+}
+.boardChip.live { color: #7dffce; border-color: rgba(125, 255, 206, 0.5); }
+.boardChip.local { color: #9fdcff; border-color: rgba(0, 229, 255, 0.5); }
+.boardChip.offline { color: #ff8fae; border-color: rgba(255, 51, 85, 0.5); }
+.boardList { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+.boardList li { display: flex; gap: 10px; padding: 2px 0; color: #cfe9ff; }
+.boardList .rk { width: 22px; color: var(--gold); font-weight: 700; }
+.boardList .nm { flex: 1; letter-spacing: 1px; }
+.boardList .tm {
+  color: #9fdcff; min-width: 58px; text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.boardList .sc { color: var(--gold); font-variant-numeric: tabular-nums; }
+.submitNote { font-size: 12px; color: #9fdcff; margin-bottom: 14px; }
+
+.stats {
+  font-size: 16px; color: #ffe9b0; line-height: 1.9; margin-bottom: 22px;
+  text-shadow: 0 0 8px rgba(255,196,0,.4);
+}
+
+#tp button {
+  pointer-events: auto; cursor: pointer;
+  font-family: inherit; font-size: 18px; font-weight: 800; letter-spacing: 3px;
+  color: #05010d;
+  background: linear-gradient(90deg, var(--magenta), var(--cyan));
+  border: none; border-radius: 12px;
+  padding: 14px 38px;
+  box-shadow: 0 0 26px rgba(255,43,214,.6);
+  transition: transform .12s, box-shadow .12s;
+}
+#tp button:hover { transform: scale(1.06); box-shadow: 0 0 40px rgba(0,229,255,.75); }
+#tp button:active { transform: scale(.97); }
+
+#hint {
+  position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
+  font-size: 12px; color: #8f7fc0; letter-spacing: 1px; z-index: 11;
+  text-shadow: 0 0 6px rgba(120,80,255,.5);
+}
+
+@media (max-width: 720px) {
+  .panel h1 { font-size: 38px; }
+  #lyricPanel { max-width: 250px; }
+  #lyricLine { font-size: 13px; }
+  #score { font-size: 20px; }
+  #speed { font-size: 26px; }
+  #fuelWrap { width: 160px; }
+}
+</style>
+
+<div id="tp">
+  <!-- ============ HUD ============ -->
+  <div id="hud" class="hidden">
+    <div id="boostVignette"></div>
+    <div id="nearPanel"></div>
+    <div id="finishBanner"></div>
+    <div id="lyricPanel">
+      <div id="lyricTag">INTRO</div>
+      <div id="lyricLine"></div>
+    </div>
+    <div id="scorePanel">
+      <div id="score">0</div>
+      <div id="counts">🍪 <span id="cBiscuit">0</span> &nbsp; 🍔 <span id="cBurger">0</span> &nbsp; ☕ <span id="cCoffee">0</span> &nbsp; ⛽ <span id="cGas">0</span></div>
+    </div>
+    <div id="fuelWrap">
+      <div id="fuelLabel">TANK ON E</div>
+      <div id="fuelBar"><div id="fuelFill"></div></div>
+    </div>
+    <div id="drivePanel">
+      <div id="speed">0 <span>MPH</span></div>
+      <div id="distance">HARDEE'S — 5.6 MI</div>
+    </div>
+    <div id="toast"></div>
+    <div id="boostBadge" class="hidden">☕ CAFFEINE BOOST</div>
+  </div>
+
+  <!-- ============ TOUCH CONTROLS ============ -->
+  <div id="touch" class="hidden">
+    <div class="tbtn" id="tLeft">◀</div>
+    <div class="tbtn" id="tGas">GAS</div>
+    <div class="tbtn" id="tBrake">▼</div>
+    <div class="tbtn" id="tRight">▶</div>
+  </div>
+
+  <!-- ============ OVERLAYS ============ -->
+  <div id="overlay" class="overlay">
+    <div class="panel" id="startPanel">
+      <div class="kicker">A NEON HIGHWAY DRIVE, BASED ON THE SONG</div>
+      <h1>HARDEE'S<span>BY THE</span>TURNPIKE</h1>
+      <p class="introLyrics">
+        “Crank that truck up, let the tires sing,<br/>
+        Got a long road ahead and a tank on E.”
+      </p>
+      <div class="controls">
+        <div><b>◀ ▶</b> / <b>A D</b> — steer</div>
+        <div><b>▲</b> / <b>W</b> — gas &nbsp;·&nbsp; <b>▼</b> / <b>S</b> — brake</div>
+        <div><b>🎮</b> left stick — steer &nbsp;·&nbsp; <b>RT</b> — gas &nbsp;·&nbsp; <b>LT</b> — brake</div>
+        <div><b>A</b> — start &nbsp;·&nbsp; <b>Start</b> — pause &nbsp;·&nbsp; <b>X</b> — mute &nbsp;·&nbsp; <b>Y</b> — remix</div>
+        <div><b>P</b> — pause &nbsp;·&nbsp; <b>M</b> — mute &nbsp;·&nbsp; <b>N</b> — remix</div>
+      </div>
+      <div class="volRow">
+        <label for="volSlider">VOLUME</label>
+        <input id="volSlider" type="range" min="0" max="100" value="40" />
+        <span id="volVal">40%</span>
+      </div>
+      <p class="goal">Grab biscuits, burgers &amp; coffee. Keep the tank above E.<br/>Hardee's is between here and Cleveland.</p>
+      <div class="boardWrap">
+        <!-- habit-ok: ui-text-input (menu-only field; game input is the window key listeners) -->
+        <input id="driverName" class="nameInput" maxlength="12" placeholder="DRIVER" aria-label="driver name" />
+        <div class="boardBox boardRow">
+          <div class="boardCol">
+            <div class="boardHead"><span>BY SCORE</span><span class="boardChip">LOCAL</span></div>
+            <ol class="boardList" data-sort="score"></ol>
+          </div>
+          <div class="boardCol">
+            <div class="boardHead"><span>BY TIME</span><span class="boardChip">LOCAL</span></div>
+            <ol class="boardList" data-sort="time"></ol>
+          </div>
+        </div>
+        <!-- habit-ok: ui-text-input (menu-only field; the endpoint box is optional) -->
+        <input id="lbUrl" class="nameInput lbUrl" placeholder="shared board by default — clear the box for local-only" aria-label="leaderboard endpoint" />
+      </div>
+      <button id="startBtn">START ENGINE</button>
+    </div>
+
+    <div class="panel hidden" id="pausePanel">
+      <h2>PULLED OVER</h2>
+      <p class="introLyrics">“Five minutes, then we gotta roll.”</p>
+      <button id="resumeBtn">BACK ON THE ROAD</button>
+    </div>
+
+    <div class="panel hidden" id="winPanel">
+      <div class="kicker">FINAL CHORUS</div>
+      <h2 class="winTitle">HARDEE'S SAVED THE DAY<br/><span>— NOW WE'RE FEELING PROUD —</span></h2>
+      <p class="introLyrics" id="winLyrics"></p>
+      <div class="stats" id="winStats"></div>
+      <div class="submitNote"></div>
+      <div class="boardBox boardRow">
+        <div class="boardCol">
+          <div class="boardHead"><span>BY SCORE</span><span class="boardChip">LOCAL</span></div>
+          <ol class="boardList" data-sort="score"></ol>
+        </div>
+        <div class="boardCol">
+          <div class="boardHead"><span>BY TIME</span><span class="boardChip">LOCAL</span></div>
+          <ol class="boardList" data-sort="time"></ol>
+        </div>
+      </div>
+      <button id="againBtn">DRIVE AGAIN</button>
+    </div>
+
+    <div class="panel hidden" id="losePanel">
+      <div class="kicker">OUT OF FUEL</div>
+      <h2 class="loseTitle">TANK ON E…</h2>
+      <p class="introLyrics">"Gas station jerky nearly broke my heart."</p>
+      <div class="stats" id="loseStats"></div>
+      <div class="submitNote"></div>
+      <div class="boardBox boardRow">
+        <div class="boardCol">
+          <div class="boardHead"><span>BY SCORE</span><span class="boardChip">LOCAL</span></div>
+          <ol class="boardList" data-sort="score"></ol>
+        </div>
+        <div class="boardCol">
+          <div class="boardHead"><span>BY TIME</span><span class="boardChip">LOCAL</span></div>
+          <ol class="boardList" data-sort="time"></ol>
+        </div>
+      </div>
+      <button id="retryBtn">START ER — TRY AGAIN</button>
+    </div>
+  </div>
+
+  <div id="hint" class="hidden">best played with sound on 🔊 — headphones recommended</div>
+</div>
