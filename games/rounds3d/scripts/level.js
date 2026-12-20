@@ -24,6 +24,20 @@ export const PAD_AIM_MIN = 4;
 export const PAD_AIM_MAX = 20;
 export const KILL_Y = -9;      // below this: ring-out death
 
+// REQ-023 death launch/fling — the cosmetic knock-back a killed body rides (the closest thing to a
+// ragdoll this kinematic engine allows: true dynamic bodies/joints don't exist). Render-only: the
+// vector is solved authority-side from the killing blow, broadcast on the additive `die` event
+// (invariant 6 — degrades to no-launch if absent), and every tab offsets the dead body's mesh along
+// it for the death window. It never touches the sim position, hitboxes or round flow. Tuning knobs;
+// playtest decides the feel. `GRAV`/`FRICTION` are magnitudes (the cosmetic arc's own physics).
+export const LAUNCH_SHOT_V = 7;     // u/s horizontal carry on a bullet kill
+export const LAUNCH_SHOT_UP = 4.5;  // u/s upward bias on a bullet kill
+export const LAUNCH_BOOM_V = 11;    // u/s horizontal carry on an explosive kill ("sends it skyward")
+export const LAUNCH_BOOM_UP = 7;    // u/s upward bias on an explosive kill
+export const LAUNCH_GRAV = 22;      // m/s² down-pull on the cosmetic arc (body pops, arcs, lands)
+export const LAUNCH_FRICTION = 12;  // u/s² ground deceleration once it lands (a knocked body settles,
+                                    //  it doesn't skate across the arena until the hide timer)
+
 export const HP = 100;         // base health per round (bigger pool = cards scale in visible ways)
 
 // Base weapon stats; cards modify these multiplicatively/additively (see cards.js).

@@ -88,6 +88,7 @@ const readDiag = () => {
     wn: d.wn ?? null, of: d.of ?? null, lv: d.lv ?? null, dft: d.dft ?? null, draftStartT: d.draftStartT ?? null,
     countTicks: d.countTicks ?? 0, countGo: d.countGo ?? 0, feed: d.feed ?? 0,
     arcShots: d.arcShots ?? 0, arcRise: d.arcRise ?? 0, // REQ-013 gate hooks (authority-only)
+    launches: d.launches ?? 0, // REQ-023 gate hook: deaths that armed a death-fling (authority-only)
     hintDots: d.hintDots ?? 0, // REQ-013: trajectory-hint dots rendered on THIS tab
     viewMode: d.viewMode ?? 'iso', otsLocked: d.otsLocked ?? false, // REQ-014: camera mode + pointer-lock state
     movedFrom: d.movedFrom, positions: d.positions ?? null, spect: d.spect, talkers: d.talkers, cos: d.cos, bucks: d.bucks,
@@ -512,6 +513,12 @@ try {
     [`the round ended in a kill/draft (kills=${a.kills})`, killedOk && a.kills >= 1],
     // §E: every kill feeds the kill list (the counter, not the DOM — entries expire after 4.5s)
     [`kill feed rendered the kill (feed=${a.feed})`, a.feed >= 1],
+    // REQ-023 death launch/fling: the bot fight is a gunfight (the bots avoid the island edge and
+    // hold fire at each other's chests), so the round's kill is a SHOT kill — a blow that earns a
+    // fling. The counter is authority-side: _kill solves the knock-back vector on every blow kill.
+    // The vector itself rides the additive `die` event (tests/death-launch.test.mjs pins the math;
+    // this is the wiring proof that a real kill armed it).
+    [`death fling armed on the blow kill (launches=${a.launches})`, a.launches >= 1],
     // Straight-trajectory revert (author playtest 2026-12-19): rounds fly DEAD STRAIGHT — the
     // ballistic solver declines at BULLET_GRAV=0, so no arc ever solves and arcShots stays 0. This
     // inverts the old REQ-013 mortar gate: it now proves the straight path is live (the solver is

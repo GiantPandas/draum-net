@@ -12,6 +12,7 @@ import {
   snapGround, padAt, PAD_V, PAD_CD, DECKS, PILLARS, moveBasis,
 } from './level.js';
 import { solveLaunch, samplePath, focusConvergedAim, straightAim, otsShotVelocity } from './ballistics.js'; // REQ-013 mortar solve + REQ-014 OTS focus convergence + straight-trajectory re-aim + OTS crosshair aim (pure module)
+import { deathLaunch } from './death_launch.js'; // REQ-023: the death-fling knock-back vector (pure module)
 import { stepMovement, reconcileAction, predErrBucket, hintOrigin, PRED_RECON_T } from './movement.js'; // REQ-010: the shared movement step + reconciliation (pure module); hintOrigin = BUG-015
 import { TrajHint, DOTS as HINT_DOTS } from './traj_hint.js'; // REQ-013: the dotted trajectory hint
 import { LEVELS, levelById } from './levels.js';
@@ -155,6 +156,7 @@ export class RoundsGame extends Node3D {
       hintDots: 0, // REQ-013 gate hook: trajectory-hint dots currently rendered on THIS tab (e2e)
       boomsGround: 0, // gate hook: explosive rounds that detonated on a GROUND surface (deck/floor)
       // — the author playtest caught them chipping silently there while pillars/players exploded
+      launches: 0, // REQ-023 gate hook: deaths that armed a death-fling knock-back (authority-only)
       viewMode: 'iso', otsLocked: false, // REQ-014 gate hooks: the active camera mode + pointer-lock state
       spect: null, pickAckOk: 0, pickAckNo: 0, rigsBuilt: 0, rigsFailed: 0, rigsLastError: null, talkers: {}, cos: {}, chars: {}, bucks: 0, warpMax: 0, interpMax: 0, roundStartResets: 0, movedPath: {}, sandbox: false, dummies: 0, errors: this.errors,
       // REQ-007/008 gates: the draft timer actually started at the configured time (authority),
@@ -1768,9 +1770,16 @@ export class RoundsGame extends Node3D {
     this.diag.kills += 1;
     this.tree.playSound('die', { volume: 0.45 }); // the authority never hears its own broadcasts; die stays the quietest kill sound (author 2026-12-16)
     this.vfx?.deathBurst(m.x, m.y, m.z, slotColor(id), cause === 'boom'); // burst in the victim's slot color
+    // REQ-023: solve the knock-back from the killing blow (away from the attacker, upward bias).
+    // Render-only — it rides the additive `die` vector below + the local actor; the sim position,
+    // hitboxes and round flow never see it. Fall/poison/sudden deaths solve to null (no launch).
+    const km = by != null ? this.pstate.get(by) : null;
+    const launch = deathLaunch(cause, { x: m.x, y: m.y, z: m.z }, km ? { x: km.x, y: km.y, z: km.z } : null);
+    if (launch) this.diag.launches += 1; // gate hook: a blow that earned a fling
     const actor = this._actorFor(id);
-    actor.playDeath(); // the rigged five fall on the spot (body hides after the clip reads); the noodle leaves at once
-    this.host.broadcast({ t: 'event', kind: 'die', victim: id, by, cause, name: m.name, x: R2(m.x), y: R2(m.y), z: R2(m.z) });
+    actor.playDeath(launch); // the rigged five fall on the spot (body hides after the clip reads); the noodle leaves at once
+    this.host.broadcast({ t: 'event', kind: 'die', victim: id, by, cause, name: m.name, x: R2(m.x), y: R2(m.y), z: R2(m.z),
+      ...(launch ? { lx: R2(launch[0]), ly: R2(launch[1]), lz: R2(launch[2]) } : null) });
     this._killFeed(id, by, cause, m.name); // §E: the authority never hears its own broadcast, so it feeds itself
     if (this.sandbox) {
       // test range: nobody wins anything — respawn you or the dummy and keep the sandbox running
@@ -2198,7 +2207,11 @@ export class RoundsGame extends Node3D {
         const m = this.pstate.get(msg.victim);
         if (m) m.alive = false;
         const actor = this._actorFor(msg.victim);
-        if (actor) actor.playDeath(); // the same fall on every tab; the hide timer matches the authority's
+        // REQ-023: the authority's knock-back vector rides the additive `die` fields; a missing
+        // vector (old authority) degrades to the old in-place fall — never a crash (invariant 6).
+        const launch = (typeof msg.lx === 'number' && typeof msg.ly === 'number' && typeof msg.lz === 'number')
+          ? [msg.lx, msg.ly, msg.lz] : null;
+        if (actor) actor.playDeath(launch); // the same fall + fling on every tab; the hide timer matches the authority's
         this.tree.playSound('die', { volume: 0.45 });
         // burst where the authority says they fell — event coords are authoritative facts, not guesses
         if (typeof msg.x === 'number') {

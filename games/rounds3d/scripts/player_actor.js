@@ -3,7 +3,7 @@ import { NoodleAvatar } from './noodle_avatar.js';
 import { RiggedAvatar } from './rigged_avatar.js';
 import { sanitizeChar } from './characters.js';
 import { InterpBuffer } from '../vendor/features/interp/index.js';
-import { INTERP_DELAY } from './level.js';
+import { INTERP_DELAY, LAUNCH_GRAV, LAUNCH_FRICTION } from './level.js';
 
 const DEATH_HIDE_T = 1.7; // the death clip lands and reads before the body leaves the stage
 
@@ -43,6 +43,9 @@ export class PlayerActor extends Node3D {
   _charBusy = null;    // character id mid-swap (async builds: one at a time per slot)
   _charPending = null; // a newer pick that arrived mid-swap
   _hideAt = 0;         // wall-clock seconds: hide the body when the death clip has read
+  _launch = null;      // REQ-023: {vx,vy,vz} cosmetic death-fling velocity (null = no fling)
+  _launchOff = null;   // REQ-023: {x,y,z} integrated offset the fling adds on top of the base
+  _launchBase = null;  // REQ-023: {x,y,z} the death spot the fling is measured from (see stepLaunch)
 
   ready() {
     this.visible = false;
@@ -148,6 +151,10 @@ export class PlayerActor extends Node3D {
         }
       }
     }
+    // REQ-023: the cosmetic death-fling rides ON TOP of whatever position this tab just wrote (the
+    // client writer above, or — authority tab — the frozen death spot the tick loop leaves for dead
+    // members). Living bodies carry no launch, so this is a no-op for everyone but the freshly dead.
+    this.stepLaunch(dt);
     if (!av || !av.built) return; // invisible until the template lands
     // facing rides along so the avatar can pick the directional gait (fwd/back/strafe vs the aim)
     av.update(dt, this.position, this.mouthTarget, this.groundY, this.rotation.y);
@@ -178,26 +185,75 @@ export class PlayerActor extends Node3D {
     if (this.avatar?.built) this.avatar.setPoisoned(on);
   }
 
-  /** Death: the rigged five fall (clip holds, body hides after it reads); the noodle just leaves. */
-  playDeath() {
+  /** Death: the rigged five fall (clip holds, body hides after it reads); the noodle just leaves.
+   *  `launch` (REQ-023) is the optional [vx,vy,vz] knock-back the authority solved for the killing
+   *  blow — the body rides it as a cosmetic offset for the death window (render-only; the sim
+   *  position stays the authority's truth). A missing/zero vector degrades to the old in-place fall. */
+  playDeath(launch = null) {
     const av = this.avatar;
     if (av?.built && av.playDeath) {
       av.playDeath();
       this._hideAt = performance.now() / 1000 + DEATH_HIDE_T;
+      if (Array.isArray(launch) && launch.length === 3 && launch.every((n) => Number.isFinite(n))
+        && (launch[0] !== 0 || launch[1] !== 0 || launch[2] !== 0)) {
+        this._launch = { vx: launch[0], vy: launch[1], vz: launch[2] };
+        this._launchOff = { x: 0, y: 0, z: 0 };
+        // the death spot is the fling's origin — measured from here every frame, NOT accumulated
+        // onto a position nothing resets (the authority tick skips dead members, so on the host tab
+        // this.position would otherwise never be rewritten and += would drift at the integral).
+        this._launchBase = { x: this.position.x, y: this.position.y, z: this.position.z };
+      }
     } else {
       this.visible = false;
     }
   }
 
+  /**
+   * REQ-023: advance the cosmetic death-fling by dt and place the body at base + offset. Called
+   * once per frame from process(). The offset is integrated from the launch velocity (gravity pulls
+   * it down, ground friction settles the slide) and the position is SET to base+off every frame —
+   * base is the death spot captured at arm time — so the arc is stable on BOTH tabs: the client
+   * writer resets position each frame anyway, and the authority tick SKIPS dead members (never
+   * rewrites their position), so an additive += there would drift at the integral of the offset.
+   * Living bodies carry no launch (no-op). Render-only: the sim position is untouched by the game.
+   */
+  stepLaunch(dt) {
+    const L = this._launch;
+    if (!L) return;
+    const off = this._launchOff;
+    const base = this._launchBase;
+    L.vy -= LAUNCH_GRAV * dt;
+    off.x += L.vx * dt;
+    off.y += L.vy * dt;
+    off.z += L.vz * dt;
+    if (off.y <= 0) { // landed: no sink below the death spot; friction decelerates the slide
+      off.y = 0;
+      L.vy = 0;
+      const sp = Math.hypot(L.vx, L.vz);
+      if (sp > 0) {
+        const dec = Math.min(sp, LAUNCH_FRICTION * dt);
+        L.vx -= (L.vx / sp) * dec;
+        L.vz -= (L.vz / sp) * dec;
+      }
+    }
+    this.position.set(base.x + off.x, base.y + off.y, base.z + off.z);
+  }
+
   /** Respawn / round start: clear every held anim state (death, dance, block) and reset the pose. */
   resetAnim() {
     this._hideAt = 0;
+    this._launch = null; // REQ-023: a fresh body never rides last round's fling
+    this._launchOff = null;
+    this._launchBase = null;
     if (this.avatar?.built) this.avatar.resetState?.();
   }
 
   /** Jump straight to a position and facing (first reveal / round respawn): no fly-in. */
   snapTo(x, y, z, yaw = null) {
     this.position.set(x, y, z);
+    this._launch = null; // REQ-023: a teleport invalidates the fling offset with everything else
+    this._launchOff = null;
+    this._launchBase = null;
     if (yaw !== null) this.rotation.y = yaw;
     this.clearPose(); // a teleport invalidates every interpolated pair
     this.predicted = null; // REQ-010: the predicted pose dies with the teleport (the game re-seeds
