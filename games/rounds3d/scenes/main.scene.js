@@ -78,7 +78,10 @@ export default node(Node3D, { name: 'Main' }, [
       // pillars: solid boxes bullets bounce off; TOPS LANDABLE since BUG-006 (one-way catch like decks)
       ...lv.pillars.map((p) => node(Node3D, {}, [
         node(MeshInstance3D, { mesh: { shape: 'box', size: [p.hw * 2, p.h, p.hd * 2] }, position: [p.x, p.h / 2, p.z], material: M_PILLAR }),
-        node(MeshInstance3D, { mesh: { shape: 'box', size: [p.hw * 2 + 0.34, 0.3, p.hd * 2 + 0.34] }, position: [p.x, p.h - 0.15, p.z], material: { color: '#b9c1cd', roughness: 0.7 } }),
+        // BUG-025: the cap rides 0.02 ABOVE the body top (cap top = p.h + 0.02, not p.h) — flush
+        // caps were exactly coplanar with the body's top face and z-fought on every pillar/wall top.
+        // The 2cm foot-sink on a landable top is imperceptible; the light-stone "landable" signal stays.
+        node(MeshInstance3D, { mesh: { shape: 'box', size: [p.hw * 2 + 0.34, 0.3, p.hd * 2 + 0.34] }, position: [p.x, p.h - 0.13, p.z], material: { color: '#b9c1cd', roughness: 0.7 } }),
         node(MeshInstance3D, { mesh: { shape: 'box', size: [p.hw * 2 + 0.34, 0.36, p.hd * 2 + 0.34] }, position: [p.x, 0.18, p.z], material: { color: '#7d8695', roughness: 0.8 } }),
       ])),
       // decks: one-way platforms — same light-stone cap pillars wear, so "landable" reads instantly;
