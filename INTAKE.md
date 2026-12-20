@@ -1253,10 +1253,72 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 ---
 
+### REQ-032 | earshot SFX library wired in — rendered sounds live for combat, shield, movement + vitals
+- date: 2026-12-19
+- from: RaverRounds3D game session (author auditioned the 25-sound earshot render set, then "can you put them in the game please?")
+- type: feature
+- detail: The author auditioned the earshot-rendered starter set (25 sounds, staged in system temp)
+  and approved wiring. 49 renders (mp3+webm) now live in `games/rounds3d/sfx/` and the `game.js`
+  sound table mixes two layers: 18 file-path entries (engine resolves game-root-relative; the
+  normalizer passes strings through untouched) + 8 author-tuned ZzFX stings that stay (die, round,
+  win, pick, tick, pad, count, go). Swapped: shoot (3 takes — `_sfxTake` rolls per shot so autofire
+  never machine-guns one sample), hit, reload, boom←explosion, block←shield_deploy_3 (zap→hum
+  sting; deploy flavors 1/2 staged in sfx/ for a one-line swap), catch←shield_deflect (the reward
+  thunk+shimmer). New sounds wired to new events: jump/land/footstep — own body only (the
+  authority's sim step gates to member 0; client tabs sound from prediction in `_predictTick`;
+  distance-accumulator stride FOOTSTEP_STRIDE=2.2, not a timer; other players stay visual in v1 —
+  per-step wire events are spam for little gain); hit/hit_crit at player impacts via a NEW additive
+  `hit` event kind (clients never simulate bullets, so the thwack rides the wire like die/boom —
+  additive kinds do NOT bump the protocol version per the rounds3d policy, noted here deliberately);
+  card_deal at the `_showDraft` choke point (host + client offers hear it once); heal/low_health/
+  poison via a new `_vitalsWatch()` in `process()` — reads the local tab's own member row (authority
+  truth on host, the 20 Hz snapshot mirror on clients), render-only, never on the wire. Thresholds
+  are deliberate: only BIG heals ping (≥5 hp — Mending Reload/Extra Health; Lifetap's +2-per-hit
+  and Beetle's slow regen would machine-gun under autofire, so they stay quiet by design); poison
+  bubbles ride drip-tick steps only (hp drop ≤3 — the same heuristic the client damage numbers use)
+  AND only while actually poisoned (authority reads poisonPool/poisonUntil, clients the mirrored
+  `po` bit — sudden-death chip can't false-fire); the heartbeat re-triggers the 1 s lub-dub once a
+  second under 30% hp (tree.playSound hands back no stoppable node — a periodic one-shot is honest
+  where a true loop needs lifecycle management, and headless traces stay truthful). Defeat sting:
+  match end now plays `win` for the champion and `defeat` for everyone else, on both tabs (authority
+  `_afterEnd` + the client match_end case) — losers heard the victory fanfare before. Tests: the
+  sound-table lint now speaks ZzFX arrays only (file entries are LUFS-normalized renders — param0
+  does not apply to them) + a new existence gate proves every file-path entry resolves to a real
+  asset under games/rounds3d/ (a typo or missing copy fails in seconds, not as a silent
+  console.warn at boot). Levels are FIRST PASS — the pause-menu sfxVol slider + the author's
+  playtest are the tuning knobs. Staged-not-wired (author picks pending): card_pick, ui_confirm,
+  whoosh, shield_deploy_1/2, and ambience_space (12 s loop bed — needs AudioStreamPlayer3D
+  lifecycle, a deliberate follow-up). The author's custom music/SFX are still coming — semantic
+  entry names mean 1:1 swaps (one table line each).
+- STATUS: landed b14ba99 — unit 188/188 (incl. the new file-existence gate), check clean, e2e:rounds 57/57 VERDICT: PASS.
+
+---
+
 ## Session log (progress handoff)
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-19 — **REQ-032 landed `b14ba99`: the earshot SFX library is wired in — rendered sounds
+  live for combat, shield, movement and vitals (RaverRounds3D game session, Hermes).** Author
+  auditioned the 25-sound render set and asked for it in the game. 49 renders (mp3+webm) now live in
+  `games/rounds3d/sfx/`; the `game.js` table mixes 18 file-path entries with 8 author-tuned ZzFX
+  stings (die/round/win/pick/tick/pad/count/go stay). Swapped: shoot (3 takes via `_sfxTake` so
+  autofire never machine-guns one sample), hit, reload, boom, block←shield_deploy_3 (zap→hum;
+  flavors 1/2 staged for a one-line swap), catch←shield_deflect (the reward thunk+shimmer). New:
+  jump/land/footstep — own body only (authority sim step + client prediction, distance-accumulator
+  stride FOOTSTEP_STRIDE=2.2, render-only, nothing on the wire); hit/hit_crit at player impacts via
+  a NEW additive `hit` event kind (clients never simulate bullets — additive kinds do not bump the
+  protocol version, per policy); card_deal at the `_showDraft` choke point; and a `_vitalsWatch()`
+  for heal pings (≥5 hp only — Lifetap's +2 drip and Beetle regen stay quiet under autofire by
+  design), poison bubbles (drip-step drops ≤3, gated on actual poison state so chip can't
+  false-fire) and a once-per-second heartbeat under 30% hp (periodic one-shot — playSound hands
+  back no stoppable node). Match end now plays `win` for the champion and `defeat` for everyone
+  else, on both tabs. Tests: the sound-table lint speaks ZzFX arrays only + a new existence gate
+  proves every file-path entry resolves to a real asset. Unit 188/188, check clean, e2e:rounds
+  57/57 VERDICT: PASS. Levels are FIRST PASS — the sfxVol slider + playtest are the knobs;
+  staged-not-wired pending author picks: card_pick, ui_confirm, whoosh, deploy flavors 1/2,
+  ambience_space (12 s bed — needs AudioStreamPlayer3D lifecycle, deliberate follow-up).
 
 - 2026-12-19 — **REQ-031 landed `a59199f`: the test range rolls a random space scene on entry —
   "always Nebula in the test room" is gone (RaverRounds3D game session, Hermes).** Author request.
