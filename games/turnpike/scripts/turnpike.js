@@ -445,6 +445,7 @@ export class Turnpike extends Node3D {
 
     this.audio.init().then(async () => {
       await this.audio.loadTracks();
+      await this.audio.loadSfx();
       if (!this.audio.current) this.audio.playTrackRandom(2);
       $("hint").classList.remove("hidden");
       setTimeout(() => $("hint").classList.add("hidden"), 6000);

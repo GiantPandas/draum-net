@@ -1,9 +1,37 @@
-// js/audio.js — Soundtrack from the two .ogg remixes + procedural engine/SFX (WebAudio)
+// js/audio.js — Soundtrack from the two .ogg remixes + earshot-rendered SFX + procedural engine bed (WebAudio)
 
 export const TRACK_FILES = [
   "assets/hardees-remix-1.ogg",
   "assets/hardees-remix-2.ogg",
 ];
+
+// Game-root-relative URL: import.meta.url anchors to this file, so paths resolve whether the
+// game folder is served at the root (headless runs, studio) or under game/ (the static Pages
+// build — a plain relative fetch from the boot page would 404 there).
+const GAME_ROOT = new URL("../", import.meta.url);
+const gameUrl = (p) => new URL(p, GAME_ROOT).href;
+
+// The SFX are earshot renders (catalogue designs, −14 LUFS, clean takes), one file per game
+// sound: games/turnpike/sfx/. Re-render or swap a file to change a sound — the call sites and
+// this table are the only wiring.
+export const SFX_FILES = {
+  biscuit: "sfx/pickup_biscuit.mp3", // pickup/blip — quick rising plucks
+  burger: "sfx/pickup_burger.mp3",   // coin/chip — 8-bit coin pickup
+  coffee: "sfx/pickup_coffee.mp3",   // pickup/chip — sparkle pickup (chains with boost)
+  gas: "sfx/pickup_gas.mp3",         // pot/clang — metal clunk, the fuel can
+  crash: "sfx/crash.mp3",            // boom/door — short heavy car thud
+  horn: "sfx/horn.mp3",              // car_horn/honk — traffic honk
+  whoosh: "sfx/whoosh.mp3",          // whoosh/heavy — something large passing (near miss)
+  fanfare: "sfx/fanfare.mp3",        // win/fanfare — the finish line
+  chime: "sfx/chime.mp3",            // purchase/chime — milestone / coffee-rain / win panel
+  lowfuel: "sfx/lowfuel.mp3",        // countdown/beep — the tank-warning beep
+  boost: "sfx/boost.mp3",            // power_up/synth — rising sparkle arpeggio
+};
+
+// First-pass trims over the flat −14 LUFS renders: the old synth horn was a polite honk and the
+// boost sat under the music, so both start trimmed; everything else rides at the rendered level.
+// The author's playtest is the tuning knob — these are starting points, not measurements.
+const SFX_VOLUME = { horn: 0.6, boost: 0.75 };
 
 export class AudioEngine {
   constructor() {
@@ -13,6 +41,8 @@ export class AudioEngine {
     this.tracks = [];        // decoded AudioBuffers (null on failure)
     this.trackNames = TRACK_FILES;
     this.current = null;     // { index, src, gain }
+    this.sfx = {};           // name -> decoded AudioBuffer (null on failure)
+    this._sfxDone = false;
     this._lastBeep = 0;
     this._lastHorn = 0;
   }
@@ -51,7 +81,7 @@ export class AudioEngine {
     if (!this.ctx || this.tracks.length) return;
     for (const name of this.trackNames) {
       try {
-        const res = await fetch(encodeURI(name));
+        const res = await fetch(gameUrl(name));
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const raw = await res.arrayBuffer();
         this.tracks.push(await this.ctx.decodeAudioData(raw));
@@ -218,142 +248,79 @@ export class AudioEngine {
     this.engNoiseGain.gain.setTargetAtTime(ng, t, 0.15);
   }
 
-  /* ================= SFX ================= */
+  /* ================= SFX (earshot renders) ================= */
 
-  _env(freqStart, freqEnd, type, vol, dur, dest) {
-    const ctx = this.ctx;
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    const o = ctx.createOscillator();
-    o.type = type;
-    o.frequency.setValueAtTime(freqStart, t);
-    o.frequency.exponentialRampToValueAtTime(Math.max(freqEnd, 1), t + dur * 0.6);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(vol, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    o.connect(g); g.connect(dest || this.sfxBus);
-    o.start(t); o.stop(t + dur + 0.05);
+  /** Decode every SFX render once. Called with loadTracks at boot; headless runs are silent
+   *  but still decode, and the "SFX loaded: n/n" line is how the gates prove the files resolve. */
+  async loadSfx() {
+    if (!this.ctx || this._sfxDone) return;
+    this._sfxDone = true;
+    const names = Object.keys(SFX_FILES);
+    await Promise.all(names.map(async (name) => {
+      try {
+        const res = await fetch(gameUrl(SFX_FILES[name]));
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        this.sfx[name] = await this.ctx.decodeAudioData(await res.arrayBuffer());
+      } catch (e) {
+        console.warn("SFX load failed:", name, e);
+        this.sfx[name] = null;
+      }
+    }));
+    const ok = names.filter((n) => this.sfx[n]).length;
+    console.log(`SFX loaded: ${ok}/${names.length}`);
+  }
+
+  /** Play one rendered SFX through the sfx bus. Overlaps allowed (each call is its own source),
+   *  exactly how the synth one-shots behaved; rate/volume are per-call tuning. */
+  playSfx(name, { rate = 1, volume = 1 } = {}) {
+    if (!this.ctx) return;
+    const buf = this.sfx[name];
+    if (!buf) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = rate;
+    const g = this.ctx.createGain();
+    g.gain.value = volume * (SFX_VOLUME[name] ?? 1);
+    src.connect(g); g.connect(this.sfxBus);
+    src.start();
   }
 
   pickup(kind) {
-    if (!this.ctx) return;
-    if (kind === "gas") {
-      this._env(280, 520, "square", 0.22, 0.25);
-      this._env(560, 1040, "square", 0.1, 0.3);
-    } else if (kind === "coffee") {
-      this._env(520, 1040, "sine", 0.25, 0.22);
-      this._env(780, 1560, "sine", 0.12, 0.3);
-    } else if (kind === "burger") {
-      this._env(440, 880, "sine", 0.24, 0.2);
-      this._env(660, 1320, "triangle", 0.1, 0.26);
-    } else {
-      this._env(660, 1320, "sine", 0.24, 0.18);
-      this._env(990, 1980, "sine", 0.09, 0.24);
-    }
+    this.playSfx(kind);
   }
 
   crash() {
-    const ctx = this.ctx;
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    const n = ctx.createBufferSource();
-    n.buffer = this.noiseBuf;
-    const f = ctx.createBiquadFilter();
-    f.type = "lowpass";
-    f.frequency.setValueAtTime(1400, t);
-    f.frequency.exponentialRampToValueAtTime(180, t + 0.45);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.75, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
-    n.connect(f); f.connect(g); g.connect(this.sfxBus);
-    n.start(t, Math.random()); n.stop(t + 0.55);
-    this._env(110, 32, "sine", 0.6, 0.45); // thud
+    this.playSfx("crash");
   }
 
   horn() {
-    if (!this.ctx) return;
     const now = performance.now();
     if (now - this._lastHorn < 2500) return;
     this._lastHorn = now;
-    this._env(466, 466, "sawtooth", 0.08, 0.4);
-    this._env(587, 587, "sawtooth", 0.08, 0.4);
+    this.playSfx("horn");
   }
 
   whoosh() {
-    const ctx = this.ctx;
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    const n = ctx.createBufferSource();
-    n.buffer = this.noiseBuf;
-    const f = ctx.createBiquadFilter();
-    f.type = "bandpass";
-    f.Q.value = 1.2;
-    f.frequency.setValueAtTime(300, t);
-    f.frequency.exponentialRampToValueAtTime(2600, t + 0.35);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(0.3, t + 0.08);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
-    n.connect(f); f.connect(g); g.connect(this.sfxBus);
-    n.start(t, Math.random()); n.stop(t + 0.5);
+    this.playSfx("whoosh");
   }
 
   fanfare() {
-    const ctx = this.ctx;
-    if (!ctx) return;
-    const t0 = ctx.currentTime;
-    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
-      const t = t0 + i * 0.12;
-      const o = ctx.createOscillator();
-      o.type = "triangle";
-      o.frequency.value = f;
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(0.22, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
-      o.connect(g); g.connect(this.sfxBus);
-      o.start(t); o.stop(t + 0.55);
-    });
-    const t = t0 + 0.55;
-    [523.25, 659.25, 783.99].forEach((f) => {
-      const o = ctx.createOscillator();
-      o.type = "sawtooth";
-      o.frequency.value = f;
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(0.08, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 1.2);
-      o.connect(g); g.connect(this.sfxBus);
-      o.start(t); o.stop(t + 1.25);
-    });
+    this.playSfx("fanfare");
   }
 
   chime() {
-    if (!this.ctx) return;
-    const ctx = this.ctx;
-    const t0 = ctx.currentTime;
-    [660, 880, 1320].forEach((f, i) => {
-      const t = t0 + i * 0.09;
-      const o = ctx.createOscillator();
-      o.type = "triangle"; o.frequency.value = f;
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(0.14, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
-      o.connect(g); g.connect(this.sfxBus);
-      o.start(t); o.stop(t + 0.45);
-    });
+    this.playSfx("chime");
   }
 
   lowFuelBeep() {
-    if (!this.ctx) return;
     const now = performance.now();
     if (now - this._lastBeep < 900) return;
     this._lastBeep = now;
-    this._env(940, 940, "square", 0.1, 0.09);
+    this.playSfx("lowfuel");
   }
 
   boostSfx() {
-    if (!this.ctx) return;
-    this._env(240, 960, "sawtooth", 0.14, 0.5);
-    this._env(480, 1920, "sine", 0.08, 0.5);
+    this.playSfx("boost");
   }
 
   suspend() { if (this.ctx && this.ctx.state === "running") this.ctx.suspend(); }
