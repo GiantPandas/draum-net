@@ -1174,12 +1174,54 @@ red gate; `declined` entries are answers, not silences — the filing session re
   direction; release the keys and the run cycle kept playing well past the deceleration.
 - STATUS: landed e18cb75 — unit 182/182, check clean, e2e:rounds 54/54 ok:true.
 
+### BUG-019 | Rigged weapon rode the IK control bone — upside-down, and floating by the head while firing/reloading
+- date: 2026-12-19
+- from: RaverRounds3D game session (author playtest report + two screenshots)
+- type: bug
+- detail: The skap pistol on a rigged avatar was parented to `ik_hand_gun` — an IK **control** bone
+  on its own hierarchy (`ik_hand_root <- root`), disjoint from the skinned hand (`hand_r <-
+  lowerarm_r <- ... <- pelvis <- root`), which carries no position track (quaternion only). The
+  runtime never solves the rig's IK, and the shoot/reload overlays drive the control bone's tracks
+  separately from the arm's, so the gun tracked the *target*, not the hand: the static
+  `rotation.x = -π/2` compensation rolled its up-axis to world-DOWN in every state (probe: idle
+  up=(0.04,-1,-0.07)), and mid-shoot/reload the socket rose to y≈1.37 while `hand_r` fell to
+  y≈1.15 — the gun floated ~0.2u off the hand, by the head. Idle kept socket≈hand, which is why it
+  only looked right standing still. Fix: `_tuneGunToHand()` (rigged_avatar.js) re-parents the gun
+  to the skinned `hand_r` at build time (once the idle pose is sampled) and solves an upright grip
+  transform per rig: barrel along the socket's aim, rolled to world-up, grip at the socket's world
+  point. The solved quaternion is rig-independent (matches across the roster); the grip offset is
+  per-rig (hand rest frames differ), so it is solved, not hardcoded. Probe `spike/gun-orient.mjs`
+  proves it: before = up-axis world-down + 0.22-0.23u gun-hand gap mid-reload; after = up.y
+  +0.87..+1.00 (upright) through idle/shoot/reload and a 0.03-0.05u gap (grip-in-fist vs the wrist
+  origin) on spacechad, austrim0 and kite.
+- repro: play any rigged character (spacechad, austrim0, kite, ...) — the pistol sits upside-down
+  while idle; fire or reload and it separates from the hands, floating by the head. Measured per
+  state (world barrel/up/right axes + gun-vs-hand Y) with `spike/gun-orient.mjs`.
+- STATUS: landed dd8fade — unit 182/182, check clean, e2e:rounds 55/55 ok:true; the new regression
+  check "rigged gun rides the skinned hand, upright" asserts parent=hand_r + up.y>0.5 on the pad
+  tab's rigged spacechad.
+
 ---
 
 ## Session log (progress handoff)
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-19 — **BUG-019 landed `dd8fade`: the rigged weapon rides the skinned hand upright — no
+  more upside-down pistol floating by the head while firing/reloading (RaverRounds3D game session,
+  Hermes).** Author playtest + two screenshots: the pistol sat upside-down while idle and floated
+  off the hands by the head mid-shoot/reload. Root cause: the gun was parented to `ik_hand_gun`, an
+  IK *control* bone on a hierarchy (`ik_hand_root <- root`) disjoint from the skinned hand (`hand_r`,
+  which carries no position track); the runtime never solves the rig's IK, and the shoot/reload
+  overlays drive the control bone's tracks separately from the arm's, so the gun tracked the
+  *target* — the static `rotation.x = -π/2` rolled its up-axis world-down, and the socket rose
+  ~0.2u above the hand mid-one-shot. Fix: `_tuneGunToHand()` re-parents the gun to `hand_r` at build
+  time (once the idle pose is sampled) and solves an upright grip transform per rig — the quaternion
+  is rig-independent, the grip offset per-rig. Probe `spike/gun-orient.mjs`: up.y went -1 ->
+  +0.87..+1.00 and the gun-hand gap 0.22 -> 0.03-0.05u across idle/shoot/reload on spacechad,
+  austrim0 and kite. New e2e regression check asserts parent=hand_r + up.y>0.5 on the pad tab's
+  rigged body. Gates: unit 182/182, check clean, e2e:rounds 55/55 ok:true.
 
 - 2026-12-19 — **BUG-018 landed `e18cb75`: directional locomotion + a stop that settles inside the
   decel window (RaverRounds3D game session, Hermes).** Author playtest: strafing / backpedalling
