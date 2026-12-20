@@ -1557,10 +1557,38 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 ---
 
+### REQ-039 | build:site — SITE_TITLE env override for the generated page title
+- date: 2026-12-19
+- from: draum-net dev session (owner-directed deploy)
+- type: feature
+- detail: The owner asked for the turnpike port to deploy as its own page, "Hardees By The
+  Turnpike Net" — a new repo (`GiantPandas/hardees-by-the-turnpike-net`) that mirrors
+  `games/turnpike/` + the vendored runtime + the zero-dep site builder, with its own Pages
+  workflow. The generated boot page hard-coded the title as `<game.name> — draum-net`; a
+  mirror site needs to brand itself. `scripts/build-static.mjs` now honours `SITE_TITLE`
+  (default unchanged: `${game.name} — draum-net`), so the mirror repo's build script stays
+  byte-identical to this one and the workflow just sets the env. Local builds and the
+  rounds3d site are unaffected (no env set → same title as before).
+- STATUS: landed df90241 — title verified in a local build of the mirror repo.
+
+---
+
 ## Session log (progress handoff)
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-19 — **REQ-039 landed df90241: `SITE_TITLE` env override in build:site + the turnpike
+  port deployed as its own page (draum-net dev session, Hermes, owner-directed).** The owner asked
+  for "Hardees By The Turnpike Net" as a new page. New public repo
+  `GiantPandas/hardees-by-the-turnpike-net` (local: `Documents/OpenCodeProjects/hardees-by-the-turnpike-net`):
+  a deploy mirror carrying `games/turnpike/`, `vendor/engine/` + `engine-play.html`, and the
+  zero-dep `build-static.mjs`/`serve.mjs`, with a Pages workflow (`GAME=turnpike`,
+  `SITE_TITLE=Hardees By The Turnpike Net`) — same one-game-one-site shape as the other live pages.
+  To support the site title without forking the builder, `build-static.mjs` honours `SITE_TITLE`
+  (default unchanged). Mirror build verified locally + in a real browser (START ENGINE, drove
+  past 40 MPH, full scene + HUD). **Source of truth stays `games/turnpike/` here** — updates are
+  re-copied into the mirror repo and pushed there; the mirror README says so.
 
 - 2026-12-19 — **BUG-021 landed `7f5d2c6`: OTS shallow down-aim now lands on the crosshair's
   ground point (RaverRounds3D game session, Hermes).** Author playtest + screenshot: "bullets
