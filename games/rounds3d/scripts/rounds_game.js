@@ -13,6 +13,7 @@ import {
 } from './level.js';
 import { solveLaunch, samplePath, focusConvergedAim, straightAim, otsShotVelocity, surfaceAimPoint } from './ballistics.js'; // REQ-013 mortar solve + REQ-014 OTS focus convergence + straight-trajectory re-aim + OTS crosshair aim + BUG-021 surface aim point (pure module)
 import { deathLaunch } from './death_launch.js'; // REQ-023: the death-fling knock-back vector (pure module)
+import { emptyRoundStats, roundFacts } from './round_stats.js'; // REQ-041: between-rounds stat ledger + facts selector (pure module)
 import { stepMovement, reconcileAction, predErrBucket, hintOrigin, PRED_RECON_T } from './movement.js'; // REQ-010: the shared movement step + reconciliation (pure module); hintOrigin = BUG-015
 import { TrajHint, DOTS as HINT_DOTS } from './traj_hint.js'; // REQ-013: the dotted trajectory hint
 import { LEVELS, levelById } from './levels.js';
@@ -745,6 +746,7 @@ export class RoundsGame extends Node3D {
       alive: true, spect: false, x: 0, y: 0, z: 0, yaw: Math.PI, aim: [0, -1],
       vy: 0, kb: [0, 0], fireCd: 0, poisonUntil: -1, poisonPool: 0, poisonBy: -1, // poison: DoT pool + last hitter (REQ-028, authority-only)
       prevJump: false, floorY: 0, padCd: 0,
+      rs: emptyRoundStats(), // REQ-041: per-round stat ledger — authority-accumulated, broadcast at round end
       // block bubble state (authority-owned; clients mirror charges/bl via snapshots) — the bank
       // starts full and refills at the reload cadence; blockNext is when the next charge lands (-1 idle)
       blockCharges: stats.p.blockBank, blockUntil: -1, blockNext: -1, prevBlock: false,
@@ -1259,6 +1261,9 @@ export class RoundsGame extends Node3D {
         }
       }
       if (mvRes.deckHop) this.diag.deckHops = (this.diag.deckHops ?? 0) + 1; // landed on a deck from above
+      // REQ-041: count the member's own input jumps (pad launches are rides, not jumps) — all
+      // members, authority-side; the render-only SFX gate below stays scoped to your own body.
+      if (jumpEdge && !mvRes.padFired) m.rs.jumps += 1;
       if (mvRes.killed) {
         this._kill(id, 'fall', null);
         continue;
@@ -1342,6 +1347,7 @@ export class RoundsGame extends Node3D {
       }
       if (this.sudden) {
         m.hp -= SUDDEN_DPS * dt;
+        m.rs.taken += SUDDEN_DPS * dt; // REQ-041: the ring's chip is damage taken too (the arena deals it — nobody credits)
       }
       if (m.hp <= 0) {
         // poison kills name their source (the pool's last hitter); sudden death stays cause-only
@@ -1449,6 +1455,7 @@ export class RoundsGame extends Node3D {
       });
     }
     this.diag.bulletsFired += w.count;
+    m.rs.shots += w.count; // REQ-041: pellets, not trigger pulls — accuracy reads per round that landed
     m.ammo = Math.max(0, m.ammo - w.count); // a volley drains its own count (rejected shots never load)
     this.tree.playSound('shoot', { at: [m.x, m.y + GUN_Y, m.z], volume: 0.45 });
     // muzzle pop tinted by what the card fires (kind bits match the snapshot `k` layout) — popped
@@ -1534,6 +1541,7 @@ export class RoundsGame extends Node3D {
     b.th = R2(b.dmg / WEAPON.dmg);           // …and the look follows: a vengeance return reads heavier mid-air
     b.pr = true;                      // kind bit 16: hot-gold tracer — "that is MY round, coming back"
     this.diag.caught += 1;
+    blocker.rs.parries += 1; // REQ-041: the catch is a stat — "most parries" reads it at round end
     this.tree.playSound('catch', { at: [px, py, pz], volume: 0.6 }); // the clang is the reward — sting band on purpose
     this.vfx?.impact(px, py, pz, '#9fd8ff', 4); // shield-blue catch sparks at the stop point
     const actor = this._actorFor(id);
@@ -1761,6 +1769,16 @@ export class RoundsGame extends Node3D {
     } else {
       f.hp -= dmg;
     }
+    // REQ-041: the ledger books the hit's full damage at impact — poison pools count as damage
+    // dealt/taken when they land (the drip is delivery, not a second source), splash books separately
+    // in _explode. Headshots are a STAT zone only (impact in the top ~28% of the capsule — no
+    // damage bonus; a headshot damage multiplier is a balance call left to the author).
+    if (owner) {
+      owner.rs.hits += 1;
+      owner.rs.dealt += dmg;
+      if (b.y > f.y + PLAYER_H * 0.72) owner.rs.heads += 1;
+    }
+    f.rs.taken += dmg;
     const L = Math.hypot(b.vx, b.vz) || 1;
     const kres = f.stats.p.knockResist ?? 1; // Immovable Object: knockback taken shrinks toward zero
     f.kb[0] += (b.vx / L) * b.kn * kres;
@@ -1792,12 +1810,15 @@ export class RoundsGame extends Node3D {
   }
 
   _explode(b, skipId = null) {
+    const own = this.pstate.get(b.o); // REQ-041: splash damage books to the detonator's ledger
     for (const [fid, f] of this.pstate) {
       if (!f.alive || f.spect || fid === b.o || fid === skipId) continue;
       const dx = f.x - b.x;
       const dz = f.z - b.z;
       if (dx * dx + dz * dz > EXPLODE_R * EXPLODE_R) continue;
       f.hp -= b.dmg;
+      f.rs.taken += b.dmg;
+      if (own) own.rs.dealt += b.dmg;
       const L = Math.hypot(dx, dz) || 1;
       const kres = f.stats.p.knockResist ?? 1; // splash obeys knock resistance too
       f.kb[0] += (dx / L) * b.kn * 1.2 * kres;
@@ -1815,6 +1836,7 @@ export class RoundsGame extends Node3D {
     const m = this.pstate.get(id);
     if (!m || !m.alive) return;
     m.alive = false;
+    m.rs.deaths += 1; // REQ-041: every death books — fall/poison/sudden included (no killer to credit)
     this.diag.kills += 1;
     this.tree.playSound('die', { volume: 0.45 }); // the authority never hears its own broadcasts; die stays the quietest kill sound (author 2026-12-16)
     this.vfx?.deathBurst(m.x, m.y, m.z, slotColor(id), cause === 'boom'); // burst in the victim's slot color
@@ -1822,6 +1844,7 @@ export class RoundsGame extends Node3D {
     // Render-only — it rides the additive `die` vector below + the local actor; the sim position,
     // hitboxes and round flow never see it. Fall/poison/sudden deaths solve to null (no launch).
     const km = by != null ? this.pstate.get(by) : null;
+    if (km && km !== m) km.rs.kills += 1; // REQ-041: the killing blow credits its owner (self-kills can't happen — rounds skip their owner)
     const launch = deathLaunch(cause, { x: m.x, y: m.y, z: m.z }, km ? { x: km.x, y: km.y, z: km.z } : null);
     if (launch) this.diag.launches += 1; // gate hook: a blow that earned a fling
     const actor = this._actorFor(id);
@@ -1876,6 +1899,16 @@ export class RoundsGame extends Node3D {
     this.phaseT = END_TIME;
     const name = this.winnerId !== null ? this.pstate.get(this.winnerId).name : null;
     this.host.broadcast({ t: 'event', kind: 'round_end', winner: this.winnerId, name, draw: this.winnerId === null });
+    // REQ-041: the between-round stats — the authority snapshots every ledger into an additive
+    // event (invariant 6: old peers ignore the unknown kind, no version bump) and renders its own
+    // copy locally (it never hears its own broadcast). The facts panel stays up from round end
+    // until the next round starts — under the draft overlay for the drafters, in the open for the
+    // winner and spectators.
+    const rows = [...this.pstate.entries()].map(([id, m]) => ({
+      id, name: m.name, ...m.rs, dealt: R2(m.rs.dealt), taken: R2(m.rs.taken),
+    }));
+    this.host.broadcast({ t: 'event', kind: 'round_stats', n: this.roundN, rows });
+    this._showRoundStats(rows, this.roundN);
     this.tree.playSound('round', { volume: 0.5 });
     this._banner(this.winnerId === null ? 'Draw — no point awarded!' : `${name} wins the round!`);
   }
@@ -2023,6 +2056,7 @@ export class RoundsGame extends Node3D {
       m.vy = 0;
       m.y = 0;
       m.poisonUntil = -1; m.poisonPool = 0; m.poisonBy = -1;
+      m.rs = emptyRoundStats(); // REQ-041: the ledger is per-round — fresh books every round
       m.fireCd = 0;
       m.prevJump = false;
       m.blockCharges = m.stats.p.blockBank ?? BLOCK.bank;
@@ -2052,6 +2086,7 @@ export class RoundsGame extends Node3D {
     this._sawIntro = false;
     this._hideBanner();
     this._hideDraft();
+    this._hideRoundStats(); // REQ-041: the facts panel closes when the next round boots
   }
 
   _newMatch() {
@@ -2355,7 +2390,11 @@ export class RoundsGame extends Node3D {
         if (msg.winner !== null) this._actorFor(msg.winner)?.wash(); // §E: same gold wash as the authority tab
         this.tree.playSound('round', { volume: 0.5 });
         break;
+      case 'round_stats': // REQ-041: the authority's per-round ledger snapshot — render the facts panel
+        this._showRoundStats(msg.rows, msg.n);
+        break;
       case 'match_end':
+        this._hideRoundStats(); // REQ-041: the victory screen takes over the spotlight
         this._banner(`${msg.name} WINS THE MATCH! New match starting…`);
         if (msg.id === this.youId) this._awardBucks(MATCH_BUCKS);
         this.tree.playSound(msg.id === this.youId ? 'win' : 'defeat', { volume: 0.55 }); // champion hears the fanfare, everyone else the descent (REQ-032)
@@ -2375,6 +2414,7 @@ export class RoundsGame extends Node3D {
       case 'round_start':
         this._hideBanner();
         this._hideDraft();
+        this._hideRoundStats(); // REQ-041: facts close when the round boots
         this.sudden = false;
         if (this._sawIntro) this._flashGo(); // REQ-008: same GO flash as the authority tab
         this._sawIntro = false;
@@ -3299,6 +3339,54 @@ export class RoundsGame extends Node3D {
       this._applyDraftSel(row);
     }
     if (confirm) btns[this._draftSel]?.click(); // rising edge only — holding A never re-fires
+  }
+
+  /**
+   * REQ-041: the between-round "interesting facts" panel. Rows arrive from the authority's
+   * `round_stats` event on client tabs, from its own ledger snapshot on the authority tab.
+   * Names are player input — every node is built with textContent/createElement, never
+   * innerHTML (a crafted name must never become markup). The panel is display-only: the
+   * facts never feed back into the sim (authority is truth, invariant 1).
+   */
+  _showRoundStats(rows, n) {
+    const panel = document.getElementById('roundstats');
+    if (!panel) return;
+    const facts = roundFacts(rows);
+    panel.replaceChildren(); // fresh panel every round
+    const title = document.createElement('div');
+    title.className = 'rs-title';
+    title.textContent = `ROUND ${n} — THE NUMBERS`;
+    panel.append(title);
+    if (!facts.length) {
+      const empty = document.createElement('div');
+      empty.className = 'rs-empty';
+      empty.textContent = 'A quiet round — no standout stats.';
+      panel.append(empty);
+    }
+    for (const f of facts) {
+      const row = document.createElement('div');
+      row.className = 'rs-row' + (f.ids.includes(this.youId ?? 0) ? ' rs-you' : '');
+      const icon = document.createElement('span');
+      icon.className = 'rs-icon';
+      icon.textContent = f.icon;
+      const label = document.createElement('span');
+      label.className = 'rs-label';
+      label.textContent = f.label;
+      const who = document.createElement('span');
+      who.className = 'rs-who';
+      who.textContent = f.names.join(' & ');
+      const val = document.createElement('span');
+      val.className = 'rs-val';
+      val.textContent = String(f.value);
+      row.append(icon, label, who, val);
+      panel.append(row);
+    }
+    panel.hidden = false;
+  }
+
+  _hideRoundStats() {
+    const panel = document.getElementById('roundstats');
+    if (panel) panel.hidden = true;
   }
 
   _hideDraft() {

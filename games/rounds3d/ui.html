@@ -117,6 +117,19 @@
     100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
   }
   #banner { position: absolute; top: 18%; left: 50%; transform: translateX(-50%); background: rgba(217,164,65,.92); color: #16181c; font-weight: 700; padding: 10px 22px; border-radius: 10px; text-align: center; }
+  /* REQ-041: between-round "interesting facts" panel — the authority's round_stats snapshot,
+     shown from round end until the next round boots (under the draft overlay for drafters).
+     pointer-events: none — it never eats the action keys or clicks beneath it. */
+  #roundstats { position: absolute; top: 30%; left: 50%; transform: translateX(-50%); background: rgba(28,31,36,.92); border: 1px solid #333a44; border-radius: 12px; padding: 14px 20px; min-width: 360px; display: grid; gap: 6px; pointer-events: none; animation: rsIn .35s ease-out; }
+  #roundstats .rs-title { font-size: 13px; font-weight: 700; color: #d9a441; text-align: center; letter-spacing: .08em; margin-bottom: 4px; }
+  #roundstats .rs-row { display: flex; align-items: baseline; gap: 8px; font-size: 13px; color: #cfd6df; }
+  #roundstats .rs-icon { width: 20px; text-align: center; }
+  #roundstats .rs-label { color: #8b93a0; min-width: 132px; }
+  #roundstats .rs-who { font-weight: 700; color: #fff; flex: 1; }
+  #roundstats .rs-row.rs-you .rs-who { color: #ffd875; }
+  #roundstats .rs-val { font-weight: 700; color: #ffd875; }
+  #roundstats .rs-empty { font-size: 13px; color: #8b93a0; text-align: center; }
+  @keyframes rsIn { from { opacity: 0; transform: translateX(-50%) translateY(10px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }
   #xh { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border: 2px solid rgba(255,255,255,.85); border-radius: 50%; pointer-events: none; }
   /* REQ-014 over-the-shoulder: the cursor reticle (#xh) hides and a static centre crosshair takes
      over — #hud gets .ots while the mode is live, .unlocked while pointer lock is disengaged (ESC). */
@@ -259,6 +272,7 @@
   </div>
   <div id="banner" hidden></div>
   <div id="count" hidden></div>
+  <div id="roundstats" hidden></div>
   <div id="xh"></div>
   <div id="otsCross"></div>
   <div id="otsHint">click to engage mouse-look &middot; C back to iso</div>
