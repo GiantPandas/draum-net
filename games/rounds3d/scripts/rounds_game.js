@@ -11,7 +11,7 @@ import {
   SNAP_HZ, INPUT_HZ, MAX_BULLETS, CAM_DIST, CAM_HEIGHT, CAM_SPEED, SPAWNS, slotColor, onIsland, resolveSolids, pillarNormal, setActiveLevel, padAimDistance,
   snapGround, padAt, PAD_V, PAD_CD, DECKS, PILLARS, moveBasis,
 } from './level.js';
-import { solveLaunch, samplePath, focusConvergedAim, straightAim, otsShotVelocity } from './ballistics.js'; // REQ-013 mortar solve + REQ-014 OTS focus convergence + straight-trajectory re-aim + OTS crosshair aim (pure module)
+import { solveLaunch, samplePath, focusConvergedAim, straightAim, otsShotVelocity, surfaceAimPoint } from './ballistics.js'; // REQ-013 mortar solve + REQ-014 OTS focus convergence + straight-trajectory re-aim + OTS crosshair aim + BUG-021 surface aim point (pure module)
 import { deathLaunch } from './death_launch.js'; // REQ-023: the death-fling knock-back vector (pure module)
 import { stepMovement, reconcileAction, predErrBucket, hintOrigin, PRED_RECON_T } from './movement.js'; // REQ-010: the shared movement step + reconciliation (pure module); hintOrigin = BUG-015
 import { TrajHint, DOTS as HINT_DOTS } from './traj_hint.js'; // REQ-013: the dotted trajectory hint
@@ -690,27 +690,14 @@ export class RoundsGame extends Node3D {
       this._ray.setFromCamera(this._ndc, this.tree.camera);
       const o = this._ray.ray.origin;
       const d = this._ray.ray.direction;
-      let deckT = Infinity;
-      let deckY = 0;
-      if (d.y < -0.02) { // the ray reaches the aim plane below the camera
-        const t = (AIM_PLANE_Y - o.y) / d.y;
-        if (Number.isFinite(t) && t >= 0) {
-          for (const dk of DECKS) {
-            const td = (dk.h - o.y) / d.y;
-            if (!Number.isFinite(td) || td < 0 || td >= deckT || td > t) continue;
-            const px = o.x + d.x * td;
-            const pz = o.z + d.z * td;
-            if (Math.abs(px - dk.x) <= dk.hw && Math.abs(pz - dk.z) <= dk.hd) { deckT = td; deckY = dk.h; }
-          }
-          this._aimP = (deckT < t)
-            ? [o.x + d.x * deckT, deckY, o.z + d.z * deckT]
-            : [o.x + d.x * t, AIM_PLANE_Y, o.z + d.z * t];
-        }
-      }
-      if (!this._aimP) {
-        // above the horizon: a far point along the ray (the shot lobs toward the crosshair)
-        this._aimP = [o.x + d.x * 40, Math.max(o.y + d.y * 40, AIM_PLANE_Y + 0.5), o.z + d.z * 40];
-      }
+      // BUG-021: aim where the centre ray ACTUALLY lands — the ground/deck surface under the
+      // crosshair (surfaceAimPoint), NOT the old y=1.0 aim plane. That plane sat level with the
+      // barrel, so after REQ-021 (rounds fly dead straight, no arc to drop them onto the floor) a
+      // shallow down-aim left the round sailing 40-130u past the ground + 5-21° sideways. No
+      // surface reached (aimed at/above the horizon): a far point along the ray, so sky shots still
+      // lob toward the crosshair instead of freezing the last aim.
+      this._aimP = surfaceAimPoint(o.x, o.y, o.z, d.x, d.y, d.z, DECKS, 0)
+        ?? [o.x + d.x * 40, Math.max(o.y + d.y * 40, AIM_PLANE_Y + 0.5), o.z + d.z * 40];
       // Focus-depth convergence (author playtest #6): bend the horizontal yaw onto a point
       // OTS_FOCUS_DEPTH u ALONG the centre ray, so the round flies toward the crosshair instead of
       // parallel to the view axis (which missed it by the whole shoulder offset). Converging onto

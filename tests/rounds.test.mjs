@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url'; // REQ-032: file-path sound entries must resolve to real assets (existsSync comes from the hoisted node:fs import below)
 import { computeStats, CARD_POOL } from '../games/rounds3d/scripts/cards.js';
 import { angleDelta, WEAPON, HP, PLAYER_R, GUN_Y, padAimDistance, PAD_AIM_MIN, PAD_AIM_MAX, moveBasis, poisonTick, POISON_TIME } from '../games/rounds3d/scripts/level.js';
-import { straightAim, spreadAim, otsShotVelocity, OTS_AIM_MIN_FWD } from '../games/rounds3d/scripts/ballistics.js';
+import { straightAim, spreadAim, otsShotVelocity, OTS_AIM_MIN_FWD, surfaceAimPoint } from '../games/rounds3d/scripts/ballistics.js';
 import { LEVELS } from '../games/rounds3d/scripts/levels.js';
 
 test('targetbounce works standalone — it grants the bounce that arms homing', () => {
@@ -233,6 +233,64 @@ test('OTS direct fire: the forward gate is a distance threshold with an aim-ray 
   assert.ok(Math.abs(vNull.vy - Math.sin(pitch) * speed) < 1e-9 && Math.abs(vNull.vz - cp * speed) < 1e-9,
     'null aim point fires the aim ray');
 });
+
+/**
+ * BUG-021 (player report 2026-12-19): "bullets aimed at certain downward angled angle off to the
+ * side." In OTS a shallow down-aim resolved the aim point to the y=1.0 "aim plane" — level with
+ * the muzzle (GUN_Y=1.05). Since REQ-021 rounds fly dead straight (BULLET_GRAV=0, no arc to drop
+ * them onto the floor), so a shallow down shot left the barrel nearly horizontal, drifted 5-21°
+ * sideways by the shoulder-camera offset, and sailed 40-130u PAST the ground under the crosshair.
+ * The fix resolves the aim point to the surface the ray actually hits (ground/deck). These gates
+ * pin it: the aim point sits on the ground (not the y=1.0 plane), and the straight round fired
+ * from the muzzle lands ON the crosshair's ground point.
+ */
+test('BUG-021: OTS shallow down-aim resolves to the ground surface, not the y=1.0 plane', () => {
+  // the OTS shoulder camera: ~2u above the player's feet, ~4.6u back, 0.62u to the right shoulder
+  const o = [-0.62, 2.05, -4.6];
+  const pitch = -8 * Math.PI / 180; // a shallow down-aim (the broken window)
+  const d = [0, Math.sin(pitch), Math.cos(pitch)]; // yaw = 0 → +z
+  const pt = surfaceAimPoint(o[0], o[1], o[2], d[0], d[1], d[2], [], 0);
+  assert.ok(pt, 'a down-ray resolves to a surface');
+  assert.ok(Math.abs(pt[1]) < 1e-9, `the aim point sits on the ground (y=0), not the y=1.0 plane (y=${pt[1]})`);
+  assert.ok(pt[2] > 0, 'and it is FORWARD of the player');
+  // a level/up ray resolves to no surface — the caller uses a far point along the ray
+  assert.equal(surfaceAimPoint(o[0], o[1], o[2], 0, 0.1, 0.99, [], 0), null, 'an up-ray reaches no surface');
+});
+
+test('BUG-021: a shallow down-aim round lands ON the crosshair ground point, not tens of units past it', () => {
+  const speed = WEAPON.speed;
+  const o = [-0.62, 2.05, -4.6]; // the OTS camera
+  const pitch = -8 * Math.PI / 180;
+  const d = [0, Math.sin(pitch), Math.cos(pitch)];
+  const aimPt = surfaceAimPoint(o[0], o[1], o[2], d[0], d[1], d[2], [], 0);
+  // the muzzle rides the shoulder rig: ~1u up, slightly forward + right of the player centre
+  const muzzle = [0.1, GUN_Y, 0.45];
+  const v = otsShotVelocity(muzzle, [0, 1], aimPt, pitch, 0, speed);
+  assert.ok(v, 'a velocity comes back');
+  const mag = Math.hypot(v.vx, v.vy, v.vz);
+  assert.ok(Math.abs(mag - speed) < 1e-9, `speed preserved: |v|=${mag}`);
+  // straight flight (BULLET_GRAV=0): the round must ARRIVE at the aim point (the ground under the
+  // crosshair). The old y=1.0-plane aim sent this round ~50u out; the surface aim lands it on target.
+  const t = Math.hypot(aimPt[0] - muzzle[0], aimPt[1] - muzzle[1], aimPt[2] - muzzle[2]) / speed;
+  const px = muzzle[0] + v.vx * t, py = muzzle[1] + v.vy * t, pz = muzzle[2] + v.vz * t;
+  const miss = Math.hypot(px - aimPt[0], py - aimPt[1], pz - aimPt[2]);
+  assert.ok(miss < 1e-6, `the round lands on the crosshair ground point (miss=${miss.toExponential(2)}u)`);
+  // and the landing is on the ground (y≈0), forward — not a horizontal sail into the sky/void
+  assert.ok(Math.abs(py) < 1e-6, `the landing sits on the ground plane (y=${py.toExponential(2)})`);
+});
+
+test('BUG-021: a deck under the crosshair wins over the ground (nearest surface)', () => {
+  const o = [0, 2.05, -4.6];
+  const pitch = -20 * Math.PI / 180;
+  const d = [0, Math.sin(pitch), Math.cos(pitch)];
+  // a deck right in the ray's path at h=0.7 (the ray crosses it before reaching the ground)
+  const deckZ = o[2] + d[2] * ((0.7 - o[1]) / d[1]);
+  const deck = { x: 0, z: deckZ, hw: 2, hd: 2, h: 0.7 };
+  const pt = surfaceAimPoint(o[0], o[1], o[2], d[0], d[1], d[2], [deck], 0);
+  assert.ok(pt, 'a down-ray over a deck resolves');
+  assert.ok(Math.abs(pt[1] - 0.7) < 1e-9, `the deck top wins (y=${pt[1]}), not the ground`);
+});
+
 // Arena authoring lane: levels.js is data, but bad data (a spawn inside a wall, an unreachable
 // platform, two slots breathing on each other) only shows up in a live match. These guards fail in
 // milliseconds instead — the same dead-card discipline applied to layout.

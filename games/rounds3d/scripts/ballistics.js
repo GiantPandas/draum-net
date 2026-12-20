@@ -146,6 +146,45 @@ export function spreadAim(bx, by, bz, tx, ty, tz, spread, speed) {
 export const OTS_AIM_MIN_FWD = 1.5;
 
 /**
+ * BUG-021 (player report 2026-12-19): where the OTS centre ray ACTUALLY lands — the nearest
+ * SURFACE under the crosshair. A deck top the ray crosses (within its footprint) wins; otherwise
+ * the ground plane at `groundY` (the island floor, y=0). Returns null when the ray reaches no
+ * surface (aimed at/above the horizon) — the caller then uses a far point along the ray.
+ *
+ * Why not the old y=AIM_PLANE_Y "aim plane": that plane sat level with the muzzle (GUN_Y=1.05 vs
+ * plane 1.0). Before REQ-021 rounds flew mortar arcs and gravity dropped them from the plane onto
+ * the floor the crosshair marked; when REQ-021 made rounds fly dead straight (BULLET_GRAV=0, no
+ * arc), a shallow down-aim left the barrel nearly horizontal and the round sailed 40-130u PAST the
+ * ground under the crosshair, drifting 5-21° sideways by the shoulder-camera offset. The
+ * `c34d818` playtest note always specified "the ray's ground/deck hit"; the plane was a
+ * mortar-arc-era proxy that assumed gravity would finish the drop. Restoring the surface hit makes
+ * the straight round descend ONTO the point the crosshair marks (and re-enables ground impact).
+ *
+ * Pure math, unit-gated (tests/rounds.test.mjs: the BUG-021 shallow-down gates).
+ *
+ * @param {number} ox,oy,oz  ray origin (the OTS camera)
+ * @param {number} dx,dy,dz  ray direction
+ * @param {Array<{x:number,z:number,hw:number,hd:number,h:number}>} decks  platforms to land on
+ * @param {number} groundY   ground-plane height (island floor)
+ * @returns {number[]|null}  [x,y,z] surface hit, or null when the ray reaches no surface
+ */
+export function surfaceAimPoint(ox, oy, oz, dx, dy, dz, decks, groundY) {
+  if (!(dy < -0.02)) return null; // not descending toward a surface (horizon or above)
+  const tGround = (groundY - oy) / dy;
+  let bestT = (Number.isFinite(tGround) && tGround >= 0) ? tGround : Infinity;
+  let aimY = groundY;
+  for (const dk of decks) {
+    const td = (dk.h - oy) / dy;
+    if (!Number.isFinite(td) || td < 0 || td >= bestT) continue; // deck above the camera / behind / no nearer
+    const px = ox + dx * td;
+    const pz = oz + dz * td;
+    if (Math.abs(px - dk.x) <= dk.hw && Math.abs(pz - dk.z) <= dk.hd) { bestT = td; aimY = dk.h; }
+  }
+  if (bestT === Infinity) return null; // the ray reaches no surface
+  return [ox + dx * bestT, aimY, oz + dz * bestT];
+}
+
+/**
  * The OTS direct-fire shot velocity (author playtest 2026-12-19, then BUG-017): fly to WHERE THE
  * CROSSHAIR POINTS — the resolved aim point, where the centre ray actually lands — but only when
  * that point is FORWARD. The shoulder rig sits behind/above the muzzle, so a launch parallel to
