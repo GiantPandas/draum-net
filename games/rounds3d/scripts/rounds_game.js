@@ -163,6 +163,7 @@ export class RoundsGame extends Node3D {
       // — the author playtest caught them chipping silently there while pillars/players exploded
       launches: 0, // REQ-023 gate hook: deaths that armed a death-fling knock-back (authority-only)
       muzzleSpawns: 0, // gate hook (author playtest 2026-12-19): volleys spawned at the rigged gun's world muzzle, not the body center (authority-only)
+      bgTicks: 0, bgSim: 0, // REQ-038 gate hooks: keep-alive watchdog callbacks + simulated seconds advanced while THIS tab was hidden (authority-only)
       viewMode: 'iso', otsLocked: false, // REQ-014 gate hooks: the active camera mode + pointer-lock state
       spect: null, pickAckOk: 0, pickAckNo: 0, rigsBuilt: 0, rigsFailed: 0, rigsLastError: null, talkers: {}, cos: {}, chars: {}, bucks: 0, warpMax: 0, interpMax: 0, roundStartResets: 0, movedPath: {}, sandbox: false, dummies: 0, errors: this.errors,
       // REQ-007/008 gates: the draft timer actually started at the configured time (authority),
@@ -180,6 +181,10 @@ export class RoundsGame extends Node3D {
       pred: { steps: 0, errMax: 0, errMaxStale: 0, snaps: 0, blends: 0, defers: 0 },
     };
     window.__rounds3d = this.diag;
+    // QA hook, ALL pages (not just the test range): hand the game instance to harnesses/probes. The
+    // e2e background keep-alive leg (REQ-038) reads sim/snapshot/host state and pauses tree on LIVE
+    // multiplayer tabs — ada hosts and bob joins, neither is a sandbox — so this must be set here too.
+    window.__testJuice = () => ({ game: this, juice: this.juice });
 
     const params = new URLSearchParams(location.search);
     this._auto = params.get('auto') === 'fight';
@@ -274,6 +279,19 @@ export class RoundsGame extends Node3D {
       hud?.classList.toggle('unlocked', this.viewMode === 'ots' && !this.otsLocked);
       this.diag.otsLocked = this.otsLocked;
     });
+    // REQ-038: background keep-alive. A hidden tab gets requestAnimationFrame paused by the browser,
+    // so the engine loop that drives process(dt) — and with it _tickAuthority — stops: the room
+    // freezes for every client while the host is tabbed away (BUG-023). Timers survive background
+    // throttling (~1 Hz), and the room's own active WebRTC (PeerJS) connection is exempt from the
+    // once-per-minute intensive-throttling tier, so this watchdog (a plain setInterval) keeps the
+    // authority simulating in bounded sub-steps while hidden: snapshots keep flowing and phase
+    // timers keep advancing (which also clears the "locked at spawn" report — that was players
+    // standing frozen through a paused intro/draft window). The stall guard inside _bgKeepAlive
+    // makes double-ticking impossible: while an engine frame lands within the last 250 ms the
+    // engine loop owns the tick and the watchdog stands down. Clients need no watchdog of their
+    // own — joinGame's 1 Hz ping keeps their seat's lastHeardAt fresh, and the authority's
+    // freshInput(250) above expires their movement so a backgrounded player stands still.
+    document.addEventListener('visibilitychange', () => this._bgWatch(document.hidden));
     window.addEventListener('mousemove', (e) => {
       if (this.viewMode !== 'ots' || !this.otsLocked) return;
       // REQ-016: cfg.sens scales both axes live (author: default felt spicy; menu slider adjusts it)
@@ -337,6 +355,7 @@ export class RoundsGame extends Node3D {
   process(dt) {
     // a tick crash must be loud: record it for the harness instead of vanishing into the engine trace
     try {
+      this._lastProcessAt = performance.now(); // REQ-038: engine-loop heartbeat — the background keep-alive watchdog stands down while this stays fresh
       this.simT += dt;
       // rig build status refreshes once a second: the harness asserts every slot loaded its avatar
       this._rigAcc = (this._rigAcc ?? 0) + dt;
@@ -756,9 +775,19 @@ export class RoundsGame extends Node3D {
       // Offline host stub: the test range is solo practice — no room, no broker, no network. The sim
       // only touches broadcast/sendTo/room.members/code, and solo makes them vacuous; snapshots still
       // "broadcast" into the void at full cadence so every code path runs exactly as online.
+      // room.freshInput mirrors AuthorityRoom.freshInput (REQ-038): the authority's input gather calls
+      // it for every non-host member, so the stub must answer it too — with an empty members map it
+      // always returns null (no network member ever has input here), exactly as online would.
       this.host = {
         code: 'LOCAL',
-        room: { members: new Map() },
+        room: {
+          members: new Map(),
+          freshInput(id, maxAgeMs = 250) {
+            const entry = this.members.get(id);
+            if (!entry?.lastInput) return null;
+            return Date.now() - entry.lastInputAt <= maxAgeMs ? entry.lastInput : null;
+          },
+        },
         peers: () => new Map(),
         broadcast: () => {},
         sendTo: () => {},
@@ -841,9 +870,6 @@ export class RoundsGame extends Node3D {
     // art/QA hook (same shape as __forceBlock): render the real draft overlay with chosen faces
     // so card art is reviewable without waiting for a live draft
     window.__testDraft = (cards) => this._showDraft(cards);
-    // art/QA hook (same shape as __testPlace): hand the game instance to visual probes so the
-    // round-flow juice (pad pulses, sudden rim, win wash, kill feed) is reviewable on demand
-    window.__testJuice = () => ({ game: this, juice: this.juice });
     // vert/QA hook: place my fighter somewhere with zero velocity — gravity resolves landing off
     // the real sim (deck tops, pads, ring-outs), so harnesses prove verticality end-to-end
     window.__testPlace = (x, z, y) => {
@@ -1101,6 +1127,58 @@ export class RoundsGame extends Node3D {
     }
   }
 
+  // ---- REQ-038: background keep-alive (BUG-023 freeze + the tab-away slide) -----------------------
+  //
+  // A hidden tab gets requestAnimationFrame paused by the browser, so the engine loop that drives
+  // process(dt) — and with it _tickAuthority — stops: the room freezes for every client while the
+  // host is tabbed away. Timers survive background throttling (~1 Hz), and the room's own active
+  // WebRTC (PeerJS) connection is exempt from the once-per-minute intensive-throttling tier, so a
+  // plain setInterval watchdog keeps the authority simulating in bounded sub-steps while hidden:
+  // snapshots keep flowing, clients stay live, and the phase timers keep advancing (which is also
+  // what clears the "locked at spawn" report — players standing frozen through a paused intro/draft
+  // window). The client half needs no watchdog: joinGame's 1 Hz ping keeps a backgrounded seat's
+  // lastHeardAt fresh, and the authority's freshInput(250) expires its movement so it stands still.
+  //
+  // The stall guard makes double-ticking impossible: if an engine frame landed in the last 250 ms
+  // the engine loop owns the tick and the watchdog stands down (headless harnesses never actually
+  // pause rAF, and a visibilitychange can lead the rAF pause by a frame).
+
+  _bgWatch(hidden) {
+    if (!hidden) { this._bgStop(); return; }
+    if (this._bgTimer) return; // already running
+    this._bgLast = performance.now();
+    this._bgTimer = setInterval(() => this._bgKeepAlive(), 250);
+  }
+
+  _bgStop() {
+    if (this._bgTimer) { clearInterval(this._bgTimer); this._bgTimer = null; }
+  }
+
+  _bgKeepAlive() {
+    // engine loop alive (still visible, or the harness never paused rAF): it owns the tick — stand down
+    if (performance.now() - (this._lastProcessAt ?? 0) < 250) return;
+    // room gone or no longer the authority: stand down (the host tab is the room)
+    if (this.role !== 'authority' || !this.host) { this._bgStop(); return; }
+    const now = performance.now();
+    // real elapsed since the last keep-alive tick, capped so an intensive-throttling minute becomes
+    // slow-motion instead of a 60 s physics jump (the bounded sub-steps below keep it stable too)
+    const dt = Math.min((now - (this._bgLast ?? now)) / 1000, 2.5);
+    this._bgLast = now;
+    if (dt <= 0) return;
+    // advance the sim in real time on the SAME fixed step the engine uses, so _tickAuthority (and
+    // its internal snapAcc throttle → _snap) behaves exactly as it would under rAF
+    const step = this.tree?.dt ?? 1 / 60;
+    let rem = dt;
+    while (rem > 1e-6) {
+      const s = Math.min(step, rem);
+      this.simT += s;
+      this._tickAuthority(s);
+      rem -= s;
+    }
+    this.diag.bgTicks += 1;
+    this.diag.bgSim = R2(this.diag.bgSim + dt);
+  }
+
   _simRound(dt) {
     this.roundT -= dt;
     if (this.roundT <= 0 && !this.sudden && !this.sandbox) {
@@ -1152,6 +1230,11 @@ export class RoundsGame extends Node3D {
         if (this._auto) {
           const b = this._botThink(0);
           move = b.move; aim = b.aim; jump = b.jump; fire = b.fire; aimPt = b.aimP ?? null;
+        } else if (document.hidden) {
+          // REQ-038: a hidden host is not playing — neutral input. The engine's blur handler already
+          // clears held keys, but this also covers an occluded-without-blur tab and a gamepad, so the
+          // keep-alive sim never walks or fires the host's body while they are away (move/aim/jump/
+          // fire/block stay at the neutral defaults initialised above; _localAim/_otsAim2D below read null).
         } else {
           const v = Input.getVector('left', 'right', 'back', 'forward');
           move = this._screenToWorld(v.x, v.y);
@@ -1178,7 +1261,12 @@ export class RoundsGame extends Node3D {
         // returns, or the pad's raw direction) so the dots trace the real launch at every pitch.
         this._otsAim2D = aim;
       } else {
-        const li = this.host.room.members.get(id)?.lastInput;
+        // REQ-038: expire stale input — a tabbed-away client keeps its seat on the bridge's 1 Hz
+        // ping, but its movement must NOT slide on forever: past 250 ms of silence the step reads
+        // neutral (the bridge's own freshInput contract, friendslop's expiry window). This is what
+        // makes a backgrounded player STAND still instead of running off into the void on its last
+        // input until the liveness sweep finally reaps it.
+        const li = this.host.room.freshInput(id, 250);
         move = moveVector(li?.move);
         const L = Math.hypot(move[0], move[1]);
         if (L > 1) { move[0] /= L; move[1] /= L; }

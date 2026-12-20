@@ -1,5 +1,5 @@
 {
-  "ok": true,
+  "ok": false,
   "checks": [
     [
       "authority hosts and claims the code",
@@ -10,11 +10,11 @@
       true
     ],
     [
-      "Bob traveled 9.07u under authority integration",
+      "Bob traveled 17.65u under authority integration",
       true
     ],
     [
-      "authority fired bullets (bulletsFired=30)",
+      "authority fired bullets (bulletsFired=28)",
       true
     ],
     [
@@ -30,15 +30,15 @@
       true
     ],
     [
-      "the round ended in a kill/draft (kills=4)",
+      "the round ended in a kill/draft (kills=3)",
       true
     ],
     [
-      "kill feed rendered the kill (feed=4)",
+      "kill feed rendered the kill (feed=3)",
       true
     ],
     [
-      "death fling armed on the blow kill (launches=4)",
+      "death fling armed on the blow kill (launches=3)",
       true
     ],
     [
@@ -50,7 +50,7 @@
       true
     ],
     [
-      "card picks applied to builds ({\"0\":[\"longrange\"],\"1\":[\"longrange\",\"bigbullet\"]})",
+      "card picks applied to builds ({\"0\":[\"moonboots\",\"secondwind\"],\"1\":[\"lifetap\"]})",
       true
     ],
     [
@@ -90,7 +90,7 @@
       true
     ],
     [
-      "Cleo's seating mirrors the authority's join decision (spectator · joined in 'round')",
+      "Cleo's seating mirrors the authority's join decision (spectator · joined in 'end')",
       true
     ],
     [
@@ -114,7 +114,7 @@
       true
     ],
     [
-      "bullet views never warp on the client tab (warpMax=0.44u/hop)",
+      "bullet views never warp on the client tab (warpMax=0.45u/hop)",
       true
     ],
     [
@@ -122,7 +122,7 @@
       true
     ],
     [
-      "client prediction live + bounded (steps=472, errMax=2.79, staleErrMax=5.97, snap/blend/defer=6/638/391)",
+      "client prediction live + bounded (steps=488, errMax=2.4, staleErrMax=11.05, snap/blend/defer=7/660/640)",
       true
     ],
     [
@@ -142,7 +142,7 @@
       true
     ],
     [
-      "OTS toggle flips view + swaps crosshair + camera drops to the shoulder rig (view=ots, cross=true, reticleHidden=true, camDist=5.2u)",
+      "OTS toggle flips view + swaps crosshair + camera drops to the shoulder rig (view=ots, cross=true, reticleHidden=true, camDist=4.2u)",
       true
     ],
     [
@@ -218,15 +218,35 @@
       true
     ],
     [
-      "no page errors on Ada",
+      "no page errors on Ada (live collectors)",
       true
     ],
     [
-      "no page errors on Bob",
+      "no page errors on Bob (live collectors)",
       true
     ],
     [
       "no page errors on Cleo",
+      true
+    ],
+    [
+      "hidden host keeps simulating (ΔsimT=0.08s over ~6s hidden, watchdog ticks=0)",
+      false
+    ],
+    [
+      "hidden host keeps broadcasting snapshots (ΔsnapSeq=5)",
+      false
+    ],
+    [
+      "tabbed-away client kept his seat past the 5s liveness window (members 3→3)",
+      true
+    ],
+    [
+      "stale client input expired authority-side — no slide (freshInput {\"v\":1,\"t\":\"input\",\"seq\":3718,\"move\":[0,0],\"aim\":[0,-1],\"jump\":false,\"fire\":false,\"block\":false} → null)",
+      true
+    ],
+    [
+      "engine resumed cleanly after return (ΔsimT=1.23s, no double-tick stall)",
       true
     ]
   ],
@@ -240,32 +260,32 @@
       "phase": "intro",
       "roundN": 4,
       "wins": {
-        "0": 2,
-        "1": 1,
+        "0": 1,
+        "1": 2,
         "2": 0
       },
       "hp": {
         "0": 0,
-        "1": 0,
+        "1": 54,
         "2": 100
       },
       "builds": {
         "0": [
-          "longrange"
+          "moonboots",
+          "secondwind"
         ],
         "1": [
-          "longrange",
-          "bigbullet"
+          "lifetap"
         ]
       },
-      "kills": 4,
-      "bulletsFired": 30,
+      "kills": 3,
+      "bulletsFired": 28,
       "maxBulletsSeen": 0,
       "seesBaseline": 0,
       "caught": 0,
       "blocks": 1,
-      "reloads": 4,
-      "lastJoinPhase": "round",
+      "reloads": 6,
+      "lastJoinPhase": "end",
       "wn": 3,
       "of": 3,
       "lv": "highlands",
@@ -273,10 +293,10 @@
       "draftStartT": 45,
       "countTicks": 10,
       "countGo": 3,
-      "feed": 4,
+      "feed": 3,
       "arcShots": 0,
       "arcRise": 0,
-      "launches": 4,
+      "launches": 3,
       "muzzleSpawns": 0,
       "hintDots": 0,
       "viewMode": "iso",
@@ -311,13 +331,13 @@
         "1": "melon:cap",
         "2": "classic:-"
       },
-      "bucks": 200,
+      "bucks": 100,
       "warpMax": 0,
       "interpMax": 0,
       "roundStartResets": 0,
       "movedPath": {
-        "0": 53.87,
-        "1": 51.15
+        "0": 58.88,
+        "1": 54.05
       },
       "pred": {
         "steps": 0,
@@ -346,11 +366,11 @@
       "hp": {},
       "builds": {
         "0": [
-          "longrange"
+          "moonboots",
+          "secondwind"
         ],
         "1": [
-          "longrange",
-          "bigbullet"
+          "lifetap"
         ]
       },
       "kills": 0,
@@ -368,7 +388,7 @@
       "draftStartT": null,
       "countTicks": 13,
       "countGo": 3,
-      "feed": 4,
+      "feed": 3,
       "arcShots": 0,
       "arcRise": 0,
       "launches": 0,
@@ -403,18 +423,18 @@
         "1": "melon:cap",
         "2": "classic:-"
       },
-      "bucks": 600,
-      "warpMax": 0.44,
+      "bucks": 700,
+      "warpMax": 0.45,
       "interpMax": 3,
       "roundStartResets": 6,
       "movedPath": {},
       "pred": {
-        "steps": 472,
-        "errMax": 2.79,
-        "errMaxStale": 5.97,
-        "snaps": 6,
-        "blends": 638,
-        "defers": 391
+        "steps": 488,
+        "errMax": 2.4,
+        "errMaxStale": 11.05,
+        "snaps": 7,
+        "blends": 660,
+        "defers": 640
       },
       "sandbox": false,
       "dummies": 0,
@@ -429,21 +449,21 @@
       "youId": 2,
       "connected": true,
       "memberCount": 3,
-      "phase": "end",
-      "roundN": 3,
+      "phase": "menu",
+      "roundN": 0,
       "wins": {},
       "hp": {},
       "builds": {
         "0": [
-          "longrange"
+          "moonboots"
         ],
         "1": [
-          "longrange"
+          "lifetap"
         ]
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 2,
+      "maxBulletsSeen": 0,
       "seesBaseline": 3,
       "caught": 0,
       "blocks": 0,
@@ -451,12 +471,12 @@
       "lastJoinPhase": null,
       "wn": 3,
       "of": 3,
-      "lv": "maze",
-      "dft": 45,
+      "lv": "ring",
+      "dft": 20,
       "draftStartT": null,
       "countTicks": 0,
       "countGo": 0,
-      "feed": 2,
+      "feed": 0,
       "arcShots": 0,
       "arcRise": 0,
       "launches": 0,
@@ -468,20 +488,7 @@
         -5.53,
         13.35
       ],
-      "positions": {
-        "0": [
-          -5.9,
-          -6.06
-        ],
-        "1": [
-          1.69,
-          -4.43
-        ],
-        "2": [
-          -5.53,
-          13.35
-        ]
-      },
+      "positions": null,
       "spect": true,
       "talkers": {},
       "cos": {
@@ -490,8 +497,8 @@
         "2": "classic:-"
       },
       "bucks": 0,
-      "warpMax": 0.44,
-      "interpMax": 3,
+      "warpMax": 0,
+      "interpMax": 0,
       "roundStartResets": 0,
       "movedPath": {},
       "pred": {
@@ -515,5 +522,33 @@
     "bob": [],
     "cleo": []
   },
-  "note": ""
+  "note": "",
+  "bg": {
+    "bobId": 1,
+    "bgSimDelta": 0.08,
+    "bgSnapDelta": 5,
+    "bgTicks": 0,
+    "bgBobFreshAfter": null,
+    "bgBobPosFrozen": 0,
+    "bgResumeDelta": 1.23,
+    "memberCountBefore": 3,
+    "memberCountAfter": 3,
+    "bobRoleAfter": "client",
+    "bgBobFreshBefore": {
+      "v": 1,
+      "t": "input",
+      "seq": 3718,
+      "move": [
+        0,
+        0
+      ],
+      "aim": [
+        0,
+        -1
+      ],
+      "jump": false,
+      "fire": false,
+      "block": false
+    }
+  }
 }

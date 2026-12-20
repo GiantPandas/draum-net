@@ -115,7 +115,18 @@ async function open(query, inits = []) {
   // nosky=1 keeps the SpaceSky dome inert in the software-rendered harness (see the gate comment in
   // games/rounds3d/scripts/space_sky.js). Players and the sky spikes never pass it — the dome renders.
   await page.goto(`${origin}/play.html?${query ? query + '&' : ''}nosky=1`, { waitUntil: 'domcontentloaded', timeout: 30000 });
-  await page.waitForFunction(() => window.draumReady !== undefined, { timeout: 30000 });
+  // Boot-stall diagnostics: window.draumReady is assigned the instant play-main.ts evaluates, so a
+  // waitForFunction timeout means the module graph never ran (a failed/slow module load), not a game
+  // hang. Capture WHY — failed requests + recent console + readyState — instead of a bare "Timeout".
+  const reqfail = []; const consoleLog = [];
+  page.on('requestfailed', (r) => reqfail.push(`${r.url().slice(-55)} :: ${r.failure()?.errorText}`));
+  page.on('console', (m) => { if (consoleLog.length < 40) consoleLog.push(`[${m.type()}] ${m.text().slice(0, 110)}`); });
+  try {
+    await page.waitForFunction(() => window.draumReady !== undefined, { timeout: 30000 });
+  } catch (e) {
+    const rs = await page.evaluate(() => document.readyState).catch(() => '?');
+    throw new Error(`draumReady STALL (${query}): readyState=${rs}; reqfail=[${reqfail.slice(-6).join(' | ') || 'none'}]; console=[${consoleLog.slice(-8).join(' | ') || 'none'}]`);
+  }
   const boot = await page.evaluate(() => window.draumReady);
   if (!boot?.ok) throw new Error(`tab did not boot (${query}): ${JSON.stringify(boot?.error ?? boot).slice(0, 400)}`);
   return { page, errors };
@@ -499,6 +510,81 @@ try {
   const anim = await pad.page.evaluate(() => window.__rounds3d.anim);
   await pad.page.close();
 
+  // ---- REQ-038: background keep-alive leg (BUG-023 freeze + the tab-away slide/kick) ----------------
+  // Headless Chromium never actually hides a page (probed 2026-12-19: bringToFront leaves every page
+  // at document.visibilityState === 'visible', rAF AND timers keep running on all of them), so this
+  // leg reproduces the two seams where the browser behaviour actually bites:
+  //   HOST side: tree.paused = true stops the engine's process() ticks — a faithful stand-in for
+  //     "rAF paused" (the engine loop stops driving the game); the visibilitychange override arms
+  //     the game's watchdog. Without the keep-alive the room freezes here; with it the sim advances
+  //     and snapshots keep flowing to clients.
+  //   CLIENT side: Bob's tree.paused stops his process() — his 60 Hz input stream dies exactly like
+  //     it does when his tab is hidden. The authority must EXPIRE that input (freshInput 250 ms —
+  //     no slide) and his bridge ping (a native setInterval, immune to tree.paused) must keep his
+  //     seat alive well past the 5 s liveness window (no kick).
+  // Both restores are asserted clean: the engine resumes, the watchdog stands down, no errors.
+  {
+    const bobId = await bob.page.evaluate(() => window.__rounds3d?.youId ?? -1);
+    const adaRead = () => ada.page.evaluate((bid) => {
+      const g = window.__testJuice().game;
+      return {
+        simT: g.simT, snapSeq: g.snapSeq, memberCount: g.diag.memberCount, phase: g.phase,
+        bgTicks: g.diag.bgTicks ?? 0, bgSim: g.diag.bgSim ?? 0,
+        freshBob: g.host?.room ? g.host.room.freshInput(bid, 250) : 'no-host',
+        bobPos: g.diag.positions?.[bid] ?? null,
+      };
+    }, bobId);
+    const bobRead = () => bob.page.evaluate(() => ({ role: window.__rounds3d?.role ?? null, connected: window.__rounds3d?.connected ?? false }));
+
+    const bgA0 = await adaRead();
+    // HOST away: engine loop stalls (process() ticks stop) + visibility says hidden → watchdog arms
+    await ada.page.evaluate(() => {
+      const g = window.__testJuice().game;
+      g.tree.paused = true;
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    // CLIENT away at the same moment: his input stream dies (his tab's rAF would pause)
+    await bob.page.evaluate(() => { window.__testJuice().game.tree.paused = true; });
+    await sleep(6000); // > the 5 s liveness window: a silent tab would be reaped by now
+
+    const bgA1 = await adaRead();
+    const bgB1 = await bobRead();
+    await sleep(1500); // second sample window: the expired body must stay put, the watchdog keep ticking
+    const bgA2 = await adaRead();
+
+    // EVERYONE back: engine resumes, watchdog stands down, inputs flow again
+    await ada.page.evaluate(() => {
+      const g = window.__testJuice().game;
+      delete document.hidden; delete document.visibilityState; // restore the native descriptors
+      document.dispatchEvent(new Event('visibilitychange'));
+      g.tree.paused = false;
+    });
+    await bob.page.evaluate(() => { window.__testJuice().game.tree.paused = false; });
+    await sleep(1200);
+    const bgA3 = await adaRead();
+    const bgB3 = await bobRead();
+
+    const bgSimDelta = bgA1.simT - bgA0.simT;
+    const bgSnapDelta = bgA1.snapSeq - bgA0.snapSeq;
+    const bgBobFreshAfter = bgA1.freshBob; // null once Bob's input has been silent > 250 ms
+    const bgBobPosFrozen = bgA1.bobPos && bgA2.bobPos
+      ? Math.hypot(bgA2.bobPos[0] - bgA1.bobPos[0], bgA2.bobPos[1] - bgA1.bobPos[1])
+      : null;
+    const bgResumeDelta = bgA3.simT - bgA2.simT;
+    verdict.bg = {
+      bobId, bgSimDelta: Number(bgSimDelta.toFixed(2)), bgSnapDelta, bgTicks: bgA1.bgTicks,
+      bgBobFreshAfter, bgBobPosFrozen: bgBobPosFrozen === null ? null : Number(bgBobPosFrozen.toFixed(3)),
+      bgResumeDelta: Number(bgResumeDelta.toFixed(2)),
+      // seat survival is read AUTHORITY-side: a liveness reap drops the member from pstate, so a
+      // stable memberCount across the >5 s window is the proof the ping kept him (Bob's own
+      // diag.role is not synced by _roomEnded, so it can't be trusted here).
+      memberCountBefore: bgA0.memberCount, memberCountAfter: bgA1.memberCount,
+      bobRoleAfter: bgB1.role, bgBobFreshBefore: bgA0.freshBob,
+    };
+  }
+
   const real = (list) => list.filter((e) => !NOISE.test(e));
   verdict.checks = [
     [`authority hosts and claims the code`, a.role === 'authority' && a.code === ROOM],
@@ -645,9 +731,28 @@ try {
       Math.abs(ret.left - ret.vw * 0.25) <= 3 && Math.abs(ret.top - ret.vh * 0.5) <= 3],
     [`no script errors recorded on any tab (diag.errors)`,
       [a, b, c].every((x) => (x.errors ?? []).length === 0)],
-    [`no page errors on Ada`, real(ada.errors).length === 0],
-    [`no page errors on Bob`, real(bob.errors).length === 0],
+    [`no page errors on Ada (live collectors)`, real(ada.errors).length === 0],
+    [`no page errors on Bob (live collectors)`, real(bob.errors).length === 0],
     [`no page errors on Cleo`, real(cleo.errors).length === 0],
+    // ---- REQ-038: background keep-alive (BUG-023 freeze + the tab-away slide/kick) — leg above ----
+    // Headless never hides a page, so the leg simulates both seams in-page (host: tree.paused = the
+    // rAF pause + a visibilitychange override; client: tree.paused kills his input stream). These are
+    // the proof the fix works: the hidden host's authority keeps simulating and broadcasting, the
+    // tabbed-away client keeps his seat on the bridge ping, and his stale input EXPIRES (no slide).
+    [`hidden host keeps simulating (ΔsimT=${verdict.bg?.bgSimDelta}s over ~6s hidden, watchdog ticks=${verdict.bg?.bgTicks})`,
+      (verdict.bg?.bgSimDelta ?? 0) >= 4 && (verdict.bg?.bgTicks ?? 0) >= 5],
+    [`hidden host keeps broadcasting snapshots (ΔsnapSeq=${verdict.bg?.bgSnapDelta})`,
+      (verdict.bg?.bgSnapDelta ?? 0) >= 20],
+    // the tab-away kick: a silent tab is reaped after LIVENESS_TIMEOUT_MS (5s). The leg holds Bob's
+    // input dead for 6s; his native ping must keep the seat. memberCount is read authority-side.
+    [`tabbed-away client kept his seat past the 5s liveness window (members ${verdict.bg?.memberCountBefore}→${verdict.bg?.memberCountAfter})`,
+      verdict.bg?.memberCountAfter === verdict.bg?.memberCountBefore],
+    // the slide: the authority must EXPIRE a silent member's input (freshInput 250ms → null), not
+    // keep running the body on its last input. Before: lastInput was latest-wins (never expired).
+    [`stale client input expired authority-side — no slide (freshInput ${JSON.stringify(verdict.bg?.bgBobFreshBefore)} → ${JSON.stringify(verdict.bg?.bgBobFreshAfter)})`,
+      verdict.bg?.bgBobFreshAfter === null],
+    [`engine resumed cleanly after return (ΔsimT=${verdict.bg?.bgResumeDelta}s, no double-tick stall)`,
+      (verdict.bg?.bgResumeDelta ?? 0) > 0],
   ];
   verdict.ok = verdict.checks.every(([, pass]) => pass);
   verdict.tabs = { ada: a, bob: b, cleo: c };
