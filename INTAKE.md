@@ -1426,10 +1426,64 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 ---
 
+### BUG-021 | OTS shallow down-aim: rounds fly off to the side + overshoot the ground under the crosshair by 40–130u
+- date: 2026-12-19
+- from: RaverRounds3D game session (author playtest + screenshot)
+- type: bug
+- detail: Author: "bullets aimed at certain downward angled angle off to the side." In
+  over-the-shoulder view a shallow down-aim (crosshair just below the horizon) sent rounds
+  off to the side and far past the ground the crosshair marked. Root cause (probe
+  `ots_probe2.mjs`, muzzle at GUN_Y=1.05): `_aimDir` resolved the aim point to the y=1.0
+  "aim plane" — level with the muzzle. That plane is a mortar-arc-era proxy (rounds used to
+  arc and gravity dropped them onto the floor); REQ-021 (`0bdfbb9`) made rounds fly dead
+  straight (BULLET_GRAV=0, no arc), so a shallow down shot left the barrel nearly horizontal:
+  at −8° the round landed 51u out vs the crosshair's ground point at 10u (43u miss, 14°
+  lateral), at −5° 146u out vs 19u (128u miss), drifting 5–21° sideways by the shoulder
+  camera's 0.62u offset. Steeper down-aims (−12° and below) already fell back to the aim ray
+  (the BUG-017 gate) and were fine; level/up aim uses the far point and was fine. The
+  uncovered window was exactly "forward but close" (fwd ≥ OTS_AIM_MIN_FWD yet level with the
+  muzzle) — and the ground (y=0) was never the aim point (not a deck; the plane hit always
+  won). The `c34d818` playtest note always specified "the ray's ground/deck hit"; the plane
+  was the wrong proxy. Fix: a new pure `surfaceAimPoint` (ballistics.js) resolves the aim
+  point to the surface the centre ray actually hits — a deck top within its footprint, else
+  the island ground plane (y=0) — and `_aimDir`'s OTS branch uses it (a far point along the
+  ray when no surface is reached, so sky shots still lob toward the crosshair). The straight
+  round now descends ONTO the point the crosshair marks; this also re-enables ground impact
+  (the REQ-021 note removed the ground-boom e2e because "a straight round at the y=1.0 aim
+  plane never descends to the floor"). Proven browser-free: three new unit gates in
+  `tests/rounds.test.mjs` (the aim point sits on the ground, not the y=1.0 plane; a shallow
+  down-aim round ARRIVES at the crosshair ground point, miss < 1e-6, landing at y≈0; a deck
+  under the crosshair wins over the ground). The existing OTS arrival/speed/spread + BUG-017
+  gates stay green (they test `otsShotVelocity`/`spreadAim` with explicit aim points —
+  unchanged). Gates: unit 193/193, `npm run check` clean, `e2e:rounds` VERDICT: PASS.
+- repro: enter OTS (C), aim the crosshair just below the horizon (shallow down), fire — the
+  round drifts off to the side and lands tens of units past the ground under the crosshair
+  (probe: 43u miss at −8°, 128u at −5°). Fixed by the surface aim point; verified by the new
+  unit gates + e2e (the OTS toggle, muzzle-spawn and pitched-shot gates stay green).
+- STATUS: landed 7f5d2c6 — unit 193/193, check clean, e2e:rounds PASS.
+
+---
+
 ## Session log (progress handoff)
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-19 — **BUG-021 landed `7f5d2c6`: OTS shallow down-aim now lands on the crosshair's
+  ground point (RaverRounds3D game session, Hermes).** Author playtest + screenshot: "bullets
+  aimed at certain downward angled angle off to the side." Root cause (probe `ots_probe2.mjs`):
+  `_aimDir` resolved the OTS aim point to the y=1.0 aim plane — level with the muzzle (GUN_Y) —
+  a mortar-arc-era proxy; after REQ-021 made rounds fly dead straight (BULLET_GRAV=0, no arc to
+  drop them), a shallow down shot left the barrel nearly horizontal, drifting 5–21° sideways by
+  the shoulder-camera offset and sailing 40–130u past the ground under the crosshair (43u miss
+  at −8°, 128u at −5°). New pure `surfaceAimPoint` (ballistics.js) resolves the aim point to the
+  surface the ray actually hits — a deck top, else the island ground (y=0) — restoring the
+  ground/deck hit `c34d818` always specified; the straight round now descends onto the marked
+  point (re-enabling ground impact). Three new unit gates; the existing OTS arrival/speed/spread
+  + BUG-017 gates stay green. Unit 193/193, check clean, e2e:rounds PASS. Author to playtest
+  shallow down-aim; if aiming at foes ever feels tight (the round converges on the ground just
+  behind them), the robust follow-up is a full aim raycast against enemy capsules — flagged,
+  not done (the clarify on fix direction timed out; the targeted fix restores documented intent).
 
 - 2026-12-19 — **BUG-020 landed `9f75122`: firing no longer turns the character sideways
   (RaverRounds3D game session, Hermes).** Author playtest + screenshots: idle aim tracked the
