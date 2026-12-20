@@ -130,6 +130,24 @@
   #roundstats .rs-val { font-weight: 700; color: #ffd875; }
   #roundstats .rs-empty { font-size: 13px; color: #8b93a0; text-align: center; }
   @keyframes rsIn { from { opacity: 0; transform: translateX(-50%) translateY(10px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }
+  /* REQ-042: the juicier victory screen — full-screen champion moment at match end. Render-only
+     (match_end event + the local pstate mirror), pointer-events: none so it never eats keys or
+     clicks; the confetti layer is cleared on hide. */
+  #victory { position: absolute; inset: 0; display: grid; place-items: center; background: radial-gradient(ellipse at center, rgba(20,22,26,.88), rgba(10,11,13,.96)); overflow: hidden; pointer-events: none; }
+  #victory .vbox { text-align: center; animation: vIn .6s cubic-bezier(.2,1.4,.4,1); }
+  #victory .v-crown { font-size: 54px; animation: vBounce 1.2s ease-in-out infinite; }
+  #victory .v-title { font-size: 20px; letter-spacing: .35em; color: #d9a441; font-weight: 700; margin-top: 6px; }
+  #victory .v-name { font-size: 44px; font-weight: 800; color: #fff; text-shadow: 0 0 26px var(--v-glow, rgba(217,164,65,.8)); margin: 6px 0 14px; }
+  #victory .v-build { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-bottom: 16px; }
+  #victory .v-chip { background: rgba(217,164,65,.15); border: 1px solid rgba(217,164,65,.5); color: #ffd875; border-radius: 999px; padding: 3px 10px; font-size: 12px; }
+  #victory .v-tally { display: grid; gap: 4px; font-size: 14px; color: #cfd6df; }
+  #victory .v-tally .v-row { display: flex; gap: 12px; justify-content: center; }
+  #victory .v-tally .v-row.v-win { color: #ffd875; font-weight: 700; }
+  #victory .v-confetti { position: absolute; inset: 0; pointer-events: none; }
+  #victory .v-confetti i { position: absolute; top: -6%; width: 8px; height: 14px; border-radius: 2px; opacity: .9; animation: vFall linear infinite; }
+  @keyframes vIn { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: scale(1); } }
+  @keyframes vBounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+  @keyframes vFall { to { transform: translateY(115vh) rotate(720deg); } }
   #xh { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border: 2px solid rgba(255,255,255,.85); border-radius: 50%; pointer-events: none; }
   /* REQ-014 over-the-shoulder: the cursor reticle (#xh) hides and a static centre crosshair takes
      over — #hud gets .ots while the mode is live, .unlocked while pointer lock is disengaged (ESC). */
@@ -273,6 +291,16 @@
   <div id="banner" hidden></div>
   <div id="count" hidden></div>
   <div id="roundstats" hidden></div>
+  <div id="victory" hidden>
+    <div class="v-confetti"></div>
+    <div class="vbox">
+      <div class="v-crown">👑</div>
+      <div class="v-title">CHAMPION</div>
+      <div class="v-name"></div>
+      <div class="v-build"></div>
+      <div class="v-tally"></div>
+    </div>
+  </div>
   <div id="xh"></div>
   <div id="otsCross"></div>
   <div id="otsHint">click to engage mouse-look &middot; C back to iso</div>

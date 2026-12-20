@@ -17,7 +17,7 @@ import { emptyRoundStats, roundFacts } from './round_stats.js'; // REQ-041: betw
 import { stepMovement, reconcileAction, predErrBucket, hintOrigin, PRED_RECON_T } from './movement.js'; // REQ-010: the shared movement step + reconciliation (pure module); hintOrigin = BUG-015
 import { TrajHint, DOTS as HINT_DOTS } from './traj_hint.js'; // REQ-013: the dotted trajectory hint
 import { LEVELS, levelById } from './levels.js';
-import { CARD_POOL, computeStats } from './cards.js';
+import { CARD_POOL, computeStats, cardName } from './cards.js';
 import { cardArt, cardChip } from './card_face.js';
 import { kindColor, PARRY_COLOR } from './bullet_view.js';
 import { SKINS, HATS, DEFAULT_COSMETICS, sanitizeCosmetics, loadLocker, saveLocker, WIN_BUCKS, MATCH_BUCKS } from './cosmetics.js';
@@ -1921,6 +1921,7 @@ export class RoundsGame extends Node3D {
       this.host.broadcast({ t: 'event', kind: 'match_end', id: this.winnerId, name: w.name });
       this.tree.playSound(this.winnerId === 0 ? 'win' : 'defeat', { volume: 0.55 }); // the champion hears the fanfare, the host-tab loser hears the descent (REQ-032)
       this._banner(`${w.name} WINS THE MATCH! New match starting…`);
+      this._showVictory(this.winnerId, w.name); // REQ-042: the authority renders its own copy (it never hears its own broadcast)
       if (this.winnerId === 0) this._awardBucks(MATCH_BUCKS); // the host tab won the match
     } else {
       this._startDraft();
@@ -2090,6 +2091,7 @@ export class RoundsGame extends Node3D {
   }
 
   _newMatch() {
+    this._hideVictory(); // REQ-042: the overlay never survives into the fresh match
     for (const m of this.pstate.values()) {
       m.wins = 0;
       m.cards = [];
@@ -2397,9 +2399,11 @@ export class RoundsGame extends Node3D {
         this._hideRoundStats(); // REQ-041: the victory screen takes over the spotlight
         this._banner(`${msg.name} WINS THE MATCH! New match starting…`);
         if (msg.id === this.youId) this._awardBucks(MATCH_BUCKS);
+        this._showVictory(msg.id, msg.name); // REQ-042: full-screen champion moment, built from the local pstate mirror
         this.tree.playSound(msg.id === this.youId ? 'win' : 'defeat', { volume: 0.55 }); // champion hears the fanfare, everyone else the descent (REQ-032)
         break;
       case 'match_start':
+        this._hideVictory(); // REQ-042: the overlay never survives into the fresh match
         for (const m of this.pstate.values()) {
           m.cards = [];
           m.stats = computeStats([]);
@@ -2415,6 +2419,7 @@ export class RoundsGame extends Node3D {
         this._hideBanner();
         this._hideDraft();
         this._hideRoundStats(); // REQ-041: facts close when the round boots
+        this._hideVictory(); // REQ-042: belt-and-braces — the overlay must never outlive the match
         this.sudden = false;
         if (this._sawIntro) this._flashGo(); // REQ-008: same GO flash as the authority tab
         this._sawIntro = false;
@@ -3387,6 +3392,64 @@ export class RoundsGame extends Node3D {
   _hideRoundStats() {
     const panel = document.getElementById('roundstats');
     if (panel) panel.hidden = true;
+  }
+
+  /**
+   * REQ-042 (author ask: "Juicier victory screen"): the full-screen champion moment at match
+   * end. Render-only — built from the existing `match_end` event + each tab's own pstate
+   * mirror (wins, build), zero wire change. Slot-coloured glow under the name, CSS confetti
+   * rain, the winner's build chips and the final win tally. Names are player input: textContent
+   * only, never innerHTML. pointer-events: none — it never eats a key or click.
+   */
+  _showVictory(winnerId, winnerName) {
+    const ov = document.getElementById('victory');
+    if (!ov) return;
+    const w = this.pstate.get(winnerId);
+    ov.style.setProperty('--v-glow', slotColor(winnerId));
+    ov.querySelector('.v-name').textContent = winnerName ?? 'Nobody';
+    // the champion's build, chip by chip
+    const build = ov.querySelector('.v-build');
+    build.replaceChildren();
+    for (const cid of (w?.cards ?? [])) {
+      const chip = document.createElement('span');
+      chip.className = 'v-chip';
+      chip.textContent = cardName(cid);
+      build.append(chip);
+    }
+    // final tally, winner on top
+    const tally = ov.querySelector('.v-tally');
+    tally.replaceChildren();
+    const ranked = [...this.pstate.entries()].sort((a, b) => (b[1].wins ?? 0) - (a[1].wins ?? 0));
+    for (const [id, m] of ranked) {
+      const row = document.createElement('div');
+      row.className = 'v-row' + (id === winnerId ? ' v-win' : '');
+      const who = document.createElement('span');
+      who.textContent = m.name;
+      const pts = document.createElement('span');
+      pts.textContent = `${m.wins ?? 0} win${m.wins === 1 ? '' : 's'}`;
+      row.append(who, pts);
+      tally.append(row);
+    }
+    // confetti: ~50 pieces, slot colours + gold + white, rebuilt every show, cleared on hide
+    const conf = ov.querySelector('.v-confetti');
+    conf.replaceChildren();
+    const colors = ['#d9a441', '#ffd875', '#ffffff', slotColor(winnerId), slotColor((winnerId + 1) % 4)];
+    for (let i = 0; i < 50; i++) {
+      const p = document.createElement('i');
+      p.style.left = `${(Math.random() * 100).toFixed(2)}%`;
+      p.style.background = colors[i % colors.length];
+      p.style.animationDuration = `${(2.4 + Math.random() * 2.2).toFixed(2)}s`;
+      p.style.animationDelay = `${(Math.random() * 2).toFixed(2)}s`;
+      conf.append(p);
+    }
+    ov.hidden = false;
+  }
+
+  _hideVictory() {
+    const ov = document.getElementById('victory');
+    if (!ov) return;
+    ov.hidden = true;
+    ov.querySelector('.v-confetti')?.replaceChildren(); // stop the rain, free the nodes
   }
 
   _hideDraft() {
