@@ -6,7 +6,7 @@ import { attachVoice } from '../vendor/features/voice/index.js';
 import { canvasToView, ndcToCanvas } from '../vendor/features/coords/index.js'; // REQ-001: the letterbox rect math, once + unit-tested (reticle + __screenOf)
 import {
   SPEED, GRAV, BULLET_GRAV, JUMP_V, PLAYER_R, PLAYER_H, GUN_Y, AIM_PLANE_Y, KILL_Y, HP, WEAPON,
-  ROUND_TIME, WINS_NEEDED, OFFERS_DEFAULT, INTRO_TIME, END_TIME, DRAFT_TIME, MATCH_RESET, SUDDEN_DPS, SOLO_WAIT,
+  ROUND_TIME, WINS_NEEDED, OFFERS_DEFAULT, INTRO_TIME, END_TIME, DRAFT_TIME, MATCH_RESET, SUDDEN_DPS, SOLO_WAIT, LOBBY_GRACE, LOBBY_FALLBACK,
   POISON_TIME, poisonTick, EXPLODE_R, BLOCK,
   SNAP_HZ, INPUT_HZ, MAX_BULLETS, CAM_DIST, CAM_HEIGHT, CAM_SPEED, SPAWNS, slotColor, onIsland, resolveSolids, solidExit, setActiveLevel, padAimDistance,
   snapGround, padAt, PAD_V, PAD_CD, DECKS, PILLARS, moveBasis,
@@ -89,6 +89,7 @@ export class RoundsGame extends Node3D {
   phase = 'menu'; // menu | lobby | intro | round | end | draft | matchend
   phaseT = 0;
   lobbyT = 0;
+  _lobbyT = LOBBY_FALLBACK; // REQ-043: lobby anti-stall clock (auto-pick stragglers + roll on)
   roundN = 0;
   roundT = 0;
   sudden = false;
@@ -799,9 +800,12 @@ export class RoundsGame extends Node3D {
       this._sandboxStart();
       return;
     }
-    // lobby: the room waits for friends to trickle in; the first joiner (or the solo grace) starts it
+    // lobby (REQ-043): the countdown is gone — every member's first card pick IS the ready-up.
+    // The host is dealt immediately; joiners while the lobby is open are dealt as they arrive.
     this.phase = 'lobby';
-    this.lobbyT = SOLO_WAIT;
+    this.lobbyT = SOLO_WAIT;        // solo clock: a lone host still starts without players after this
+    this._lobbyT = LOBBY_FALLBACK;  // anti-stall: stragglers get auto-picked and the match rolls on
+    this._dealLobbyOffers();
     this._showHud();
   }
 
@@ -1023,10 +1027,15 @@ export class RoundsGame extends Node3D {
     this.diag.connected = true;
     this.diag.wins[member.id] = 0;
     this.host.broadcast({ t: 'event', kind: 'join', id: member.id, name: m.name });
+    // REQ-043: joining during the lobby deals you a starting card — your pick is your ready-up.
+    // Dealt BEFORE the welcome so the deal rides the baseline (race-free: the welcome is the first
+    // thing the joiner processes, and their youId isn't known to them any earlier).
+    if (this.phase === 'lobby') this._dealLobbyOffers(member.id);
     // the newcomer's baseline: everyone already in the room, with names, scores and the phase
     this.host.sendTo(member.id, {
       t: 'welcome', youId: member.id,
       players: this._playerList(), ph: this.phase, n: this.roundN,
+      ...(this.offers.has(member.id) ? { offer: this.offers.get(member.id) } : null),
     });
   }
 
@@ -1039,6 +1048,9 @@ export class RoundsGame extends Node3D {
       actor.clearPose(); // interpolated pairs across a departure are meaningless
     }
     this.offers.delete(id);
+    // REQ-043: a leaver's pending lobby deal is void — if they were the last unpicked, the grace
+    // re-arms and the (now complete) lobby can start.
+    if (this.phase === 'lobby' && this.offers.size === 0) this.lobbyT = LOBBY_GRACE;
     this.diag.memberCount = this.pstate.size;
     delete this.diag.wins[id];
     delete this.diag.builds[id];
@@ -1067,10 +1079,24 @@ export class RoundsGame extends Node3D {
 
   _tickAuthority(dt) {
     switch (this.phase) {
-      case 'lobby':
+      case 'lobby': {
+        // REQ-043: card pick = ready-up. The match leaves the lobby when every present member has
+        // picked, after a short trickle grace (late joiners re-arm it with an offer of their own).
+        // A lone host keeps the old solo wait — nobody is coming to ready up with. The _lobbyT
+        // clock is the anti-stall: anyone still unpicked at LOBBY_FALLBACK is auto-picked.
+        if (this._auto) this._botPickSelf();
         this.lobbyT -= dt;
-        if (this.pstate.size >= 2 || this.lobbyT <= 0) this._startIntro();
+        this._lobbyT -= dt;
+        const allPicked = this.offers.size === 0 && this.pstate.size > 0;
+        if (allPicked && this.pstate.size >= 2) {
+          if (this.lobbyT <= 0) this._startIntro(); // everyone's ready — go
+        } else if (this.pstate.size === 1) {
+          if (this.lobbyT <= 0) this._startIntro(); // lone host: old solo wait, the deal is already on the table
+        } else if (this._lobbyT <= 0) {
+          this._timeoutLobby(); // stragglers never picked: auto-pick and roll on
+        }
         break;
+      }
       case 'intro':
         this.phaseT -= dt;
         if (this.phaseT <= 0) this._startRound();
@@ -1937,6 +1963,34 @@ export class RoundsGame extends Node3D {
     return ids.slice(0, this.cfg?.offers ?? OFFERS_DEFAULT);
   }
 
+  /**
+   * REQ-043 (author ask: "Instead of countdown, use first card pick as a ready up button"): deal
+   * starting-card offers in the open lobby. No argument deals everyone still pending (lobby entry);
+   * an id deals just that joiner. Lobby deals are PRIVATE — the joiner's cards ride the welcome
+   * baseline (race-free), nobody else needs them (builds travel on `picked`). The trickle grace
+   * re-arms on every deal, so a joiner always gets a full window to read and pick.
+   */
+  _dealLobbyOffers(onlyId = null) {
+    for (const id of [...this.pstate.keys()]) {
+      if (onlyId !== null && id !== onlyId) continue;
+      if (this.offers.has(id)) continue; // never re-deal over a pending pick
+      const m = this.pstate.get(id);
+      if (!m || m.spect) continue;
+      this.offers.set(id, this._dealOffers());
+    }
+    // a JOINER arriving re-arms the trickle grace — they get a full window to read and pick.
+    // (Lobby entry deals the solo host their own card; that must NOT shorten the solo wait.)
+    if (onlyId !== null) this.lobbyT = LOBBY_GRACE;
+    // the host sees their own deal through the same overlay clients get
+    if (onlyId === null && this.offers.has(0)) this._showDraft(this.offers.get(0), true);
+  }
+
+  /** REQ-043 anti-stall: someone never read the overlay — auto-pick their first offer and roll on. */
+  _timeoutLobby() {
+    for (const [id, cards] of [...this.offers]) this._applyPick(id, cards[0], true);
+    this._startIntro();
+  }
+
   _startDraft() {
     this.offers.clear();
     this.pickedDraft.clear();
@@ -1968,7 +2022,8 @@ export class RoundsGame extends Node3D {
   _handlePick(id, msg) {
     const rid = msg?.rid;
     const fail = () => this.host.sendTo(id, { t: 'pick_ack', rid: typeof rid === 'number' ? rid : -1, ok: false });
-    if (this.phase !== 'draft') return fail();
+    // REQ-043: picks are valid in the lobby too — the first card pick IS the ready-up
+    if (this.phase !== 'draft' && this.phase !== 'lobby') return fail();
     let seen = this.seenPicks.get(id);
     if (!seen) {
       seen = new Set();
@@ -2003,6 +2058,10 @@ export class RoundsGame extends Node3D {
     this.tree.playSound('pick', { volume: 0.5 });
     if (id === 0) this._hideDraft(); // host tab picked locally: close its overlay
     // single choke point: every pick path (client request, host click, bot, timeout) ends here
+    // REQ-043: in a multiplayer lobby the last ready-up starts the trickle grace (the tick fires
+    // the intro once it burns down); a lone host's pick must NOT shorten the solo wait — friends
+    // still trickle in. In the draft the last pick starts the next round immediately, unchanged.
+    if (this.phase === 'lobby' && this.offers.size === 0 && this.pstate.size >= 2) this.lobbyT = LOBBY_GRACE;
     if (this.phase === 'draft' && this.offers.size === 0) this._startIntro();
   }
 
@@ -2164,6 +2223,14 @@ export class RoundsGame extends Node3D {
     const w = this.client.welcome;
     for (const p of w.players ?? []) this._applySnapPlayer(p, true);
     this.phase = w.ph ?? 'menu';
+    // REQ-043: a lobby joiner's starting-card deal rides the welcome baseline (race-free — the
+    // offer event would race the welcome for youId). The pick IS the ready-up; the client-side
+    // fight bot (_tickClient) picks automatically under ?auto=fight, same as draft picks.
+    if (w.offer && this.phase === 'lobby') {
+      this.myOffers = w.offer;
+      this._botPicked = false;
+      this._showDraft(w.offer, true);
+    }
     // REQ-008 fix: arm the GO flash from the phase MIRROR, not just the one-shot `intro` event —
     // a client that joins mid-intro misses that event but still sees phase 'intro' in the welcome
     // baseline. Without this, round_start skips _flashGo and the last countdown number sticks.
@@ -3115,7 +3182,7 @@ export class RoundsGame extends Node3D {
       const t = Math.ceil(this.lastT ?? 0);
       timer.textContent =
         this.sandbox ? '🎯 TEST RANGE — dummies respawn, cards are instant'
-        : this.phase === 'lobby' ? `Waiting for players — the match starts when a second player joins (${Math.ceil(this.lobbyT)}s)`
+        : this.phase === 'lobby' ? (document.getElementById('draft')?.hidden ? 'Ready! Waiting for the others…' : 'Pick your STARTING card — your ready-up!')
         : this.phase === 'round' ? `⏱ ${t}${this.sudden ? ' · SUDDEN DEATH' : ''}`
         : this.phase === 'intro' ? `Round ${this.roundN} in ${t}`
         : this.phase === 'draft' ? `Card pick: ${t}s`
@@ -3243,9 +3310,12 @@ export class RoundsGame extends Node3D {
 
   /** Draft overlay: one card face per offer (MTG-flavoured: art window, name banner, rules text),
    *  built dynamically — the offer count is a host setting. Art strings come from our own module,
-   *  never user input, so innerHTML here is safe by construction. */
-  _showDraft(cards) {
+   *  never user input, so innerHTML here is safe by construction.
+   *  `lobby` (REQ-043): the overlay doubles as the lobby ready-up — same deal, same pick path,
+   *  different title. The pick IS the ready-up button. */
+  _showDraft(cards, lobby = false) {
     const $ = (id) => document.getElementById(id);
+    this._draftLobby = lobby;
     // the deal (REQ-032): cards fanning onto the table — every tab that shows an offer hears it once
     this.tree.playSound('card_deal', { volume: 0.5 });
     // defensive: a re-show without a hide in between must not stack listeners
@@ -3253,7 +3323,9 @@ export class RoundsGame extends Node3D {
       window.removeEventListener('keydown', this._draftKey);
       this._draftKey = null;
     }
-    $('dtitle').textContent = 'Choose a card — it stacks for the rest of the match';
+    $('dtitle').textContent = lobby
+      ? 'Pick your STARTING card — your ready-up! It stacks with later draft picks'
+      : 'Choose a card — it stacks for the rest of the match';
     // BUG fix: in over-the-shoulder view the mouse is captured by pointer lock, so clicks never reach
     // these card buttons — players had to press ESC (which releases the lock) just to pick. Release the
     // lock the moment the draft shows so a mouse pick works immediately; a no-op when not locked.
@@ -3282,7 +3354,9 @@ export class RoundsGame extends Node3D {
         // §E flourish: the picked card flashes gold as the pick lands (the tick is the confirm)
         btn.classList.add('picked');
         this.tree.playSound('tick', { volume: 0.3 });
-        $('dtitle').textContent = 'Pick sent — waiting for the others…';
+        $('dtitle').textContent = this._draftLobby
+          ? 'Ready! Waiting for the others…'
+          : 'Pick sent — waiting for the others…';
         // the host applies its own pick directly; clients send a deduplicated action request
         if (this.role === 'authority') this._applyPick(0, cid, false);
         else this.client?.send({ t: 'pick', rid: ++this.pickSeq, card: cid });

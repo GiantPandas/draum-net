@@ -54,6 +54,8 @@ export const WEAPON = {
 
 // Match and round structure: elimination rounds, first to WINS_NEEDED wins the match.
 export const SOLO_WAIT = 15;     // lobby grace: a lone host starts without players after this
+export const LOBBY_GRACE = 5;    // REQ-043: trickle window after the last ready-up pick — late joiners re-arm it with an offer of their own
+export const LOBBY_FALLBACK = 90; // REQ-043: anti-stall — stragglers still reading the overlay get auto-picked and the match rolls on
 export const ROUND_TIME = 90;    // authority-owned round timer; sudden death chip damage after it
 export const WINS_NEEDED = 3;    // default first-to for a match (host settings override it 1–10)
 export const OFFERS_DEFAULT = 3; // cards a loser drafts from by default (host settings override 1–6)
