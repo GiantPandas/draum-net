@@ -1573,10 +1573,45 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 ---
 
+### REQ-040 | games/turnpike — all one-shot SFX become earshot renders; asset paths fixed for the static site
+- date: 2026-12-20
+- from: owner ask (Hermes, draum-net dev session)
+- type: feature
+- detail: "replace all the sound effects in this game with ones made with earshot". Eleven
+  catalogue renders (`games/turnpike/sfx/`, all clean takes at −14 LUFS) replace the procedural
+  synth one-shots in `scripts/audio.js`: biscuits → `pickup/blip`, burgers → `coin/chip`, coffee →
+  `pickup/chip`, gas → `pot/clang`, crash → `boom/door`, horn → `car_horn/honk`, near-miss →
+  `whoosh/heavy`, finish → `win/fanfare`, milestone/chime → `purchase/chime`, low-fuel →
+  `countdown/beep`, boost → `power_up/synth`. The `_env()` synth scaffolding is gone; call sites
+  and throttles unchanged, `SFX_VOLUME` holds first-pass trims (horn 0.6, boost 0.75). The engine
+  drone **stays procedural** on purpose — it tracks RPM/speed continuously, which a static render
+  cannot do. Same change fixes a live bug found on the way: audio fetched tracks/SFX page-relative,
+  which 404s on the static Pages site (boot page at root, game under `game/`); paths now resolve
+  via `import.meta.url` (`gameUrl`), correct in both layouts. The earshot-render → file → table
+  pattern follows rounds3d REQ-032.
+- STATUS: landed 44d371d — gates: check ok, playtest 8/8, `MUSIC loaded` + `SFX loaded: 11/11`
+  headless, real-browser drive on the built site (42 MPH, fuel burning).
+
+---
+
 ## Session log (progress handoff)
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-20 — **REQ-040 landed 44d371d: turnpike SFX all earshot + game-root asset paths (Hermes,
+  draum-net dev session, owner ask).** The owner asked for every sound effect to become an earshot
+  render. Rendered 11 catalogue sounds with `earshot make` (source checkout at
+  `%TEMP%\earshot-src`, 922-sound catalogue, no model/network), verified distinct by md5, copied to
+  `games/turnpike/sfx/`, and rewired `scripts/audio.js` (table + `loadSfx`/`playSfx`; synth
+  scaffolding deleted; engine drone kept — RPM-tracked, not a one-shot). While in there: found and
+  fixed the music-fetch 404 on the static Pages site (page-relative fetch vs `game/` layout) via
+  `import.meta.url`-anchored `gameUrl`. **Lesson recorded:** the first "done" report on this task
+  was premature — compaction had split the work, and the `turnpike.js` `loadSfx()` call + gates +
+  commit never ran before the report; the owner then found no music on the live page (which still
+  ran the pre-fix audio.js). Verify the wiring end-to-end (`loadSfx` actually called, gates run,
+  changes committed, deploy mirror re-synced) before reporting a feature done. Mirror repo
+  `hardees-by-the-turnpike-net` re-synced in the same push so the live page gets the fix.
 
 - 2026-12-19 — **REQ-039 landed df90241: `SITE_TITLE` env override in build:site + the turnpike
   port deployed as its own page (draum-net dev session, Hermes, owner-directed).** The owner asked
