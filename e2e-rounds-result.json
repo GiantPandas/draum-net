@@ -10,15 +10,15 @@
       true
     ],
     [
-      "Bob traveled 11.89u under authority integration",
+      "Bob traveled 17.79u under authority integration",
       true
     ],
     [
-      "authority fired bullets (bulletsFired=48)",
+      "authority fired bullets (bulletsFired=34)",
       true
     ],
     [
-      "Bob mirrors bullets in snapshots (maxBulletsSeen=5)",
+      "Bob mirrors bullets in snapshots (maxBulletsSeen=4)",
       true
     ],
     [
@@ -50,7 +50,7 @@
       true
     ],
     [
-      "card picks applied to builds ({\"0\":[\"barrage\",\"quickcharge\",\"leaping\"],\"1\":[\"lifetap\"]})",
+      "card picks applied to builds ({\"0\":[\"barrage\",\"unstoppable\",\"quickcharge\"],\"1\":[\"lifetap\"]})",
       true
     ],
     [
@@ -122,7 +122,7 @@
       true
     ],
     [
-      "client prediction live + bounded (steps=632, errMax=2.13, staleErrMax=11.14, snap/blend/defer=7/1124/1098)",
+      "client prediction live + bounded (steps=473, errMax=2.13, staleErrMax=8.19, snap/blend/defer=7/944/1144)",
       true
     ],
     [
@@ -166,7 +166,7 @@
       true
     ],
     [
-      "pad left stick moves and trigger fires (2.00u, bullets=7)",
+      "pad left stick moves and trigger fires (2.13u, bullets=7)",
       true
     ],
     [
@@ -186,7 +186,7 @@
       true
     ],
     [
-      "moving avatar stays in locomotion while one-shots play (base mid-hold=jog_fwd_loop_fit, moving-fire overlays=2, freeze tripwire=0)",
+      "moving avatar stays in locomotion while one-shots play (base mid-hold=jog_fwd_loop_fit, moving-fire overlays=3, freeze tripwire=0)",
       true
     ],
     [
@@ -252,20 +252,20 @@
       "builds": {
         "0": [
           "barrage",
-          "quickcharge",
-          "leaping"
+          "unstoppable",
+          "quickcharge"
         ],
         "1": [
           "lifetap"
         ]
       },
       "kills": 3,
-      "bulletsFired": 48,
+      "bulletsFired": 34,
       "maxBulletsSeen": 0,
       "seesBaseline": 0,
       "caught": 0,
       "blocks": 1,
-      "reloads": 11,
+      "reloads": 7,
       "lastJoinPhase": "end",
       "wn": 3,
       "of": 3,
@@ -288,13 +288,13 @@
       ],
       "positions": {
         "0": [
-          15.76,
-          11.44,
-          0
+          17.94,
+          7.86,
+          -0.01
         ],
         "1": [
-          10.92,
-          9.24,
+          12.82,
+          14.67,
           0
         ],
         "2": [
@@ -317,8 +317,8 @@
       "interpMax": 0,
       "roundStartResets": 0,
       "movedPath": {
-        "0": 78.33,
-        "1": 67.94
+        "0": 53.22,
+        "1": 45.33
       },
       "pred": {
         "steps": 0,
@@ -348,8 +348,8 @@
       "builds": {
         "0": [
           "barrage",
-          "quickcharge",
-          "leaping"
+          "unstoppable",
+          "quickcharge"
         ],
         "1": [
           "lifetap"
@@ -357,7 +357,7 @@
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 5,
+      "maxBulletsSeen": 4,
       "seesBaseline": 2,
       "caught": 0,
       "blocks": 0,
@@ -384,12 +384,12 @@
       ],
       "positions": {
         "0": [
-          15.76,
-          11.44
+          17.94,
+          7.86
         ],
         "1": [
-          10.92,
-          9.24
+          12.82,
+          14.67
         ],
         "2": [
           -5.53,
@@ -411,12 +411,12 @@
       "roundStartResets": 6,
       "movedPath": {},
       "pred": {
-        "steps": 632,
+        "steps": 473,
         "errMax": 2.13,
-        "errMaxStale": 11.14,
+        "errMaxStale": 8.19,
         "snaps": 7,
-        "blends": 1124,
-        "defers": 1098
+        "blends": 944,
+        "defers": 1144
       },
       "sandbox": false,
       "dummies": 0,
@@ -431,15 +431,15 @@
       "youId": 2,
       "connected": true,
       "memberCount": 3,
-      "phase": "end",
-      "roundN": 3,
+      "phase": "menu",
+      "roundN": 0,
       "wins": {},
       "hp": {},
       "builds": {
         "0": [
           "barrage",
-          "quickcharge",
-          "leaping"
+          "unstoppable",
+          "quickcharge"
         ],
         "1": [
           "lifetap"
@@ -447,7 +447,7 @@
       },
       "kills": 0,
       "bulletsFired": 0,
-      "maxBulletsSeen": 1,
+      "maxBulletsSeen": 0,
       "seesBaseline": 3,
       "caught": 0,
       "blocks": 0,
@@ -455,8 +455,8 @@
       "lastJoinPhase": null,
       "wn": 3,
       "of": 3,
-      "lv": "maze",
-      "dft": 45,
+      "lv": "ring",
+      "dft": 20,
       "draftStartT": null,
       "countTicks": 0,
       "countGo": 0,
@@ -472,20 +472,7 @@
         -5.53,
         13.35
       ],
-      "positions": {
-        "0": [
-          15.76,
-          11.44
-        ],
-        "1": [
-          10.92,
-          9.24
-        ],
-        "2": [
-          -5.53,
-          13.35
-        ]
-      },
+      "positions": null,
       "spect": true,
       "talkers": {},
       "cos": {
