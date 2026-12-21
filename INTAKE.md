@@ -1754,6 +1754,31 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 ---
 
+### REQ-046 | Friendly fire on — everybody (the shooter included) is a target after a split-second arming window
+- date: 2026-12-20
+- from: RaverRounds3D game session (author, direct ask)
+- type: feature
+- detail: Author: "We should totally turn friendly fire on. The only time a bullet shouldn't hit
+  the player that fired it is maybe for a split second after they shoot. So if they have a crazy
+  build that their movement speed outpaces their bullet speed, if they fire they don't immediately
+  run into the bullet and kill themselves. But otherwise, bounced bullets and explosions should be
+  a hazard to everybody including the person that fired them." Today a round skips its owner
+  unconditionally (the `fid === b.o` skip in the player-collision loop AND in the `_explode`
+  splash), so you can never hurt yourself. Change: friendly fire ON — rounds and explosions damage
+  every player including the shooter, with ONE exception: a round cannot hit its own shooter for
+  `FF_ARM_T` (0.2 s) after it leaves the barrel, so a build fast enough to outrun its own muzzle
+  round doesn't instantly kill itself. After that window bounced rounds and splash are fair game
+  to the shooter too. A parried round re-owns to the catcher (`b.o = id`) and gets a FRESH arming
+  window (the catcher is protected briefly, exactly like a fresh shot). Self-kills book no kill
+  credit (the existing `km !== m` guard in `_kill`) and the kill feed already degrades gracefully
+  ("was taken down"). New pure `friendlyFireHit(b, targetId, simT)` in level.js names the contract
+  (unit-gated); wired into the direct-hit and explosion-splash paths; `FF_ARM_T` is a rules
+  constant. Authority-side sim change only — clients render the same hits/explosions (no wire
+  change, invariant 6).
+- STATUS: in-progress — RaverRounds3D game session (Hermes)
+
+---
+
 ## Session log (progress handoff)
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
