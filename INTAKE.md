@@ -1731,7 +1731,7 @@ red gate; `declined` entries are answers, not silences — the filing session re
 - repro: Author playtest 2026-12-20. Deterministic in code: the `if (b.ex) { this._explode(b); …;
   b.dead = true; break; }` at the top of BOTH the solid-box branch and the floor branch of
   `_simBullets` short-circuits before the `if (b.b > 0)` bounce path.
-- STATUS: in-progress — RaverRounds3D game session (Hermes)
+- STATUS: landed 38ae297 — RaverRounds3D game session (Hermes), 2026-12-20. Pure `surfaceContact(explodes, bouncesLeft)` (boom/bounce/dies) + wired into the solid-box AND floor branches of `_simBullets`; unit-gated exhaustively (tests/rounds.test.mjs, suite 202/202) and verified live in a headless sandbox — the round's velocity flipped −26→+13 (= bounceKeep 0.5 damping), spent a bounce (b 2→1) and kept flying, detonated on contact, no page errors. e2e:rounds VERDICT: PASS.
 
 ---
 
@@ -1750,7 +1750,7 @@ red gate; `declined` entries are answers, not silences — the filing session re
   pop, the bright accurate AoE ring, ~18 hot debris sparks thrown past the blast, and ~5 rising
   embers that drift up and fade. Render-only local cosmetic (invariant 5); the radius is a shared
   rules constant, so no wire change (invariant 6 — nothing additive needed).
-- STATUS: in-progress — RaverRounds3D game session (Hermes)
+- STATUS: landed 38ae297 — RaverRounds3D game session (Hermes), 2026-12-20. `explosion(x, y, z, r = 3)` — the ground shockwave ring now expands to exactly `r` (the ring geometry's outer radius is 1, so scale == world radius); both call sites (authority `_explode` + client `boom` handler) pass `EXPLODE_R`. Juiced: bright core flash + white-hot centre pop + the accurate ring + 18 debris sparks + 5 rising embers. Verified live (headless sandbox handed r=3). Render-only, invariant 5; synced to all three games' vendor mirrors.
 
 ---
 
@@ -1758,6 +1758,23 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-20 — **Explosive rounds fixed + juiced (RaverRounds3D game session, Hermes, author direct
+  ask).** Two tickets filed up front (in-progress + pointers), then landed together at **38ae297**
+  (+ e2e artifacts 9bb52f2). **BUG-026** — "Explosive rounds is eating ricoche": `if (b.ex)`
+  short-circuited ahead of the bounce path, so explosive rounds detonated on first contact and
+  Ricochet/Targetbounce did nothing for an explosive build. New pure `surfaceContact(explodes,
+  bouncesLeft)` names the contract (boom/bounce/dies); an explosive round now detonates on EVERY
+  solid contact and, while bounces remain, also reflects and keeps flying (a bouncing bomb) — wired
+  into both the solid-box and floor branches of `_simBullets`. **REQ-045** — "juicier + more
+  accurately reflect the aoe": the shockwave ring drew at a fixed 6.4u radius (more than double the
+  real `EXPLODE_R` 3.0); `explosion(x,y,z,r)` now expands the ring to exactly `r` and both call
+  sites pass `EXPLODE_R` (shared rules constant — no wire change, invariant 6). Juiced with a core
+  flash + white-hot centre pop + the accurate ring + 18 debris + 5 rising embers (invariant 5,
+  render-only; vfx synced to all three vendor mirrors). Gates: unit **202/202** (new exhaustive
+  `surfaceContact` gate), `npm run check` clean, **e2e:rounds VERDICT: PASS**, plus a one-shot
+  headless-sandbox verification (velocity flipped −26→+13 = bounceKeep damping, b 2→1, boom at
+  r=3, no page errors).
 
 - 2026-12-20 — **Author's six-item batch ALL LANDED (RaverRounds3D game session, Hermes, author
   direct ask).** Filed six tickets up front (in-progress + pointers), then implemented and gated
