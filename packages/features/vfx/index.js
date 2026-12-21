@@ -164,17 +164,38 @@ export class Vfx extends Node3D {
     if (t >= 0.4) this._ring(x, 0, z, color, { life: 0.4, s0: 0.5, s1: 2.6 + 2 * t, o0: 0.7 });
   }
 
-  /** Detonation: bloom, ground shockwave, a proper scatter of hot debris. */
-  explosion(x, y, z) {
-    this._spark(x, y, z, 0, 0, 0, '#fff3c0', { life: 0.22, grav: 0, drag: 0, s0: 2.2, s1: 7.5, o0: 1 });
-    this._ring(x, Math.max(0, y - 1), z, '#ff9a3c', { life: 0.5, s0: 0.8, s1: 6.4, o0: 0.9 });
-    for (let i = 0; i < 16; i++) {
+  /**
+   * Detonation: bloom, an ACCURATE ground shockwave, hot debris and rising embers.
+   * `r` is the blast's damage radius in world units — the shockwave ring expands to exactly `r`
+   * (the ring geometry's outer radius is 1, so scale == world radius), so what players see is what
+   * hurts. REQ-045 (author: "more accurately reflect the aoe"): the old fixed 6.4u ring was more
+   * than double the real EXPLODE_R (3.0) and misinformed the blast boundary. Juice: a bright core
+   * flash, a white-hot instant centre pop, the accurate ring, ~18 debris sparks thrown past the
+   * blast and ~5 embers that drift up and fade. Render-only local cosmetic (invariant 5).
+   */
+  explosion(x, y, z, r = 3) {
+    // core flash — the light blooms just past the blast radius (light, not the boundary)
+    this._spark(x, y, z, 0, 0, 0, '#fff3c0', { life: 0.2, grav: 0, drag: 0, s0: r * 0.6, s1: r * 1.15, o0: 1 });
+    // white-hot centre pop — the instant detonation frame
+    this._spark(x, y, z, 0, 0.4, 0, '#ffffff', { life: 0.12, grav: 0, drag: 5, s0: r * 0.45, s1: r * 0.1, o0: 1 });
+    // the accurate AoE shockwave: expands to exactly the damage radius, then fades
+    this._ring(x, Math.max(0, y - 1), z, '#ff9a3c', { life: 0.45, s0: r * 0.2, s1: r, o0: 0.95 });
+    // hot debris scatter — thrown past the blast, gravity pulls it back down
+    for (let i = 0; i < 18; i++) {
       const a = Math.random() * Math.PI * 2;
-      const sp = 5 + Math.random() * 7;
+      const sp = (0.45 + Math.random()) * r * 2.4;
       const hot = Math.random();
-      this._spark(x, y, z, Math.cos(a) * sp, 3 + Math.random() * 6, Math.sin(a) * sp,
+      this._spark(x, y, z, Math.cos(a) * sp, 2.5 + Math.random() * 6, Math.sin(a) * sp,
         hot > 0.66 ? '#ffe08a' : hot > 0.33 ? '#ff9a3c' : '#ff5a2e',
-        { life: 0.5 + Math.random() * 0.3, s0: 0.55, s1: 0.06 });
+        { life: 0.5 + Math.random() * 0.3, s0: 0.5, s1: 0.05 });
+    }
+    // rising embers — the lingering heat, drifting up and fading out
+    for (let i = 0; i < 5; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const rr = r * (0.2 + Math.random() * 0.5);
+      this._spark(x + Math.cos(a) * rr, y, z + Math.sin(a) * rr,
+        Math.cos(a) * 0.5, 2.2 + Math.random() * 1.8, Math.sin(a) * 0.5,
+        '#ffb347', { life: 0.7 + Math.random() * 0.4, grav: 0.8, drag: 1.1, s0: 0.3, s1: 0.06 });
     }
   }
 

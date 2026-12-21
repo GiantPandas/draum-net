@@ -344,6 +344,23 @@ export function solidExit(x, y, z, r) {
   return null;
 }
 
+/**
+ * BUG-026 (author: "Explosive rounds is eating ricoche. Bullet should still bound and explode on
+ * each bounce"): what a solid-surface contact does to a bullet, as a pure decision — the sim applies
+ * the motion, this names the contract. An explosive round detonates on EVERY contact; while it has
+ * bounces left it ALSO bounces and keeps flying (a bouncing bomb), and the final blast (no bounces
+ * left) kills it. A normal round bounces if it can, else it pops. The three decisions:
+ *   boom   — detonate here (splash at the contact point)
+ *   bounce — reflect + decrement, keep flying
+ *   dies   — this is the last contact; the round ends here
+ * The bug this fixes: explosive rounds used to detonate-and-die on first contact, so Ricochet /
+ * Targetbounce did nothing for an explosive build ("explosive is eating ricoche").
+ */
+export function surfaceContact(explodes, bouncesLeft) {
+  const bounce = bouncesLeft > 0;
+  return { boom: !!explodes, bounce, dies: !bounce };
+}
+
 /** Shortest signed angle from a to b, wrapped into [-π, π] — homing steering needs it every substep. */
 export function angleDelta(a, b) {
   return ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;

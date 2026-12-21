@@ -632,6 +632,40 @@ test('solidExit: every solid face reflects, one contact spends one bounce (BUG-0
     'a round flying clear over a pillar must pass');
 });
 
+test('surfaceContact: explosive rounds bounce AND detonate — ricoche is not eaten (BUG-026)', async () => {
+  const { surfaceContact } = await import('../games/rounds3d/scripts/level.js');
+
+  // The bug itself: an explosive round WITH bounces left must bounce, not just detonate-and-die.
+  // Before the fix `if (b.ex)` short-circuited ahead of the bounce path, so Ricochet/Targetbounce
+  // did nothing for an explosive build ("explosive is eating ricoche").
+  const bombBouncing = surfaceContact(true, 2);
+  assert.equal(bombBouncing.boom, true, 'an explosive round detonates on contact');
+  assert.equal(bombBouncing.bounce, true, '…and it bounces while it has bounces left (the fix)');
+  assert.equal(bombBouncing.dies, false, '…and it keeps flying — this is not its last contact');
+
+  // Explosive with no bounces: the detonation is final — it still booms, and it dies.
+  const bombFinal = surfaceContact(true, 0);
+  assert.equal(bombFinal.boom, true, 'the final blast still detonates');
+  assert.equal(bombFinal.bounce, false, 'no bounces left — nothing to reflect off');
+  assert.equal(bombFinal.dies, true, 'the final blast ends the round');
+
+  // Normal rounds are unchanged: bounce if they can, else pop (no boom either way).
+  assert.deepEqual(surfaceContact(false, 1), { boom: false, bounce: true, dies: false },
+    'a normal round bounces silently');
+  assert.deepEqual(surfaceContact(false, 0), { boom: false, bounce: false, dies: true },
+    'a normal round with no bounces pops');
+
+  // The contract is exhaustive: every (explosive?, bounces) pair gets exactly one fate.
+  for (const ex of [true, false]) {
+    for (const b of [0, 1, 3]) {
+      const sc = surfaceContact(ex, b);
+      assert.equal(sc.boom, ex, 'boom is exactly the explosive flag');
+      assert.equal(sc.bounce, b > 0, 'bounce is exactly "bounces remain"');
+      assert.equal(sc.dies, !sc.bounce, 'dies is exactly the complement of bounce');
+    }
+  }
+});
+
 test('the render delay stays in the smooth window around the snapshot rate (REQ-009)', async () => {
   const L = await import('../games/rounds3d/scripts/level.js');
   // The interp buffer must hold ~1.2–2 snapshot intervals of depth: below that a single late

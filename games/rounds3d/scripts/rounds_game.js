@@ -8,7 +8,7 @@ import {
   SPEED, GRAV, BULLET_GRAV, JUMP_V, PLAYER_R, PLAYER_H, GUN_Y, AIM_PLANE_Y, KILL_Y, HP, WEAPON,
   ROUND_TIME, WINS_NEEDED, OFFERS_DEFAULT, INTRO_TIME, END_TIME, DRAFT_TIME, MATCH_RESET, SUDDEN_DPS, SOLO_WAIT, LOBBY_GRACE, LOBBY_FALLBACK,
   POISON_TIME, poisonTick, EXPLODE_R, BLOCK,
-  SNAP_HZ, INPUT_HZ, MAX_BULLETS, CAM_DIST, CAM_HEIGHT, CAM_SPEED, SPAWNS, slotColor, onIsland, resolveSolids, solidExit, setActiveLevel, padAimDistance,
+  SNAP_HZ, INPUT_HZ, MAX_BULLETS, CAM_DIST, CAM_HEIGHT, CAM_SPEED, SPAWNS, slotColor, onIsland, resolveSolids, solidExit, surfaceContact, setActiveLevel, padAimDistance,
   snapGround, padAt, PAD_V, PAD_CD, DECKS, PILLARS, moveBasis,
 } from './level.js';
 import { solveLaunch, samplePath, focusConvergedAim, straightAim, otsShotVelocity, surfaceAimPoint } from './ballistics.js'; // REQ-013 mortar solve + REQ-014 OTS focus convergence + straight-trajectory re-aim + OTS crosshair aim + BUG-021 surface aim point (pure module)
@@ -1625,13 +1625,17 @@ export class RoundsGame extends Node3D {
         // a sphere clearing a box top never collides (BUG-006 prep).
         const ex = solidExit(b.x, b.y, b.z, b.r);
         if (ex) {
-          if (b.ex) {
+          // BUG-026 (author: "Explosive rounds is eating ricoche. Bullet should still bound and
+          // explode on each bounce"): the contact decision is the pure `surfaceContact` — an
+          // explosive round detonates on EVERY contact and, while bounces remain, also bounces and
+          // keeps flying (a bouncing bomb); the final blast kills it. Normal rounds bounce if they
+          // can, else pop. The sim applies the motion; the helper names the contract (unit-gated).
+          const sc = surfaceContact(b.ex, b.b);
+          if (sc.boom) {
             this._explode(b);
             if (ex.kind === 'deck') this.diag.boomsGround += 1; // deck faces count as ground (gate hook)
-            b.dead = true;
-            break;
           }
-          if (b.b > 0) {
+          if (sc.bounce) {
             b.b -= 1;
             // Reflect the winning face; damping matches the old pillar bounce: the normal
             // component flips AND damps, the tangential components damp (kp = bounceKeep — the
@@ -1645,8 +1649,8 @@ export class RoundsGame extends Node3D {
             if (b.hom) this._retargetHoming(b);
             this._bulletChips(b); // a ricochet sparks off the surface — bounces stop being silent
           } else {
-            this._bulletChips(b, true); // no bounce left: pop where the round dies instead of vanishing into the box
-            b.dead = true;
+            if (!b.ex) this._bulletChips(b, true); // no bounce left: a normal round pops where it dies
+            b.dead = true; // (an explosive round already detonated above — this is its final blast)
             break;
           }
         }
@@ -1662,8 +1666,11 @@ export class RoundsGame extends Node3D {
         // keeps one contact = one bounce: a round that already reflected off a box this substep
         // can't also spend a bounce on the floor plane underneath it.
         if (!ex && !b.dead && (b.vy ?? 0) < 0 && onIsland(b.x, b.z) && py >= 0 && b.y <= 0) {
-          if (b.ex) { this._explode(b); this.diag.boomsGround += 1; } // island/satellite floor — same rule as decks
-          else if (b.b > 0) {
+          // BUG-026: the floor follows the same pure rule as every solid face — an explosive round
+          // detonates on contact AND keeps bouncing while it has bounces left; the last blast kills.
+          const sc = surfaceContact(b.ex, b.b);
+          if (sc.boom) { this._explode(b); this.diag.boomsGround += 1; } // island/satellite floor — same rule as decks
+          if (sc.bounce) {
             // BUG-024: the floor ricochets too — reflect up, damp by bounceKeep (the same rule
             // as every other surface), stand the round clear so the next substep can't re-trigger
             b.b -= 1;
@@ -1674,7 +1681,7 @@ export class RoundsGame extends Node3D {
             if (b.hom) this._retargetHoming(b);
             this._bulletChips(b);
           } else {
-            this._bulletChips(b, true);
+            if (!b.ex) this._bulletChips(b, true);
             b.dead = true;
           }
         }
@@ -1853,7 +1860,7 @@ export class RoundsGame extends Node3D {
     }
     this.tree.playSound('hit', { at: [b.x, b.y, b.z], volume: 0.55, pitch: 0.6 });
     // the visible half of an explosion — authority-side now; every tab gets it via the broadcast below
-    this.vfx?.explosion(b.x, b.y, b.z);
+    this.vfx?.explosion(b.x, b.y, b.z, EXPLODE_R); // REQ-045: the shockwave matches the real splash radius
     this.tree.playSound('boom', { at: [b.x, b.y, b.z], volume: 0.5 });
     this.host.broadcast({ t: 'event', kind: 'boom', x: R2(b.x), y: R2(b.y), z: R2(b.z) });
   }
@@ -2376,7 +2383,7 @@ export class RoundsGame extends Node3D {
       case 'boom': {
         // explosive detonation: the authority decided it and broadcast where — every tab renders it
         if (typeof msg.x === 'number') {
-          this.vfx?.explosion(msg.x, msg.y ?? 0, msg.z);
+          this.vfx?.explosion(msg.x, msg.y ?? 0, msg.z, EXPLODE_R); // REQ-045: radius is a shared rules constant — no wire change
           this.tree.playSound('boom', { at: [msg.x, msg.y ?? 0, msg.z], volume: 0.5 });
         }
         break;
