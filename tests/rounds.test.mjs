@@ -632,6 +632,36 @@ test('solidExit: every solid face reflects, one contact spends one bounce (BUG-0
     'a round flying clear over a pillar must pass');
 });
 
+test('friendlyFireHit: the shooter is a target once the round arms (REQ-046)', async () => {
+  const { friendlyFireHit, FF_ARM_T } = await import('../games/rounds3d/scripts/level.js');
+
+  // The shooter is protected ONLY while the round is still arming — the single friendly-fire
+  // exception the author asked for ("a split second after they shoot").
+  const shot = { o: 0, armUntil: FF_ARM_T }; // fired at simT 0, arms at FF_ARM_T
+  assert.equal(friendlyFireHit(shot, 0, 0.05), false, 'the shooter is spared while the round is arming');
+  assert.equal(friendlyFireHit(shot, 0, FF_ARM_T), true, 'the shooter becomes a target the instant the window closes');
+  assert.equal(friendlyFireHit(shot, 0, 1.5), true, 'a bounced round is a hazard to its shooter — friendly fire on');
+
+  // Everybody else is fair game at any time — arming never protects a NON-owner.
+  assert.equal(friendlyFireHit(shot, 1, 0.0), true, 'an enemy is hit even mid-arming');
+  assert.equal(friendlyFireHit(shot, 2, 0.19), true, 'another player is hit mid-arming too');
+
+  // No arming info (undefined armUntil) degrades to "friendly fire on" — never a free pass to the owner.
+  assert.equal(friendlyFireHit({ o: 0 }, 0, 0), true, 'a round with no arming data can hit its shooter');
+
+  // The contract is a pure function of (owner match, arming state) — exhaustive over the cases.
+  for (const o of [0, 1]) {
+    for (const armUntil of [undefined, 0, FF_ARM_T]) {
+      for (const target of [0, 1]) {
+        const b = { o, armUntil };
+        const spared = target === o && 0.1 < (armUntil ?? 0); // owner AND still arming at simT 0.1
+        assert.equal(friendlyFireHit(b, target, 0.1), !spared,
+          `o=${o} armUntil=${armUntil} target=${target}: hit iff NOT (owner && still arming)`);
+      }
+    }
+  }
+});
+
 test('surfaceContact: explosive rounds bounce AND detonate — ricoche is not eaten (BUG-026)', async () => {
   const { surfaceContact } = await import('../games/rounds3d/scripts/level.js');
 

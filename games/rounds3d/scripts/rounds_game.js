@@ -8,7 +8,7 @@ import {
   SPEED, GRAV, BULLET_GRAV, JUMP_V, PLAYER_R, PLAYER_H, GUN_Y, AIM_PLANE_Y, KILL_Y, HP, WEAPON,
   ROUND_TIME, WINS_NEEDED, OFFERS_DEFAULT, INTRO_TIME, END_TIME, DRAFT_TIME, MATCH_RESET, SUDDEN_DPS, SOLO_WAIT, LOBBY_GRACE, LOBBY_FALLBACK,
   POISON_TIME, poisonTick, EXPLODE_R, BLOCK,
-  SNAP_HZ, INPUT_HZ, MAX_BULLETS, CAM_DIST, CAM_HEIGHT, CAM_SPEED, SPAWNS, slotColor, onIsland, resolveSolids, solidExit, surfaceContact, setActiveLevel, padAimDistance,
+  SNAP_HZ, INPUT_HZ, MAX_BULLETS, CAM_DIST, CAM_HEIGHT, CAM_SPEED, SPAWNS, slotColor, onIsland, resolveSolids, solidExit, surfaceContact, FF_ARM_T, friendlyFireHit, setActiveLevel, padAimDistance,
   snapGround, padAt, PAD_V, PAD_CD, DECKS, PILLARS, moveBasis,
 } from './level.js';
 import { solveLaunch, samplePath, focusConvergedAim, straightAim, otsShotVelocity, surfaceAimPoint } from './ballistics.js'; // REQ-013 mortar solve + REQ-014 OTS focus convergence + straight-trajectory re-aim + OTS crosshair aim + BUG-021 surface aim point (pure module)
@@ -1475,6 +1475,7 @@ export class RoundsGame extends Node3D {
         vx, vy, vz,
         dmg, r: w.radius, b: w.bounces, kp: w.bounceKeep, kn: w.knock,
         ex: !!w.explosive, hom: !!w.homing, poi: !!w.poison,
+        armUntil: this.simT + FF_ARM_T, // REQ-046: the shooter can't be hit by their own round for a split second
         life: w.life, s: w.radius / WEAPON.radius,
         th: R2(dmg / WEAPON.dmg), // threat scalar (damage ÷ base) — drives the visual menace, rides snapshots
         oy0: sol ? oy : undefined, ry: sol ? oy : undefined, // REQ-013 arc-rise gate tracking (ballistic rounds only)
@@ -1536,6 +1537,9 @@ export class RoundsGame extends Node3D {
     // and the owner lookup in _hitPlayer: the relaunch landed 0.6u ahead (a collider's width away),
     // hit its own catcher on the next substep, and shoved them toward the shooter mid-block.
     b.o = id;
+    // REQ-046: the relaunched round is the catcher's now — give them the same split-second arming
+    // window a fresh shot gets, so a catch can never instantly bounce back and clip the catcher.
+    b.armUntil = this.simT + FF_ARM_T;
     // 3D relaunch: aim at the attacker's chest, pitched when they stand above/below the catch point
     const tx = (foe && foe.alive && !foe.spect) ? foe.x - b.x : dir[0];
     const tz = (foe && foe.alive && !foe.spect) ? foe.z - b.z : dir[1];
@@ -1702,7 +1706,11 @@ export class RoundsGame extends Node3D {
 
         // player collision: circle in x/z plus vertical overlap with the capsule
         for (const [fid, f] of this.pstate) {
-          if (fid === b.o || !f.alive || f.spect) continue;
+          if (!f.alive || f.spect) continue;
+          // REQ-046 (author: friendly fire on): everybody is a target — the shooter included — once
+          // the round's split-second arming window has passed. friendlyFireHit only spares the OWNER
+          // while the round is still arming (so a fast build doesn't instantly eat its own muzzle round).
+          if (!friendlyFireHit(b, fid, this.simT)) continue;
           const dx = f.x - b.x;
           const dz = f.z - b.z;
           const rr = PLAYER_R + b.r;
@@ -1845,7 +1853,12 @@ export class RoundsGame extends Node3D {
   _explode(b, skipId = null) {
     const own = this.pstate.get(b.o); // REQ-041: splash damage books to the detonator's ledger
     for (const [fid, f] of this.pstate) {
-      if (!f.alive || f.spect || fid === b.o || fid === skipId) continue;
+      if (!f.alive || f.spect || fid === skipId) continue;
+      // REQ-046 (author: "explosions should be a hazard to everybody including the person that
+      // fired them"): splash hurts the detonator too — spared only while their own round is still
+      // arming (the split-second window that stops an instant point-blank self-kill). skipId is the
+      // player who took the DIRECT hit (a player-hit blast) so they aren't double-dipped.
+      if (!friendlyFireHit(b, fid, this.simT)) continue;
       const dx = f.x - b.x;
       const dz = f.z - b.z;
       if (dx * dx + dz * dz > EXPLODE_R * EXPLODE_R) continue;
@@ -1877,7 +1890,7 @@ export class RoundsGame extends Node3D {
     // Render-only — it rides the additive `die` vector below + the local actor; the sim position,
     // hitboxes and round flow never see it. Fall/poison/sudden deaths solve to null (no launch).
     const km = by != null ? this.pstate.get(by) : null;
-    if (km && km !== m) km.rs.kills += 1; // REQ-041: the killing blow credits its owner (self-kills can't happen — rounds skip their owner)
+    if (km && km !== m) km.rs.kills += 1; // REQ-041: the killing blow credits its owner — REQ-046 friendly fire makes self-kills possible, and the km !== m guard books nobody for them
     const launch = deathLaunch(cause, { x: m.x, y: m.y, z: m.z }, km ? { x: km.x, y: km.y, z: km.z } : null);
     if (launch) this.diag.launches += 1; // gate hook: a blow that earned a fling
     const actor = this._actorFor(id);

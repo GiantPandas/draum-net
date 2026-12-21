@@ -361,6 +361,24 @@ export function surfaceContact(explodes, bouncesLeft) {
   return { boom: !!explodes, bounce, dies: !bounce };
 }
 
+/**
+ * REQ-046 (author: "turn friendly fire on"): a round cannot hit its OWN shooter for FF_ARM_T
+ * seconds after it leaves the barrel — the single friendly-fire exception. It exists so a build
+ * whose movement speed outpaces the muzzle speed doesn't instantly run into its own round and kill
+ * itself. After that window, bounced rounds and explosions are a hazard to everybody, the shooter
+ * included.
+ */
+export const FF_ARM_T = 0.2;
+
+/**
+ * REQ-046: may bullet `b` damage player `targetId` right now? The friendly-fire contract, pure and
+ * unit-gated: the shooter is protected ONLY while the round is still arming; everybody else — and
+ * the shooter once armed — is fair game. Callers still apply their own alive/spectator/skip checks.
+ */
+export function friendlyFireHit(b, targetId, simT) {
+  return !(targetId === b.o && simT < (b.armUntil ?? 0));
+}
+
 /** Shortest signed angle from a to b, wrapped into [-π, π] — homing steering needs it every substep. */
 export function angleDelta(a, b) {
   return ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
