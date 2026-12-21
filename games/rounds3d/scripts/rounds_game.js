@@ -1307,9 +1307,9 @@ export class RoundsGame extends Node3D {
       // gain. Render-only — nothing here is sent (invariant 5).
       if (id === (this.youId ?? 0) && this.phase === 'round' && m.alive && !m.spect) {
         if (jumpEdge && !mvRes.padFired) {
-          this.tree.playSound('jump', { at: [m.x, m.y, m.z], volume: 0.4 });
+          this.tree.playSound('jump', { at: [m.x, m.y, m.z], volume: 0.08 }); // 20% of the old 0.4 — author 2026-12-20: too loud
         } else if (wasAir && m.floorY > -900 && !mvRes.padFired) {
-          this.tree.playSound('land', { at: [m.x, m.y, m.z], volume: 0.4 });
+          this.tree.playSound('land', { at: [m.x, m.y, m.z], volume: 0.08 }); // 20% of the old 0.4 — author 2026-12-20: too loud
         }
         if (m.floorY > -900) { // grounded strides: distance-accumulator, not a timer — sprinting and
           m._stepAcc = (m._stepAcc ?? 0) + Math.hypot(m.x - px0, m.z - pz0); // walking get their true cadence
@@ -2798,8 +2798,8 @@ export class RoundsGame extends Node3D {
       sp, gravMul: pstats.gravMul ?? 1, jumpMul: pstats.jumpMul ?? 1,
       round: true, now: this.simT,
     });
-    if (jumpEdge) this.tree.playSound('jump', { at: [pred.x, pred.y, pred.z], volume: 0.4 });
-    else if (wasAir && pred.floorY > -900) this.tree.playSound('land', { at: [pred.x, pred.y, pred.z], volume: 0.4 });
+    if (jumpEdge) this.tree.playSound('jump', { at: [pred.x, pred.y, pred.z], volume: 0.08 });
+    else if (wasAir && pred.floorY > -900) this.tree.playSound('land', { at: [pred.x, pred.y, pred.z], volume: 0.08 });
     if (pred.floorY > -900) { // grounded strides: distance accumulator, same as the authority's site
       pred._stepAcc = (pred._stepAcc ?? 0) + Math.hypot(pred.x - px0, pred.z - pz0);
       if (pred._stepAcc >= FOOTSTEP_STRIDE) {
