@@ -1775,7 +1775,7 @@ red gate; `declined` entries are answers, not silences — the filing session re
   (unit-gated); wired into the direct-hit and explosion-splash paths; `FF_ARM_T` is a rules
   constant. Authority-side sim change only — clients render the same hits/explosions (no wire
   change, invariant 6).
-- STATUS: in-progress — RaverRounds3D game session (Hermes)
+- STATUS: landed d21ee0b — RaverRounds3D game session (Hermes), 2026-12-20. Friendly fire on: `FF_ARM_T` (0.2 s) + pure `friendlyFireHit(b, targetId, simT)` in level.js; every round gets `armUntil` at the barrel, the direct-hit and `_explode` splash paths route through `friendlyFireHit`, and a parried round re-owns to the catcher with a fresh arming window. Self-kills book no kill credit; the kill feed degrades gracefully. Verified: unit gate (exhaustive contract); e2e PASS — the pad leg's "a live bubble never bites its own catcher" (`minHp=null`) assertion HOLDS; live sandbox probe confirmed armed splash hurts the shooter (100→90), an arming round does not (90→90), and the direct-hit path lands (90→80). e2e artifacts committed at ed049c1.
 
 ---
 
@@ -1783,6 +1783,25 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-20 — **Friendly fire is ON (RaverRounds3D game session, Hermes, author direct ask).**
+  Author: *"We should totally turn friendly fire on. The only time a bullet shouldn't hit the player
+  that fired it is maybe for a split second after they shoot… otherwise, bounced bullets and
+  explosions should be a hazard to everybody including the person that fired them."* Rounds used to
+  skip their owner unconditionally (direct-hit **and** explosion splash), so you could never hurt
+  yourself. Now every round carries `armUntil = simT + FF_ARM_T` (0.2 s) from the barrel; the
+  direct-hit and `_explode` splash paths both route through a new pure `friendlyFireHit(b, targetId,
+  simT)` — the shooter is spared **only while the round is still arming**, everybody else (and the
+  shooter once armed) is fair game. A parried round re-owns to the catcher and gets a **fresh**
+  arming window, so a catch can never instantly bounce back and clip the catcher. Self-kills book no
+  kill credit (the existing `km !== m` guard) and the kill feed already degrades gracefully.
+  Authority-side sim only — clients render the same hits/explosions (no wire change, invariant 6).
+  **Verified:** `friendlyFireHit` unit gate (exhaustive contract); `npm run test:e2e:rounds`
+  **PASS** — critically, the pad leg's *"a live bubble never bites its own catcher"* (`minHp=null`)
+  assertion **holds**, so friendly fire didn't break the block-bubble guarantee; live sandbox probe
+  confirmed armed splash hurts the shooter (100→90), an arming round does not (90→90), and the
+  direct-hit path lands (90→80). Suite **203/203**; `check` clean. Landed **d21ee0b** (+ e2e
+  artifacts ed049c1), filed at 42492ef.
 
 - 2026-12-20 — **Explosive rounds fixed + juiced (RaverRounds3D game session, Hermes, author direct
   ask).** Two tickets filed up front (in-progress + pointers), then landed together at **38ae297**
