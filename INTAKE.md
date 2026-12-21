@@ -1714,6 +1714,46 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 ---
 
+### BUG-026 | Explosive rounds never bounce — the Ricochet card is dead weight with explosive
+- date: 2026-12-20
+- from: RaverRounds3D game session (author, playtest report — direct ask)
+- type: bug
+- detail: Author: "Explosive rounds is eating ricoche. Bullet should still bound and explode on
+  each bounce." In `_simBullets` the solid-box and floor collision branches test `if (b.ex)` BEFORE
+  the bounce logic and detonate immediately (`_explode` + `b.dead = true` + break) — an explosive
+  round never reaches the `b.b > 0` bounce path, so Ricochet / Targetbounce do nothing for an
+  explosive build: the round detonates on first contact and is gone. Fix: an explosive round
+  detonates on EVERY solid contact (splash at the contact point — each bounce is a detonation) but
+  ALSO bounces while it has bounces left (reflect + push-out + decrement, same rule as a normal
+  round) and keeps flying — a bouncing bomb. When bounces run out the detonation is final and the
+  round dies. Player hits are unchanged (direct hit → `_explode(b, fid)` → death). The `boomsGround`
+  gate hook keeps counting every explosive detonation on a deck/floor face.
+- repro: Author playtest 2026-12-20. Deterministic in code: the `if (b.ex) { this._explode(b); …;
+  b.dead = true; break; }` at the top of BOTH the solid-box branch and the floor branch of
+  `_simBullets` short-circuits before the `if (b.b > 0)` bounce path.
+- STATUS: in-progress — RaverRounds3D game session (Hermes)
+
+---
+
+### REQ-045 | Juicier explosion + a visual AoE that matches the real damage radius
+- date: 2026-12-20
+- from: RaverRounds3D game session (author, direct ask)
+- type: feature
+- detail: Author: "can we make the explosive round effect juicier and also more accuratly reflec
+  the aoe of the explosion?" Two fixes. (1) Accuracy: `vfx.explosion` drew its ground shockwave
+  ring at a fixed `s1: 6.4` — the ring geometry's outer radius is 1, so scale == world radius, i.e.
+  a 6.4u-radius shockwave — while the real splash radius is `EXPLODE_R = 3.0`. The visual was more
+  than double the actual AoE, misinforming players about where damage lands. Fix: `explosion(x, y,
+  z, r)` takes the radius and the ring expands to exactly `r`; the game passes `EXPLODE_R` at both
+  call sites (the authority's `_explode` and the client's `boom` event handler). (2) Juiciness: a
+  richer composition — bright core flash blooming just past the blast, a white-hot instant centre
+  pop, the bright accurate AoE ring, ~18 hot debris sparks thrown past the blast, and ~5 rising
+  embers that drift up and fade. Render-only local cosmetic (invariant 5); the radius is a shared
+  rules constant, so no wire change (invariant 6 — nothing additive needed).
+- STATUS: in-progress — RaverRounds3D game session (Hermes)
+
+---
+
 ## Session log (progress handoff)
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
