@@ -31,9 +31,15 @@ chat plugin, respawn coordinates, pure-rules test lane, 8-tab load gate (PLAN.md
   (esbuild et al.), so nothing in the template installs anything.
 - The engine (`engine/`) and its asset tool (`skap/`) are **in-tree** — draum-net owns and tailors
   them (PLAN.md D9). The gates run through the in-tree engine's dev server, playwright/chromium and
-  tsx (`DRAUM_DIR` defaults to `engine/`); building them is a one-time `npm install && npm run build`
-  in each. The engine runtime is vendored into `vendor/engine/` (pinned commit in
-  `vendor/engine/VERSION`) so CI and the friend loop need neither a build nor an install.
+  tsx (`DRAUM_DIR` defaults to `engine/`). The engine runtime is vendored into `vendor/engine/`
+  (pinned commit in `vendor/engine/VERSION`) so CI and the friend loop need neither a build nor an
+  install. **Fresh clones: build skap BEFORE engine — and `vendor-engine` is a ROOT script.**
+  engine/ carries no node_modules of its own (its deps include `skap: file:../skap`), and engine's
+  tsc resolves `skap/runtime`, which only exists once `skap/dist` is built; the `npm run check`
+  staleness gate skips (warns) until the engine is built, and its suggested
+  `cd engine && npm run build && npm run vendor-engine` is incomplete. The proven one-time sequence:
+  `cd skap && npm install && npm run build` → `cd ../engine && npm install && npm run build` →
+  repo-root `npm run vendor-engine` → `npm run check` (ends `staleness: clean`).
 - Internet for the PeerJS cloud broker (signaling only; game data never touches it).
 
 ## Two ways to branch off
