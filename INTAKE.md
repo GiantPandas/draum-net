@@ -1793,7 +1793,7 @@ red gate; `declined` entries are answers, not silences — the filing session re
 - from: draum-net dev session (Hermes) — author asked for thoughts on https://purrnet.dev/docs; evaluation delivered in chat (verdict: reference now, spike candidate later, not a net-bridge replacement), author chose the docs-reference path
 - type: docs
 - detail: PurrNet (MIT, free in production) evaluated on substance, not marketing: docs hub + Cheetah how-it-works/prediction/consensus pages, roadmap, dated performance benchmarks; GitHub org maturity (Lion 793★, active since 2024, Unity-only; Cheetah family young — Cheetah-Web npm first published 2026-12-18, 41 versions in 9 days, 0.53.0, ~9.2k downloads/month); fit checked against the local stack (draum = three.js + Vite, packages/net = PeerJS host-tab authority, voice in-house as a feature plugin). Land: (1) new `docs/external-references.md` — distilled deltas (verified-vs-predicted presentation; side effects live outside the sim because rollback reruns ticks; named topology spectrum host-tab / Node-authority / consensus-relay; dated-benchmark methodology), explicit non-adoptions (consensus rooms + PurrRelay as studio backbone, PurrVoice, PurrBackend, Lion), and a radar line (revisit ~2027-02: Cheetah-Web stability → possible throwaway spike, coin arena vs the 60 Hz bridge, answering whether real rollback is worth it for action games); (2) a `docs/THIRD_PARTY.md` ledger row (ideas only — no code, no dependency taken); (3) a pointer section in the draum-net-master skill's multiplayer-design reference. Docs-only; no code, no wire change, no PROTO impact.
-- STATUS: in-progress
+- STATUS: landed 39f7e63 — docs-only (Hermes, draum-net dev session, 2026-12-27): `docs/external-references.md` new (PurrNet distilled deltas + non-adoptions + radar), `docs/THIRD_PARTY.md` ledger row (ideas only, no code), draum-net-master skill multiplayer-design reference carries the pointer + three deltas. Gates: npm test 196/196 + `npm run check` green on the new tree (mp check clean, staleness clean; pre-existing skap/src-newer-than-dist warning untouched). Filed at cd8a107.
 
 ---
 
@@ -1801,6 +1801,21 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-27 — **REQ-048 landed 39f7e63: PurrNet external-references note (Hermes, draum-net dev
+  session — author ask).** Author asked for thoughts on purrnet.dev/docs; the evaluation went out
+  in chat (MIT, active, Cheetah-Web matches the three.js+Vite stack shape; verdict = reference
+  now, spike candidate later, not a net-bridge replacement — npm-published nine days at
+  evaluation time, and consensus rooms would trade the zero-server identity). Author chose the
+  docs-reference path. Landed: new `docs/external-references.md` — distilled deltas (verified-vs-
+  predicted presentation; side effects live outside the sim because rollback reruns ticks; named
+  topology spectrum host-tab / Node-authority / consensus-relay; dated-benchmark methodology),
+  explicit non-adoptions (consensus rooms + PurrRelay as studio backbone, PurrVoice — voice is
+  in-house, PurrBackend, Unity-only Lion), and a radar line (revisit ~2027-02: Cheetah-Web
+  stability → possible throwaway spike, coin arena vs the 60 Hz bridge). `docs/THIRD_PARTY.md`
+  gains a ledger row (ideas only, no code taken); the draum-net-master skill's multiplayer-design
+  reference carries the pointer + the three deltas. Docs-only; gates: npm test 196/196 +
+  `npm run check` green on the new tree. Filed at cd8a107.
 
 - 2026-12-26 — **Studio split: games moved to their own repos; coin-rally removed (Hermes
   draum-net session, owner-directed).** Owner direction: draum-net is the engine + studio; games are
