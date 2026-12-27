@@ -37,8 +37,8 @@ This repo is built to be driven by an AI agent (OpenCode, Claude Code, or simila
 1. Open **this folder** as your agent's working directory.
 2. Tell it what you want: *"make me a 4-player party game where players collect stars"* — the folder
    contains the agent's own manual: `AGENTS.md` (rules that keep multiplayer honest) and
-   `docs/new-game.md` (start here: how to scaffold a new game from the template).
-3. The reference game lives in `games/coin-rally/` — a new game copies its shape and swaps the rules.
+   `docs/new-game.md` (the new-game flow — games ship as their own repos now).
+3. The reference game lives in `games/rounds3d/` — a mirror; its canonical home is its own repo.
 4. After any change, re-run `npm run play` (it rebuilds; then refresh your browser tab). Static sites
    don't hot-reload — that's the trade for shipping with zero infrastructure.
 

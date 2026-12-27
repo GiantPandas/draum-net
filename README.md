@@ -6,9 +6,11 @@ authority that runs either in one Node process or in the host player's own brows
 site is playable from a shared link. The repo is self-contained: the engine runtime is vendored, so
 with only Node.js you can build, play and make games — no git knowledge, no installs.
 
-Its flagship game is **Rounds 3D** (`games/rounds3d/`): an isometric, card-building arena shooter for
-2–8 browser players, spun off the template; the design doc it was built from lives in `Rounds2d.md`.
-`games/coin-rally/` stays as the template's reference game and e2e fixture.
+Its flagship game is **Rounds 3D**: an isometric, card-building arena shooter for 2–8 browser players;
+the design doc it was built from lives in `Rounds2d.md`. **Games ship as their own repos** — `rounds3d`
+and `turnpike` have canonical homes outside this repo and remain here as **mirrors until those repos
+are proven**: develop in the game's own repo, not here; the mirrors exist so the studio's build,
+gates and engine work keep proving against real game content.
 
 **New here? → [QUICKSTART.md](QUICKSTART.md)** — the whole friend loop: `npm run play`, open the
 printed URL, play the demo, then hand the folder to your AI agent and make a game of your own.
@@ -23,14 +25,13 @@ changing anything — it lists the multiplayer invariants that keep authority ho
 | `packages/net/` | The bridge: protocol, PeerJS transport, room/authority session logic, reconnect tokens, ping/RTT (plain ESM, no build step) |
 | `packages/features/` | opt-in plugins: `voice`, `controller`, `chat` — games import only what they use |
 | `packages/cli/` | `mp check` and friends |
-| `games/rounds3d/` | **The game**: isometric arena shooter — elimination rounds, losers draft cards (27-card pool with painted faces), first to N wins across 6 arenas; host picks arena, rounds-to-win and offers per pick (`?level=`, `?wins=`, `?offers=`) |
-| `games/coin-rally/` | The template's demo game: reference shape and e2e fixture |
+| `games/rounds3d/` | **Mirror** of the rounds3d repo (canonical home: its own repo) — isometric arena shooter: elimination rounds, losers draft cards (27-card pool with painted faces), first to N wins across 6 arenas; host picks arena, rounds-to-win and offers per pick (`?level=`, `?wins=`, `?offers=`) |
+| `games/turnpike/` | **Mirror** of the turnpike repo (canonical home: its own repo) |
 | `scripts/sync-vendor.mjs` | Copies `packages/net` + the PeerJS bundle into each game's `vendor/` (draum serves game folders; bare imports don't reach npm) |
 | `spike/` | The phase-0 proof (two tabs, one authority) — kept as reference and regression harness |
 | `tests/` | node:test unit tests for the protocol |
-| `scripts/e2e.mjs` | Two- and three-tab browser end-to-end run against the demo game |
 | `scripts/e2e-rounds.mjs` | End-to-end gate for Rounds 3D: fight → kill → card draft → next round → spectator baseline |
-| `docs/new-game.md` | **Start here to spin a new game off this template** |
+| `docs/new-game.md` | Superseded — games ship as their own repos (see the note above) |
 
 ## Requires
 
@@ -43,7 +44,7 @@ bundled no-dependency static server (`scripts/serve.mjs`).
 
 **Maintain the studio (rebuild the engine / run the gates):** the engine (`engine/`) and its asset
 tool (`skap/`) are **in-tree** — draum-net owns and tailors them (PLAN.md D9). Each is a one-time
-`npm install && npm run build`; the e2e/load gates then run through the in-tree engine's server,
+`npm install && npm run build`; the e2e gate then runs through the in-tree engine's server,
 playwright/chromium and tsx (`DRAUM_DIR` defaults to `engine/`). Unit tests and `mp check` stay plain
 Node and need no build.
 
@@ -60,10 +61,7 @@ npm run sync          # refresh each game's vendor/ from packages/net
 npm run dev           # sync + draum studio for rounds3d (open a second tab to play as player 2)
 npm test              # protocol unit tests
 npm run check         # mp check: game header, vendor freshness, protocol version consistency
-npm run test:e2e      # headless three-tab run against coin-rally: join, move, collect, chat, respawn, reconnect, ping
 npm run test:e2e:rounds # headless three-tab run against rounds3d: bots fight, draft, resync — the acceptance gate
-npm run test:e2e:voice # two-tab voice gate (synth mics): pair connect, audio flow, PTT, talk relay
-npm run test:load     # eight-tab soak at full table size (LOAD_SOAK_MS=600000 = 10-minute acceptance)
 npm run vendor-engine # copy the draum runtime into vendor/engine (pinned to the checkout's commit)
 ```
 
@@ -112,7 +110,7 @@ draum-net stands on the shoulders of three projects, none of them modified where
   lineage: room codes with no accounts, browser-hosted authority, the reconnect-ticket and
   input/snapshot protocol shape, voice pair-lifecycle design, and the common-worker GLB avatar rig.
 - **MavonEngine** — the pattern source for declare-once synced state (`$typeName` + `toJSON()`),
-  scenes-as-content, and the particles-as-events idea now proven through coin-rally's respawns.
+  scenes-as-content, and the particles-as-events idea now proven through in-game respawn events.
 - **BassSpace Brawl** (MIT) — Rounds 3D's cosmetic catalogue (skins/hats) and hat geometry
   (`src/shared/cosmetics.ts`, `scene.ts makeHat`); also the player rig port in
   `games/rounds3d/assets/common-worker.glb`.

@@ -3,14 +3,14 @@
 //   game/    the game folder, vendor included — every file the boot manifest lists
 //   play.html + index.html   a generated boot page: relative import map + frozen file manifest
 // No server anywhere: the room lives in the host player's tab (PLAN.md D1/D5).
-// GAME=<folder> picks which game under games/ the site serves (default coin-rally).
+// GAME=<folder> picks which game under games/ the site serves (default rounds3d).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = path.join(root, 'dist-site');
-const gameName = process.env.GAME ?? 'coin-rally';
+const gameName = process.env.GAME ?? 'rounds3d';
 const gameDir = path.join(root, 'games', gameName);
 if (!fs.existsSync(path.join(gameDir, 'game.js'))) {
   console.error(`no game at games/${gameName} (set GAME=<folder>)`);

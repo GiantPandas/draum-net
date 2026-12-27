@@ -11,8 +11,8 @@ there are zero npm dependencies. Setup is three steps:
 1. **Verify Node** — `node --version` (any recent LTS). Never run `npm install`; nothing to install.
 2. **Show the human the quickstart** — `QUICKSTART.md` has the whole loop in plain language:
    `npm run play`, open the printed URL, share the room code.
-3. **Make their game** — copy `games/coin-rally/` to `games/<their-game>/` and reshape it per
-   `docs/new-game.md`. After every change re-run `npm run play` (rebuilds + serves) and have them
+3. **Make their game** — games ship as their own repos (see README); `games/rounds3d/` and
+   `games/turnpike/` are mirrors until those repos are proven. After every change re-run `npm run play` (rebuilds + serves) and have them
    refresh the browser tab; static sites don't hot-reload.
 
 **No game in mind yet?** `docs/BRAINSTORM.md` is the menu — a catalog of proven plugins, game shapes
@@ -86,7 +86,7 @@ full story of a request); the ticket carries the status. Protocol:
 | Room/member lifecycle | `packages/net/src/room.js` |
 | Game glue (roles, snapshots, HUD) | `games/<game>/scripts/` |
 | Scene content | `games/<game>/scenes/` |
-| Harnesses | `scripts/e2e.mjs`, `spike/run.mjs` |
+| Harnesses | `scripts/e2e-rounds.mjs`, `spike/run.mjs` |
 | Requests/bug tickets (any workstream) | `INTAKE.md` — board + session log; provenance stays in `PLUGIN-ROADMAP.md` |
 
 Code under `packages/net` must stay browser-safe (no node APIs): it runs inside a game tab.
@@ -95,13 +95,11 @@ Code under `packages/net` must stay browser-safe (no node APIs): it runs inside 
 
 ```bash
 npm run sync && npm test && npm run check   # after any change to the package or a game
-npm run test:e2e                            # the real proof: tabs join, move, collect, resync, reconnect
-npm run test:e2e:voice                      # mic synth, pair connect, audio flow, PTT gate, talk relay
-npm run test:load                           # 8-tab soak; LOAD_SOAK_MS=600000 for the 10-minute acceptance
+npm run test:e2e:rounds                     # the browser acceptance gate: join, fight, draft, rotate, resync
 ```
 
-`test:e2e*` and `test:load` launch headless Chromium through the **in-tree engine** (`engine/`;
-`DRAUM_DIR` defaults there). They are the acceptance gates; treat a red gate as a stopped release.
+`test:e2e:rounds` launches headless Chromium through the **in-tree engine** (`engine/`;
+`DRAUM_DIR` defaults there). It is the acceptance gate; treat a red gate as a stopped release.
 
 `npm run check` includes the **staleness gate** (`scripts/check-staleness.mjs`, the BUG-002/003
 class): it fails when `vendor/engine` drifts from `engine/dist` (re-run `npm run vendor-engine`),
@@ -140,7 +138,7 @@ batched equivalents). Two rules:
   `pointer-events: none` layer that re-enables only `button`, `[data-action]` and `.interactive` —
   form controls need an explicit `pointer-events: auto` in ui.html CSS. And the engine preventDefaults
   bound action keys on window keydown, so typing "Adam" into a name field eats the `a`/`d`: stop
-  propagation on `keydown` at every input (see coin-rally `_wireMenu`). Both found live 2026-12-16.
+  propagation on `keydown` at every input (the menu-wire fix). Both found live 2026-12-16.
 - **Physics is authority-side truth.** draum ships `CharacterBody3D`, `Area3D` triggers and raycasts;
   static geometry lives in the shared scene file (identical in every tab — nothing to sync). A
   client's local overlap/collision result is an action *request* the authority validates, never a
@@ -163,4 +161,4 @@ batched equivalents). Two rules:
 ## Testing style
 
 Unit tests use node:test against `packages/net` directly (no browser). Browser behaviour is proven by
-`scripts/e2e.mjs` assertions, not by unit mocks: a change to sync or roles must keep e2e green.
+`scripts/e2e-rounds.mjs` assertions, not by unit mocks: a change to sync or roles must keep e2e green.

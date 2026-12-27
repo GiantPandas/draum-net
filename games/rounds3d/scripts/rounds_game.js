@@ -3066,7 +3066,7 @@ export class RoundsGame extends Node3D {
   _wireMenu() {
     const $ = (id) => document.getElementById(id);
     // the engine prevents default for bound action keys on window keydown — without stopPropagation,
-    // typing a name eats Space/WASD/Q/E. Same fix as pointer-events (see coin-rally _wireMenu).
+    // typing a name eats Space/WASD/Q/E. Same fix as pointer-events (the menu-wire keydown stop).
     for (const id of ['name', 'code']) $(id).addEventListener('keydown', (e) => e.stopPropagation());
     // REQ-044: remember the player's name between sessions (localStorage, same private-mode-safe
     // discipline as rounds3d_cfg). Prefill only — a ?name= URL param already started the game

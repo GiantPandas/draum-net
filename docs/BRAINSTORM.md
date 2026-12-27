@@ -20,7 +20,7 @@
    ideas go; this menu is where they come from). Then scaffold per `docs/new-game.md`.
 
 A good concept reuses the most and invents the least. "Collect coins but they're magnetized to the
-nearest rival" reuses coin-rally wholesale and adds one force — that's a ship-this-week game.
+nearest rival" reuses the collectathon shape wholesale and adds one force — that's a ship-this-week game.
 "Open-world survival with crafting" invents five mechanics — that's not, and say so.
 
 ## 1. The plugin toolbox
@@ -48,7 +48,7 @@ the floor every game stands on.
 
 ## 2. Proven game shapes (what's already shipped)
 
-- **Collectathon / party — `games/coin-rally/`.** 2–8 players gather coins on a timer; scoreboard
+- **Collectathon / party.** 2–8 players gather coins on a timer; scoreboard
   HUD; round-winner event. Proves: pickups, scoring, rounds, HUD, respawn, rig avatars, voice, coin
   burst VFX, interp. *The reference shape — copy it, don't reinvent it.*
 - **Arena elimination / party shooter — `games/rounds3d/`.** Isometric card-building arena shooter;
@@ -62,21 +62,21 @@ Each is a concrete concept. "Reused" = already proven; "new" = the only real wor
 
 1. **Social hangout / lobby.** `voice` + `rig` + `cosmetics` + `sandbox` + `chat`.
    *Pitch:* "Customize your avatar, talk to who's nearby, warm up in the practice range — a game
-   where nothing wins and everyone shows up." *Reused:* coin-rally's rig/voice/cosmetics path whole.
+   where nothing wins and everyone shows up." *Reused:* the rig/voice/cosmetics path whole.
    *New:* nothing structural — it's a game with no win condition. **Ship this week.**
-2. **Co-op collectathon.** coin-rally shape + `voice` + `vfx` + `sounds`.
+2. **Co-op collectathon.** the collectathon shape + `voice` + `vfx` + `sounds`.
    *Pitch:* "Gather coins *together* — a shared goal, and every pickup pops confetti the whole room
-   hears." *Reused:* coin-rally almost as-is. *New:* shared-team scoring + a celebration burst.
+   hears." *Reused:* the collectathon shape almost as-is. *New:* shared-team scoring + a celebration burst.
    **Ship this week.**
 3. **Competitive mini-game night.** rounds3d's round loop + `chat` + scoreboard + `controller`
    (gamepad) + `vfx`. *Pitch:* "An elimination party with trash talk and full pad support — best of
-   N, losers talk, winners pick the next mini-game." *Reused:* rounds3d rounds, chat, coin-rally
-   scoreboard. *New:* variety of mini-game rules (each one small). **Ship this week if the mini-games
+   N, losers talk, winners pick the next mini-game." *Reused:* rounds3d rounds, chat, the
+   collectathon scoreboard. *New:* variety of mini-game rules (each one small). **Ship this week if the mini-games
    stay simple.**
 4. **Tag / chase.** `controller` + `interp` + `rig` + `sandbox`. *Pitch:* "Fast, smooth pursuit — the
    practice range *is* the map; tag runs, the tagged join the seekers." *Reused:* controller movement,
    interp smoothing, sandbox map. *New:* tag rules (trivial). **Ship this week.**
-5. **Team objective (domination-lite).** coin-rally pickups + rounds3d rounds + `chat` + `rig`.
+5. **Team objective (domination-lite).** collectathon pickups + rounds3d rounds + `chat` + `rig`.
    *Pitch:* "Two teams hold points; holding zones scores ticks; rounds decide the match." *Reused:*
    both games' cores. *New:* team assignment + objective zones (Area3D triggers). **Ship this week
    if zones are simple circles.**
@@ -118,9 +118,9 @@ Beyond plugins, the draum engine + skap stack (all in-repo) hands you:
 ## 6. From concept to shipped
 
 1. Human picks a concept → file it as a `REQ-` ticket in `INTAKE.md`.
-2. Scaffold from `games/coin-rally/` (or `games/rounds3d/` for combat) per `docs/new-game.md`.
+2. Create the game's own repo from the studio's mechanics (see README — games ship as their own repos; the old in-repo scaffold flow is superseded).
 3. Attach plugins — import only what the concept uses.
-4. Gate: `npm test` + `npm run check`, then `npm run test:e2e` (add `:rounds`/`:voice` as relevant).
+4. Gate: `npm test` + `npm run check`, then the game's own e2e harness in its repo (e.g. `test:e2e:rounds` for rounds3d).
 5. Ship: `npm run release` (friend zip) or push to deploy the Pages site.
 
 ## Guardrails (read before building anything)

@@ -1,11 +1,13 @@
 // ZzFX table normalization — pure math, no browser. Proves the "ears don't bleed" fix is exact:
 // scaling parameter 0 by the master scale reproduces upstream zzfx() playback gain bit-for-bit.
+// (Repurposed 2026-12-18: the old fixture gate went with the removed template game; the feature
+// math these tests pin lives on in packages/features/sounds and is what games author against.)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ZZFX_MASTER_SCALE, normalizeZzfx, normalizedSounds, soundTableProblems } from '../packages/features/sounds/index.js';
 
 test('scales an explicit volume parameter', () => {
-  const list = [1.4, , 1046, , 0.03, 0.18, 1, 1.4, , , 520, 0.05]; // coin-rally's original coin
+  const list = [1.4, , 1046, , 0.03, 0.18, 1, 1.4, , , 520, 0.05]; // a representative ZzFX table
   const out = normalizeZzfx(list);
   assert.equal(out[0], 1.4 * ZZFX_MASTER_SCALE);
   // everything else is untouched; spread copies holes as explicit undefined — harmless, ZzFX's
@@ -55,10 +57,4 @@ test('normalizing twice is not idempotent by design — the lint pass catches mi
   const once = normalizeZzfx([1.4]);
   assert.ok(Math.abs(once[0] - 0.42) < 1e-12);
   assert.ok(Math.abs(normalizeZzfx(once)[0] - 0.126) < 1e-12);
-});
-
-test('the shipped games carry clean (normalized) sound tables', async () => {
-  // game.js headers are plain literals — importable in node, so the real tables get gated too
-  const { sounds } = await import('../games/coin-rally/game.js');
-  assert.deepEqual(soundTableProblems(sounds), []);
 });
