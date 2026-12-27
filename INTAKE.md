@@ -1788,6 +1788,15 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 ---
 
+### REQ-048 | docs — capture the PurrNet evaluation as an external-references note (author-requested)
+- date: 2026-12-27
+- from: draum-net dev session (Hermes) — author asked for thoughts on https://purrnet.dev/docs; evaluation delivered in chat (verdict: reference now, spike candidate later, not a net-bridge replacement), author chose the docs-reference path
+- type: docs
+- detail: PurrNet (MIT, free in production) evaluated on substance, not marketing: docs hub + Cheetah how-it-works/prediction/consensus pages, roadmap, dated performance benchmarks; GitHub org maturity (Lion 793★, active since 2024, Unity-only; Cheetah family young — Cheetah-Web npm first published 2026-12-18, 41 versions in 9 days, 0.53.0, ~9.2k downloads/month); fit checked against the local stack (draum = three.js + Vite, packages/net = PeerJS host-tab authority, voice in-house as a feature plugin). Land: (1) new `docs/external-references.md` — distilled deltas (verified-vs-predicted presentation; side effects live outside the sim because rollback reruns ticks; named topology spectrum host-tab / Node-authority / consensus-relay; dated-benchmark methodology), explicit non-adoptions (consensus rooms + PurrRelay as studio backbone, PurrVoice, PurrBackend, Lion), and a radar line (revisit ~2027-02: Cheetah-Web stability → possible throwaway spike, coin arena vs the 60 Hz bridge, answering whether real rollback is worth it for action games); (2) a `docs/THIRD_PARTY.md` ledger row (ideas only — no code, no dependency taken); (3) a pointer section in the draum-net-master skill's multiplayer-design reference. Docs-only; no code, no wire change, no PROTO impact.
+- STATUS: in-progress
+
+---
+
 ## Session log (progress handoff)
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
