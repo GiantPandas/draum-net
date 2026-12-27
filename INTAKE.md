@@ -1779,6 +1779,15 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 ---
 
+### REQ-047 | docs/new-game.md — correct the fresh-clone engine build sequence (skap first; vendor-engine is a root script)
+- date: 2026-12-26
+- from: draum-net dev session (Hermes) — preparing Minty (fresh Linux clone) for the frisbee-golf-horror build; surfaced by Minty's agent during prep
+- type: docs
+- detail: docs/new-game.md §"Environment requirements" says building the in-tree engine/skap is "a one-time `npm install && npm run build` in each" — wrong on a fresh clone: engine/ carries no node_modules of its own (deps include `skap: file:../skap`), engine's tsc resolves `skap/runtime` which only exists after `skap/dist` is built, and `npm run vendor-engine` is a ROOT script — the staleness gate's suggested `cd engine && npm run build && npm run vendor-engine` fails as written. Proven working sequence (Minty's fresh Linux clone): `cd skap && npm install && npm run build` → `cd ../engine && npm install && npm run build` → repo-root `npm run vendor-engine` → `npm run check` (staleness: clean). Fix the doc bullet with the sequence + the fresh-clone staleness-skip note.
+- STATUS: in-progress
+
+---
+
 ## Session log (progress handoff)
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
