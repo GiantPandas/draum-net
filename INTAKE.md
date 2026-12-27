@@ -1784,7 +1784,7 @@ red gate; `declined` entries are answers, not silences — the filing session re
 - from: draum-net dev session (Hermes) — preparing Minty (fresh Linux clone) for the frisbee-golf-horror build; surfaced by Minty's agent during prep
 - type: docs
 - detail: docs/new-game.md §"Environment requirements" says building the in-tree engine/skap is "a one-time `npm install && npm run build` in each" — wrong on a fresh clone: engine/ carries no node_modules of its own (deps include `skap: file:../skap`), engine's tsc resolves `skap/runtime` which only exists after `skap/dist` is built, and `npm run vendor-engine` is a ROOT script — the staleness gate's suggested `cd engine && npm run build && npm run vendor-engine` fails as written. Proven working sequence (Minty's fresh Linux clone): `cd skap && npm install && npm run build` → `cd ../engine && npm install && npm run build` → repo-root `npm run vendor-engine` → `npm run check` (staleness: clean). Fix the doc bullet with the sequence + the fresh-clone staleness-skip note.
-- STATUS: in-progress
+- STATUS: landed 24f00a0 — docs-only fix (Hermes, draum-net dev session, 2026-12-26); npm test + npm run check green on the new tree (mp check clean, staleness clean)
 
 ---
 
@@ -1792,6 +1792,16 @@ red gate; `declined` entries are answers, not silences — the filing session re
 
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
+
+- 2026-12-26 — **REQ-047 landed 24f00a0: docs/new-game.md fresh-clone build sequence corrected
+  (Hermes, draum-net dev session — Minty prep).** Minty's agent hit the doc's "one-time
+  `npm install && npm run build` in each" guidance while prepping a fresh Linux clone for the
+  frisbee-golf-horror build: it fails as written — engine/ has no node_modules of its own, engine's
+  tsc needs `skap/dist` (skap builds first), and `vendor-engine` is a root script, not an engine
+  script. The §"Environment requirements" bullet now carries the proven sequence (`cd skap && npm
+  install && npm run build` → `cd ../engine && npm install && npm run build` → root `npm run
+  vendor-engine` → `npm run check`) plus the fresh-clone staleness-skip note. Docs-only; gates:
+  npm test + `npm run check` green on the new tree. Filed at 98660ad.
 
 - 2026-12-20 — **Friendly fire is ON (RaverRounds3D game session, Hermes, author direct ask).**
   Author: *"We should totally turn friendly fire on. The only time a bullet shouldn't hit the player
