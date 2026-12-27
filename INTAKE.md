@@ -1793,6 +1793,26 @@ red gate; `declined` entries are answers, not silences — the filing session re
 Append one dated line per maintenance session: what was triaged, landed or declined, with commits.
 Filing sessions read this to catch up without a conversation.
 
+- 2026-12-26 — **Studio split: games moved to their own repos; coin-rally removed (Hermes
+  draum-net session, owner-directed).** Owner direction: draum-net is the engine + studio; games are
+  their own repos with their own Pages sites. Landed: **coin-rally removed** (`5144970` — the
+  throwaway template PoC; its unit tests, the three vehicle-bound e2e scripts + e2e-lib and the
+  test:e2e/voice/load entries went with it; sounds.test.mjs repurposed to the 7 pure feature tests;
+  the studio browser gate is now test:e2e:rounds; live docs repointed, history records untouched).
+  **GiantPandas/rounds3d** (`7fd2e70`) and **GiantPandas/turnpike** (`9b9aa14`) created and pushed:
+  canonical game repos carrying the studio mechanics (engine, bridge, tooling, gates), extracted
+  from `5144970` minus the other game's content; verified at extraction (unit 196/196 and 78/78, mp
+  check clean, staleness skips by design on a fresh clone); Pages enabled per repo
+  (giantpandas.github.io/rounds3d, /turnpike), pages workflows re-run after enablement. In the
+  studio repo `games/rounds3d/` and `games/turnpike/` remain as **mirrors** until the repos are
+  proven — MIRROR.md in each folder says where real development happens; README/AGENTS/QUICKSTART/
+  BRAINSTORM repointed to the game-repo model; docs/new-game.md is a superseded stub that keeps the
+  REQ-047 fresh-clone build sequence. **Game sessions: switch to the game repos** — the
+  RaverRounds3D clone's next pull shows the mirrors; rounds3d work files on GiantPandas/rounds3d's
+  INTAKE.md from now on. BUG-013's graze sampled again during the removal gates (errMax=3.88,
+  defer=778; confirmation run 57/57 green) — ticket stays open. **Board queue: BUG-013 (open) —
+  everything else landed, closed, declined or done.**
+
 - 2026-12-26 — **REQ-047 landed 24f00a0: docs/new-game.md fresh-clone build sequence corrected
   (Hermes, draum-net dev session — Minty prep).** Minty's agent hit the doc's "one-time
   `npm install && npm run build` in each" guidance while prepping a fresh Linux clone for the
